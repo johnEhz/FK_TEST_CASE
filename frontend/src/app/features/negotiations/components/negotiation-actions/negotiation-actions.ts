@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
-import { NegotiationAction } from '../../pages/negotiation-detail-page/negotiation-action';
+import { NegotiationAction } from './negotiation-action';
 
 /**
  * Botones de acción de la negociación según rol y estado (la visibilidad es comodidad; el backend decide).

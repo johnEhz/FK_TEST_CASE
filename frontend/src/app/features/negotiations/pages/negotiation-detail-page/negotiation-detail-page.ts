@@ -16,7 +16,7 @@ import { NegotiationsService } from '../../services/negotiations.service';
 import { ACTION_TEXTS } from './action-texts';
 import { actionIntent } from './action-intent';
 import { FINAL_STATUSES } from './final-statuses';
-import { NegotiationAction } from './negotiation-action';
+import { NegotiationAction } from '../../components/negotiation-actions/negotiation-action';
 import { POLL_INTERVAL_MS } from './poll-interval';
 import { stopsPolling } from './polling-stops';
 

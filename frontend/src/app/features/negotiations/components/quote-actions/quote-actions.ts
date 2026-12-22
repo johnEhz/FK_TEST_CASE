@@ -22,5 +22,5 @@ export class QuoteActions {
   readonly resimulate = output<void>();
   readonly finish = output<void>();
 
-  readonly confirmLabel = computed(() => (this.confirming() ? 'Confirmando.' : 'Confirmar negociación'));
+  readonly confirmLabel = computed(() => (this.confirming() ? 'Confirmando…' : 'Confirmar negociación'));
 }
