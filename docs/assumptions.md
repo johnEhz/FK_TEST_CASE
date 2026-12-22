@@ -4,18 +4,19 @@
 - El enunciado dice: "Lo que no esté definido lo decide usted y lo anota como supuesto en el `README.md`". Este archivo es la fuente; el ítem de documentación de la Fase 7 los consolida en `README.md`.
 - Ningún supuesto cambia el texto ni el alcance de RN-01..RN-20 (`.kiro/steering/business-rules.md`). Los marcados **requiere aprobación** rozan el texto de una regla o un comportamiento visible y esperan la puerta G1. Si el usuario no aprueba, se aplica la "Alternativa si no se aprueba".
 - Estado: `propuesto` hasta que el usuario apruebe en G1; luego `aprobado`.
-- Decisiones del usuario (mensaje posterior a la entrega de P1-BA): SUP-04 ajustado y aprobado; SUP-05, SUP-11 y SUP-13 aprobados; SUP-03 y SUP-10 con pregunta abierta (ver sección 1).
+- Decisiones del usuario (mensaje posterior a la entrega de P1-BA): SUP-04 ajustado y aprobado; SUP-05, SUP-11 y SUP-13 aprobados; SUP-03 y SUP-10 resueltos en una segunda respuesta (RN-10 al pie de la letra; cupo según la recomendación (b) más un límite por proveedor, SUP-21, que requiere aprobación).
 
 ## 1. Supuestos que requieren aprobación del usuario
 
 | Id | Resumen | Estado tras la respuesta del usuario |
 |---|---|---|
-| SUP-03 | Cambio de día hábil y cotización de las 23:59 | **Pendiente de aclaración.** El usuario pidió dos horarios de vencimiento: mediodía (UTC-5) y 00:00. Falta confirmar si son cortes además de los 15 minutos (ver SUP-03) |
-| SUP-04 | Factura de otro proveedor dentro de un lote | **Aprobado y endurecido**: privacidad total entre proveedores (ver SUP-04) |
+| SUP-03 | Vencimiento de la cotización: 15 minutos o cambio de día | **Resuelto**: se sigue RN-10 al pie de la letra. Sin corte a mediodía |
+| SUP-04 | Privacidad total entre proveedores; factura ajena como "no encontrada" | **Aprobado y endurecido** |
 | SUP-05 | La simulación crea la negociación en `QUOTED`; `EXPIRED` por el sistema | **Aprobado** |
-| SUP-10 | El cupo del pagador (compartido) y quién lo ve | **Pendiente de decisión.** Choca con la privacidad de SUP-04 (ver SUP-10) |
+| SUP-10 | Quién ve qué del cupo compartido | **Resuelto**: opción (b) de la recomendación, con límite, reservado y utilizado por proveedor (SUP-21) |
 | SUP-11 | Rutas sin JWT: salud, ingreso y documentación; el ingreso sin `Idempotency-Key` | **Aprobado** |
 | SUP-13 | Cierre del operador bloqueado si el pago podría haberse ejecutado | **Aprobado** (pago aplicado: no se cierra) |
+| SUP-21 | Límite, reservado y utilizado por proveedor, asignable por el operador | **Requiere aprobación**: agrega una capacidad que el enunciado no pide |
 
 ## 2. Supuestos
 
@@ -33,16 +34,13 @@
 - Razón: con (a) simular reservaría de hecho, contra RN-10.
 - Regla: RN-08, RN-10, RN-11, RN-14. Estado: propuesto.
 
-### SUP-03. Cambio de día hábil y cotización de las 23:59 — **requiere aprobación**
-- Ambigüedad: RN-10 dice "al cambiar el día hábil". No dice cuándo cambia ni qué pasa a las 23:59. Literalmente la fecha valor de un sábado y la de un domingo es la misma (el lunes siguiente).
-- Opciones: (a) vence cuando la fecha valor calculada con el reloj actual es distinta de la de la cotización; (b) vence a la medianoche local (00:00, UTC-5) de cualquier día; (c) combinación: vence a los 15 minutos o a la primera medianoche local, lo que ocurra primero, y además se exige al confirmar que la fecha valor actual sea igual a la de la cotización.
-- Decisión propuesta: (c). Vence en `min(creación + 15 min, siguiente 00:00 UTC-5)`. Una cotización de las 23:59 vence a las 00:00 (a 1 minuto). Al confirmar se revalida que la fecha valor sea la misma.
-- Razón: es la lectura más conservadora y da un instante único y reproducible. Solo difiere de (a) en una ventana de menos de 15 minutos antes de la medianoche de un fin de semana o festivo.
-- Alternativa si no se aprueba: (a) pura, fecha valor distinta.
-- Regla: RN-10, RN-02, RN-11. Sección 7, punto 7: a decidir en ADR por el arquitecto la implementación; aquí solo el comportamiento.
-- Respuesta del usuario: "Las cotizaciones deben tener distintos horarios en su vencimiento, para este caso manejemos 2 horarios: uno a medio día UTC-5 y otro a las 00:00."
-- Lectura propuesta, a confirmar: los dos horarios son cortes diarios (12:00 y 00:00, UTC-5). Una cotización vence en min(creación + 15 min, siguiente corte). Ejemplos: creada 11:50, vence 12:00; creada 23:59, vence 00:00; creada 10:00, vence 10:15. Al confirmar se exige la misma fecha valor. El corte de las 12:00 va más allá de RN-10 (que solo habla de 15 minutos y de cambio de día hábil), por eso necesita aprobación explícita.
-- Estado: pendiente de aclaración.
+### SUP-03. Vencimiento de la cotización — **resuelto por el usuario**
+- Texto de RN-10: la cotización "vence a los 15 minutos o al cambiar el día hábil". No dice a qué hora cambia el día ni qué pasa con una de las 23:59.
+- Respuesta del usuario: aplicar RN-10 de forma explícita. La simulación vence a los 15 minutos o al cambiar de día. **No hay corte a mediodía** (se descarta la lectura de los dos horarios).
+- Decisión: la cotización vence en `min(creación + 15 min, siguiente 00:00 UTC-5)`. Una cotización de las 23:59 vence a las 00:00 (a 1 minuto). El cambio de día se cuenta en la hora local del negocio (UTC-5), no en UTC. Al confirmar se revalida además que la fecha valor sea la misma que la de la cotización.
+- Efecto en fin de semana y festivos: una cotización creada el sábado a las 23:59 vence a las 00:00 del domingo. Es más estricto que "día hábil" (la fecha valor del sábado y del domingo es la misma), pero siempre dentro de los 15 minutos. Se acepta por dar un instante único y reproducible.
+- La hora exacta de cambio y su implementación se fijan en el ADR (sección 7, punto 7 del enunciado).
+- Regla: RN-10, RN-02, RN-11. Estado: aprobado por el usuario.
 
 ### SUP-04. Privacidad entre proveedores y factura ajena en un lote — **aprobado por el usuario**
 - Ambigüedad: ES-02 exige "un motivo por factura" para una factura de otro proveedor. ES-11 exige no revelar si un recurso ajeno existe.
@@ -94,16 +92,14 @@
 - Razón: RN-18 literal más ES-03. Cómo se implementa (tabla, hash) es del ADR (sección 7, punto 2).
 - Regla: RN-18. Estado: propuesto.
 
-### SUP-10. El cupo es compartido: quién ve qué — **pendiente de decisión del usuario**
-- Ambigüedad: RF-07 y RF-F6 piden que el proveedor vea el cupo. El cupo es de un solo pagador (P-001), compartido por S-001 y S-002, así que "reservado" incluye lo de otros proveedores. RN-19 dice que un proveedor solo ve lo suyo.
-- Opciones: (a) mostrar el cupo agregado del pagador; (b) mostrar al proveedor solo el disponible; (c) mostrar el cupo asignado por proveedor (no existe en el enunciado).
-- Decisión propuesta: (a). Un proveedor y un operador ven límite, reservado, utilizado y disponible del pagador. No se exponen negociaciones ni facturas ajenas, solo el agregado.
-- Razón: RF-07 pide los cuatro valores. El agregado no revela la existencia de ningún recurso concreto.
-- Alternativa si no se aprueba: (b) con reservado y utilizado visibles solo para el operador.
-- "Ambos roles" son SUPPLIER y OPERATOR, no varios proveedores. La duda real es otra: S-001 y S-002 consumen el mismo cupo de P-001, así que eservado, utilizado y disponible dependen de lo que hace el otro proveedor. Con la regla de privacidad de SUP-04, mostrar el cupo agregado a un proveedor le permite deducir la actividad del otro (ES-05 lo muestra: un proveedor ve bajar el disponible 30.000,00 cuando el otro confirma).
-- Opciones: (a) el proveedor ve el agregado completo; (b) el proveedor ve límite y disponible, más su propio reservado y utilizado, y el operador ve el agregado completo; (c) el proveedor ve solo su propio consumo y si su lote cabe, sin cifras globales.
-- Recomendación: (b). Cumple RF-07 y RF-F6 (el proveedor necesita el disponible para decidir). El disponible sigue revelando que el otro proveedor consumió cupo, pero no cuánto ni qué. Si el usuario no acepta ni eso, (c).
-- Regla: RF-07, RF-F6, RN-12, RN-19. Estado: pendiente de decisión.
+### SUP-10. El cupo es compartido: quién ve qué — **resuelto por el usuario**
+- "Ambos roles" son `SUPPLIER` y `OPERATOR`. El cupo es de un solo pagador (P-001) que comparten S-001 y S-002, y por eso su valor agregado delata la actividad del otro proveedor (SUP-04).
+- Respuesta del usuario: proceder con la recomendación y poder asignar a los proveedores un límite, un reservado y un utilizado.
+- Decisión (opción (b)):
+  - `OPERATOR` ve el cupo del pagador completo (límite, reservado, utilizado, disponible) y, por proveedor, su límite, reservado y utilizado.
+  - `SUPPLIER` ve: el límite del pagador, el disponible del pagador, y **sus propios** límite, reservado y utilizado (SUP-21). No ve reservado ni utilizado agregados, ni nada de otro proveedor.
+  - El disponible del pagador sigue revelando que otro proveedor consumió cupo, pero no cuánto ni qué. Es el mínimo que necesita RF-07 y RF-F6.
+- Regla: RF-07, RF-F6, RN-12, RN-19. Estado: aprobado por el usuario.
 
 ### SUP-11. Rutas sin JWT — **aprobado por el usuario**
 - Ambigüedad: RN-19 dice que toda ruta salvo la de salud exige JWT. RF-F1 exige ingreso, y sin JWT previo no se puede obtener uno. RF-11 pide documentar la API. RN-18 exige `Idempotency-Key` en "toda escritura".
@@ -152,11 +148,23 @@
   - Se puede reservar hasta dejar el disponible exactamente en 0,00. Una reserva mayor al disponible falla con "cupo insuficiente".
   - Varias cotizaciones vigentes sobre la misma factura son posibles (SUP-02). Se confirma una; las otras fallan al revalidar.
   - Una cotización vencida o rechazada no deja reservas parciales (RN-11).
-- Regla: RN-11, RN-12. Estado: propuesto.
+- La simulación nunca reserva ni descuenta cupo (RN-10), aunque el lote sea mayor al disponible. El cupo se valida solo al confirmar. Una cotización `QUOTED` no cuenta en reservado ni en disponible.
+- Regla: RN-10, RN-11, RN-12. Estado: propuesto.
 
 ### SUP-20. Valores por defecto de reintentos
 - Decisión propuesta: 3 intentos por ciclo; espera creciente configurable, por defecto 1 s, 2 s y 4 s, y valores menores para pruebas; `TRANSIENT_ERROR` falla N veces con N configurable, por defecto 2 (ES-06). Un ciclo agotado pasa a `DISBURSEMENT_FAILED`.
 - Regla: RN-16, 4.3 del enunciado. Estado: propuesto.
+
+### SUP-21. Límite, reservado y utilizado por proveedor — **requiere aprobación**
+- Origen: respuesta del usuario a SUP-10: "quiero que se les pueda asignar un límite, reservado y utilizado". El enunciado solo define el cupo del pagador (RN-12). Esto es una extensión.
+- Interpretación: cada proveedor tiene su propio límite, reservado y utilizado.
+  - Reservado y utilizado del proveedor se derivan de sus propias negociaciones, con las mismas reglas de RN-12 y RN-14 (suma del valor de las facturas). La suma por proveedor coincide con el agregado del pagador.
+  - El límite del proveedor es opcional y lo asigna un `OPERATOR`. Sin límite asignado (valor inicial de la semilla para S-001 y S-002) el proveedor solo está limitado por el cupo del pagador. Así se conservan RN-12 y ES-05.
+  - Con límite asignado, confirmar exige las dos condiciones en la misma operación atómica: valor del lote menor o igual al disponible del proveedor (límite − reservado − utilizado) y al disponible del pagador. Si falla cualquiera, error de cupo insuficiente sin efectos; el detalle indica cuál. Un límite nunca puede ser menor a reservado + utilizado del proveedor.
+  - Asignar o cambiar un límite es una escritura del operador: exige `Idempotency-Key`, queda en la auditoría inmutable (RN-20) y no toca negociaciones en curso.
+  - La respuesta del proveedor solo incluye lo suyo (SUP-04, SUP-10).
+- Alcance: capacidad nueva, de prioridad menor que RN-01..RN-20 y RF-01..RF-11. Se propone como extensión (`RF-X1` en `docs/requirements.md`) y se implementa solo si el usuario la aprueba en G1 y lo obligatorio está aceptado. El arquitecto decide el contrato.
+- Regla: RN-12 (sin cambiarla), RN-19, RN-20. Estado: propuesto.
 
 ## 3. Decisiones de la sección 7 del enunciado
 
@@ -170,7 +178,7 @@ Se deciden en `docs/architecture-decisions.md` por `pp-solution-architect`. Aqu�
 | 4 | Pago una sola vez y resultado desconocido | RN-15, RN-17, ES-07 | Arquitecto en ADR |
 | 5 | Reinicio a mitad de un desembolso | Retomar lo pendiente, resolver primero lo ambiguo (RF-10) | Arquitecto en ADR |
 | 6 | Cambio de tasa entre cotizar y confirmar | SUP-17: manda la cotización | Propuesto aquí; el ADR lo confirma |
-| 7 | Hora de cambio de día hábil y cotización de las 23:59 | SUP-03 (requiere aprobación) | Usuario en G1; el ADR lo implementa |
+| 7 | Hora de cambio de día hábil y cotización de las 23:59 | SUP-03 (aprobado: 00:00 UTC-5) | Usuario en G1; el ADR lo implementa |
 | 8 | Servicios de AWS elegidos y descartados | Solo diseño en `ARCHITECTURE.md`, sin código AWS | Arquitecto en ADR |
 
 ## 4. Hallazgos

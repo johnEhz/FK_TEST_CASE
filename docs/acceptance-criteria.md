@@ -5,7 +5,7 @@
 - Reloj de referencia en todos los criterios: lunes 2026-03-02 10:00 (UTC-5), fecha valor 2026-03-02, cupo 50.000,00 / reservado 0,00 / utilizado 0,00, salvo que se indique otro. Ids de datos: Anexo A. Valores del Anexo B marcados "Anexo B"; los demás son **derivados** y muestran el cálculo en `docs/requirements.md` sección 4.
 - Los códigos de error (por ejemplo `INVOICE_NOT_FOUND`) son nombres de referencia. Los códigos finales los fija el contrato de `docs/api/`; el criterio exige que cada caso sea distinguible.
 - Los criterios que dependen de un supuesto lo citan. Si el usuario no aprueba el supuesto en G1, el criterio se ajusta a la alternativa indicada en `docs/assumptions.md`.
-- Criterios que dependen de SUP-03 (AC-022, AC-023) y de SUP-10 (AC-066, AC-075) quedan sujetos a la respuesta pendiente del usuario.
+- SUP-03 y SUP-10 están resueltos por el usuario. Los criterios AC-082 y AC-083 dependen de SUP-21 (extensión que requiere aprobación en G1).
 - Estado de verificación de todos los criterios: **no verificado** (aún no hay código). QA registra la evidencia en `docs/test-results.md`.
 
 ## 1. Cálculo (RN-01..RN-07)
@@ -44,7 +44,7 @@
 |---|---|---|
 | AC-021 | Dado un lote válido, cuando se simula, entonces se guarda una cotización `QUOTED` con detalle por factura, totales, fecha valor, plazo, tasa y vigencia, y no cambian el cupo ni el estado de las facturas (RN-10). | I |
 | AC-022 | Dada una cotización creada a las 10:00, cuando se confirma a las 10:14:59, entonces es válida; cuando se confirma a las 10:15:00, entonces falla por vigencia (SUP-15). | I |
-| AC-023 | Dada una cotización creada a las 23:59, cuando se confirma a las 00:00 del día siguiente, entonces falla por vigencia (SUP-03). Dada una cotización creada el sábado, cuando se confirma el lunes, entonces falla porque pasaron más de 15 minutos. | I |
+| AC-023 | Dada una cotización creada a las 23:59, cuando se confirma a las 00:00 del día siguiente, entonces falla por vigencia (SUP-03, sin corte a mediodía: una cotización creada a las 11:50 sigue vigente a las 12:00 y vence a las 12:05). Dada una cotización creada el sábado, cuando se confirma el lunes, entonces falla porque pasaron más de 15 minutos. | I |
 | AC-024 | Dada una cotización vencida, cuando se confirma, entonces devuelve el error de vigencia y no cambia cupo ni facturas. La negociación se ve como `EXPIRED` (SUP-05). | I |
 | AC-025 | Dada una cotización vigente y una factura que dejó de estar disponible desde que se cotizó (otra cotización ya confirmada), cuando se confirma, entonces falla la revalidación con el motivo por factura y no hay efectos. | I |
 | AC-026 | Dada una cotización vigente, cuando cambia la tabla de tasas antes de confirmar, entonces la confirmación usa los valores guardados de la cotización (SUP-17). | I |
@@ -107,7 +107,7 @@
 |---|---|---|
 | AC-064 | Dado RF-02, cuando se simula el lote de ES-01, entonces la respuesta incluye por factura valor, plazo, tasa, descuento, comisión y neto, y además totales, fecha valor, `expiresAt` y estado. | I |
 | AC-065 | Dado RF-05, cuando un proveedor lista negociaciones sin parámetros, entonces recibe la página 1 con 20 elementos como máximo, orden descendente por creación y total (SUP-06). Pide tamaño 101 o página 0 y recibe datos inválidos. Solo ve las suyas. | I |
-| AC-066 | Dado RF-07, cuando se consulta el cupo al inicio, entonces devuelve límite 50.000,00, reservado 0,00, utilizado 0,00 y disponible 50.000,00. El OPERATOR ve los cuatro valores agregados. Lo que ve el SUPPLIER depende de SUP-10 (pendiente de decisión del usuario; recomendación (b): límite, disponible y su propio reservado y utilizado). | I |
+| AC-066 | Dado RF-07, cuando se consulta el cupo al inicio, entonces devuelve límite 50.000,00, reservado 0,00, utilizado 0,00 y disponible 50.000,00. El OPERATOR ve los cuatro valores del pagador. El SUPPLIER ve el límite y el disponible del pagador, y solo sus propios límite, reservado y utilizado (SUP-10, SUP-21); no ve el reservado ni el utilizado agregados. | I |
 | AC-067 | Dado RF-11, cuando se abre la documentación, entonces está disponible, lista todas las rutas, el esquema de seguridad y el formato de error, y coincide con `docs/api/`. | I, M |
 | AC-068 | Dada la semilla, cuando se ejecuta el comando de carga, entonces quedan P-001 (50.000,00 / 0,00 / 0,00), los 3 usuarios, los 2 proveedores, las 13 facturas con sus valores, vencimientos y estados, la tabla de tasas y los 2 festivos del Anexo A. Ejecutarlo dos veces no duplica datos. INV-007 queda `NEGOTIATED` y utilizado 0,00 (SUP-18). | I |
 | AC-069 | Dado el reloj, cuando se configura el instante `2026-03-02T10:00:00-05:00`, entonces toda lectura de hora usa ese valor (cotización, vigencia, auditoría, token). Ninguna lectura usa el reloj del sistema directamente. | I, M |
@@ -126,6 +126,10 @@
 | AC-077 | Dada una pantalla de 360 px y una de escritorio, cuando se usa el flujo completo, entonces es usable en ambas. Hay etiquetas asociadas, navegación por teclado, foco visible y contraste AA. | M |
 | AC-078 | Dadas las llamadas del cliente, cuando se inspecciona el tráfico, entonces el cliente envía solo ids de facturas y no montos, tasas, estados ni rol. El token no se guarda en `localStorage`. | E, M |
 | AC-079 | Privacidad entre proveedores (SUP-04). Dado S-001 y S-002 con actividad, cuando S-001 llama cualquier ruta (listas, detalle, simulación, confirmación, cancelación, errores, documentación), entonces ninguna respuesta contiene ids, montos, estados, fechas, nombres ni conteos de S-002. Las respuestas de S-001 son iguales antes y después de que S-002 simule o liste, salvo el cupo según SUP-10. Un id de S-002 da la misma respuesta que un id inexistente, también dentro de un lote. | I |
+| AC-080 | La simulación no reserva cupo (RN-10, SUP-03, SUP-19). Dado el cupo en 50.000,00 / 0,00 / 0,00, cuando S-001 simula varias veces el mismo lote, o un lote de 60.000,00 que excede el disponible, entonces el reservado, el utilizado y el disponible no cambian, las facturas siguen `AVAILABLE` y no hay movimiento de cupo en la auditoría. Una cotización `QUOTED` o `EXPIRED` no cuenta en el cupo. El cupo se valida solo al confirmar. | I |
+| AC-081 | Vista del cupo por rol (SUP-10, SUP-04). Dado S-001 con negociaciones y S-002 con otras, cuando S-001 consulta el cupo, entonces recibe el límite y el disponible del pagador y solo sus propios límite, reservado y utilizado. Cuando S-002 confirma un lote, el reservado y el utilizado de S-001 no cambian y la respuesta de S-001 no contiene ningún valor de S-002. El `OPERATOR` ve el cupo completo y los tres valores por proveedor. | I |
+| AC-082 | Extensión SUP-21. Dado un `OPERATOR`, cuando asigna a S-001 un límite de 15.000,00 con `Idempotency-Key`, entonces queda registrado y auditado; repetir la misma clave y contenido no tiene efectos nuevos. Un `SUPPLIER` que intenta asignarlo recibe "sin permiso". Un límite menor que reservado + utilizado del proveedor se rechaza como datos inválidos. Sin límite asignado el proveedor solo depende del cupo del pagador. | I |
+| AC-083 | Extensión SUP-21. Dado S-001 con límite 15.000,00 y reservado 10.000,00, cuando confirma un lote de 10.000,00, entonces falla con cupo insuficiente aunque el pagador tenga 40.000,00 disponibles, sin efectos, y el detalle indica que es el límite del proveedor. Con un lote de 5.000,00 se confirma y el disponible del proveedor queda en 0,00. | I |
 
 ## 9. Escenarios (ES-01..ES-12)
 
@@ -173,7 +177,7 @@ Requisito a criterios. Cada requisito tiene al menos un criterio. La columna "Pr
 | RN-07 | AC-001, AC-012 | ES-01 | pendiente |
 | RN-08 | AC-013, AC-014, AC-015, AC-016 | ES-02 | pendiente |
 | RN-09 | AC-017, AC-018, AC-019 | ES-02 | pendiente |
-| RN-10 | AC-021, AC-022, AC-023, AC-024 | ES-12 | pendiente |
+| RN-10 | AC-021, AC-022, AC-023, AC-024, AC-080 | ES-12 | pendiente |
 | RN-11 | AC-025, AC-026, AC-027, AC-031 | ES-03, ES-05, ES-12 | pendiente |
 | RN-12 | AC-028, AC-029, AC-030 | ES-01, ES-05 | pendiente |
 | RN-13 | AC-032, AC-033, AC-038 | ES-10 | pendiente |
@@ -195,13 +199,14 @@ Requisito a criterios. Cada requisito tiene al menos un criterio. La columna "Pr
 | RF-04 | AC-040, AC-059 | ES-07, ES-11 | pendiente |
 | RF-05 | AC-065 | n/a | pendiente |
 | RF-06 | AC-037, AC-038, AC-039 | ES-10 | pendiente |
-| RF-07 | AC-028, AC-066 | ES-01, ES-05 | pendiente |
+| RF-07 | AC-028, AC-066, AC-081 | ES-01, ES-05 | pendiente |
 | RF-08 | AC-050, AC-058 | ES-08, ES-10 | pendiente |
 | RF-09 | AC-047, AC-048, AC-049 | ES-08, ES-10 | pendiente |
 | RF-10 | AC-041, AC-042, AC-043, AC-044, AC-045, AC-046, AC-051 | ES-06, ES-07, ES-08, ES-09 | pendiente |
 | RF-11 | AC-063, AC-067 | n/a | pendiente |
 | Errores estables | AC-063 | ES-02, ES-04, ES-10, ES-11, ES-12 | pendiente |
 | Reloj y semilla | AC-068, AC-069 | ES-12 | pendiente |
+| RF-X1 (extensión, SUP-21) | AC-082, AC-083 | ES-05 | pendiente |
 | Tesorería simulada | AC-051 | ES-06, ES-07, ES-08 | pendiente |
 
 ### 11.3 Requisitos de frontend

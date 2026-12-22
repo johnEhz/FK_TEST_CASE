@@ -40,7 +40,8 @@ Prioridad (de `project-context.md`): P1 reglas financieras; P2 reserva atómica 
 | Consultar una negociación | RF-04 | S (solo las suyas) | S (todas) | sin autenticar |
 | Listar negociaciones | RF-05 / RF-08 | S (solo las suyas) | S (todas, filtro por estado) | sin autenticar |
 | Cancelar una `CONFIRMED` propia | RF-06 | S | N | sin autenticar |
-| Consultar el cupo | RF-07 | S (SUP-10) | S | sin autenticar |
+| Consultar el cupo | RF-07 | S (vista propia, SUP-10) | S (vista completa) | sin autenticar |
+| Asignar el límite de un proveedor (extensión) | RF-X1 | N | S | sin autenticar |
 | Reintentar una `DISBURSEMENT_FAILED` | RF-09 | N | S | sin autenticar |
 | Cerrar una `DISBURSEMENT_FAILED` | RF-09 | N | S | sin autenticar |
 | Ver la documentación de la API | RF-11 | S | S | S (SUP-11) |
@@ -178,7 +179,7 @@ Para `QUOTED`, `EXPIRED` y la creación de la negociación ver SUP-03, SUP-04 y 
 
 | Caso | Qué ocurre | Reglas |
 |---|---|---|
-| Vencimiento de cotización | A los 15 minutos o al cambiar el día hábil la cotización ya no se puede confirmar. Confirmar devuelve error de vigencia y no cambia cupo ni facturas. La negociación queda `EXPIRED`. | RN-10, RN-13, ES-12, SUP-03, SUP-05 |
+| Vencimiento de cotización | A los 15 minutos o al cambiar de día (00:00 UTC-5) la cotización ya no se puede confirmar, lo que ocurra primero (SUP-03). Simular nunca reserva cupo. Confirmar devuelve error de vigencia y no cambia cupo ni facturas. La negociación queda `EXPIRED`. | RN-10, RN-13, ES-12, SUP-03, SUP-05 |
 | Cancelación | Solo el proveedor dueño, solo desde `CONFIRMED`. Libera cupo y facturas. Si el trabajador ya la tomó (`DISBURSING`), la cancelación se rechaza sin cambios. | RN-13, RN-14, RF-06, SUP-07 |
 | Desembolso con error temporal | Hasta 3 intentos con espera creciente. Si alguno paga, `DISBURSED`. | RN-16, ES-06 |
 | Resultado desconocido | Se registra la ambigüedad, se consulta tesorería por referencia y se actúa según el estado real. Nunca se vuelve a pagar a ciegas. | RN-15, RN-17, ES-07 |
@@ -243,7 +244,7 @@ Nota de análisis: con las reglas de elegibilidad (valor mínimo 100,00 y plazo 
 | RF-04 | Consultar una negociación con su línea de tiempo | SUPPLIER (la suya), OPERATOR (cualquiera) | RN-20, RN-19 | Id | Estado actual, facturas, valores, totales y línea de tiempo cronológica (SUP-08). Ajena o inexistente: misma respuesta. |
 | RF-05 | Listar negociaciones del proveedor, paginadas | SUPPLIER | RN-19 | Página, tamaño | Solo las del proveedor. Orden y tamaño por defecto según SUP-06. |
 | RF-06 | Cancelar una negociación `CONFIRMED` | SUPPLIER | RN-13, RN-14, RN-18, RN-19 | Id, `Idempotency-Key` | `CANCELLED` y liberación de cupo y facturas. Otro estado: rechazo sin cambios. |
-| RF-07 | Consultar el cupo | SUPPLIER, OPERATOR | RN-12, RN-14 | Token | Límite, reservado, utilizado y disponible del pagador P-001 (SUP-10). |
+| RF-07 | Consultar el cupo | SUPPLIER, OPERATOR | RN-12, RN-14 | Token | `OPERATOR`: límite, reservado, utilizado y disponible del pagador P-001, y por proveedor su límite, reservado y utilizado. `SUPPLIER`: límite y disponible del pagador, y solo sus propios límite, reservado y utilizado (SUP-10, SUP-21). |
 | RF-08 | Operador: listar y filtrar por estado | OPERATOR | RN-19 | Filtro de estado, página | Todas las negociaciones, paginadas, filtradas por estado. |
 | RF-09 | Operador: reintentar o cerrar una `DISBURSEMENT_FAILED` | OPERATOR | RN-13, RN-14, RN-16, RN-17, RN-18, RN-19 | Id, acción, `Idempotency-Key` | Reintentar: `DISBURSING` y nuevo ciclo. Cerrar: `CLOSED` y liberación. Otro estado: rechazo sin cambios (SUP-13). |
 | RF-10 | Desembolso asíncrono con reintentos y resultado ambiguo | Sistema, Tesorería | RN-14..RN-17, RN-20 | Negociaciones `CONFIRMED` o `DISBURSING` pendientes | Pago como máximo una vez. Hasta 3 intentos por ciclo. Resultado desconocido resuelto por consulta de referencia. Retoma tras reinicio. Tolera mensajes repetidos. |
@@ -257,6 +258,12 @@ Requisitos transversales de la API (enunciado 4.1, 4.4, RN-18..RN-20):
 - **Reloj**: toda lectura de la hora pasa por un proveedor único, fijable por configuración. Referencia: lunes 2026-03-02 10:00 (UTC-5).
 - **Semilla**: el Anexo A se carga con un comando.
 - **Tesorería simulada** (enunciado 4.3): ejecuta un pago con referencia, consulta estado por referencia, cuatro modos por configuración y registro persistente de pagos realmente ejecutados para comprobar que no hubo pagos dobles.
+
+### 5.1 Extensión pendiente de aprobación: límite por proveedor (SUP-21)
+
+| Id | Capacidad | Actor | Reglas | Resultado observable |
+|---|---|---|---|---|
+| RF-X1 | Asignar o cambiar el límite de cupo de un proveedor | OPERATOR | RN-12, RN-18, RN-19, RN-20 | El proveedor queda con un límite propio. Confirmar exige cumplir el disponible del proveedor y el del pagador. Sin límite asignado, solo cuenta el del pagador. Se audita. No es una capacidad del enunciado: prioridad menor y solo con aprobación en G1. |
 
 ## 6. Requisitos de frontend (RF-F1..RF-F6)
 
