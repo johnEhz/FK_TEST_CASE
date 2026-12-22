@@ -11,7 +11,8 @@ info:
     - Montos y tasas son texto decimal. Los montos llevan dos decimales ("2500.50"). Las tasas, cuatro ("0.1050").
     - Toda escritura de negocio exige la cabecera `Idempotency-Key` (RN-18).
     - Todo recurso ajeno responde igual que uno inexistente (`NOT_FOUND`).
-    - Las rutas `/dev/*` solo existen con `ASPNETCORE_ENVIRONMENT=Development`.
+    - Las rutas `/dev/*` solo existen con `ASPNETCORE_ENVIRONMENT=Development` y `Dev:EnableHooks=true` a la vez.
+    Sus escrituras tambien exigen `Idempotency-Key`.
 servers:
   - url: http://localhost:5080
     description: Desarrollo local (el puerto se fija en la configuracion de la API)
@@ -23,7 +24,7 @@ tags:
   - name: Cupo
   - name: Operador
   - name: Dev
-    description: Solo en Development. Exigen rol OPERATOR. Sin Idempotency-Key.
+    description: Solo en Development con Dev:EnableHooks=true. Exigen rol OPERATOR. Sus escrituras exigen Idempotency-Key.
 security:
   - bearerAuth: []
 paths:
@@ -136,7 +137,8 @@ paths:
         Crea una negociacion en `QUOTED` con los valores congelados. No reserva cupo ni facturas (RN-10).
         Vence en `min(creacion + 15 min, siguiente 00:00 UTC-5)` (SUP-03).
         Si alguna factura no es elegible: `INVOICES_NOT_ELIGIBLE` con un motivo por cada factura enviada y no
-        se crea nada. Un id ajeno recibe el motivo `NOT_FOUND`, igual al de un id inexistente (SUP-04).
+        se crea nada. Una factura con varios motivos genera un elemento por motivo (mismo `invoiceId` repetido).
+        Un id ajeno recibe el motivo `NOT_FOUND`, igual al de un id inexistente (SUP-04).
         La cantidad fuera de 1 a 50 es `VALIDATION_ERROR`. Ids repetidos: motivo `DUPLICATE_IN_BATCH` en
         `INVOICES_NOT_ELIGIBLE`.
       x-roles: [SUPPLIER]
@@ -184,6 +186,7 @@ paths:
         Una sola transaccion: revalida, reserva facturas y cupo (pagador y proveedor), pasa a `CONFIRMED`,
         audita y escribe el mensaje de desembolso. Usa los valores de la cotizacion (ADR-010). Responde sin
         esperar el desembolso. Sin cuerpo.
+        Confirmar una cotizacion vencida siempre da `QUOTE_EXPIRED`, este en `QUOTED` o ya en `EXPIRED` por el barrido.
         Errores de negocio (409): `QUOTE_EXPIRED`, `INSUFFICIENT_CREDIT` (`context.scope` = PAYER o SUPPLIER),
         `TRANSITION_NOT_ALLOWED`, `REQUEST_IN_PROGRESS`. Con facturas que dejaron de ser elegibles: 422
         `INVOICES_NOT_ELIGIBLE`.
@@ -511,6 +514,7 @@ paths:
       x-roles: [OPERATOR]
       x-environment: Development
       parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CorrelationId'
       requestBody:
         required: true
@@ -529,7 +533,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ClockState'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          $ref: '#/components/responses/ValidationOrKeyError'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -544,6 +548,7 @@ paths:
       x-roles: [OPERATOR]
       x-environment: Development
       parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CorrelationId'
       requestBody:
         required: true
@@ -562,7 +567,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TreasuryModeRequest'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          $ref: '#/components/responses/ValidationOrKeyError'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -604,6 +609,7 @@ paths:
       x-environment: Development
       parameters:
         - $ref: '#/components/parameters/NegotiationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CorrelationId'
       responses:
         '202':
@@ -617,6 +623,8 @@ paths:
                   messageId:
                     type: string
                     format: uuid
+        '400':
+          $ref: '#/components/responses/ValidationOrKeyError'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -628,14 +636,19 @@ paths:
       tags: [Dev]
       operationId: devReset
       summary: Restaura la semilla del Anexo A y el reloj de referencia (solo Development)
-      description: Borra negocio, auditoria, claves, outbox y pagos simulados. Los usuarios se conservan.
+      description: |
+        Recrea el archivo de base de datos (borra el archivo, aplica las migraciones y carga la semilla del Anexo A y el
+        reloj de referencia). No modifica los triggers de auditoria de una base viva. Exige Idempotency-Key.
       x-roles: [OPERATOR]
       x-environment: Development
       parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CorrelationId'
       responses:
         '204':
           description: Semilla restaurada.
+        '400':
+          $ref: '#/components/responses/ValidationOrKeyError'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -799,6 +812,9 @@ components:
                   - invoiceId: INV-013
                     code: INVOICE_NOT_AVAILABLE
                     message: La factura no esta disponible.
+                  - invoiceId: INV-013
+                    code: TERM_TOO_SHORT
+                    message: El plazo es menor a 10 dias.
     KeyReused:
       description: La clave ya se uso con otro contenido (IDEMPOTENCY_KEY_REUSED).
       content:
@@ -886,6 +902,7 @@ components:
           type: string
     InvoiceError:
       type: object
+      description: Un elemento por motivo. Una factura con varios motivos aparece repetida, en el orden de precedencia de ADR-014.
       required: [invoiceId, code, message]
       properties:
         invoiceId:

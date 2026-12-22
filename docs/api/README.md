@@ -16,10 +16,11 @@
 | Tasas | Texto decimal con cuatro decimales en fracción: `"0.1050"` es 10,50 %. |
 | Fechas | De negocio `YYYY-MM-DD` (`valueDate`, `dueDate`). Instantes en ISO 8601 con desfase: `2026-03-02T10:00:00-05:00`. |
 | Ids | Facturas `INV-001`. Proveedores `S-001`. Negociaciones: UUID. |
-| Entrada del cliente | Solo ids de facturas (simular) y, para el operador, el límite de un proveedor (RF-X1). El cuerpo de simular rechaza propiedades extra. |
+| Entrada del cliente | Solo ids de facturas (simular) y, para el operador, el límite de un proveedor (RF-X1, excepción administrativa de solo `OPERATOR`, ADR-012). Los cuerpos rechazan propiedades desconocidas con `VALIDATION_ERROR`. |
+| CORS | `Cors:AllowedOrigins` por configuración (por defecto `http://localhost:4200`). Cabeceras permitidas `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Correlation-Id`. Expuestas `X-Correlation-Id`, `Idempotent-Replayed`, `Retry-After`. |
 | Paginación | `?page=1&pageSize=20` (`pageSize` de 1 a 100). Respuesta `{ items, page, pageSize, totalItems, totalPages }`. Orden fijo: creación descendente, desempate por id. |
 | Errores | Formato estable de `errors.md`. 11 tipos más `INTERNAL_ERROR`. |
-| Rutas `/dev` | Solo existen con `ASPNETCORE_ENVIRONMENT=Development`. Exigen `OPERATOR`, no llevan `Idempotency-Key`. Fuera de Development devuelven 404. |
+| Rutas `/dev` | Solo existen con `ASPNETCORE_ENVIRONMENT=Development` **y** `Dev:EnableHooks=true`. Exigen `OPERATOR`. Sus escrituras (`PUT clock`, `PUT treasury`, `POST republish-disbursement`, `POST reset`) exigen `Idempotency-Key`. Si no se cumplen las dos condiciones devuelven 404 (y con la bandera activa en otro entorno la API no arranca). |
 
 ## 2. Mapa de capacidades a rutas
 
@@ -113,16 +114,16 @@ Consultar (línea de tiempo recortada, ES-07):
     { "sequence": 1, "type": "STATE_CHANGE", "fromStatus": null, "toStatus": "QUOTED", "actor": "SUPPLIER:S-001", "note": "Cotización creada" },
     { "sequence": 2, "type": "STATE_CHANGE", "fromStatus": "QUOTED", "toStatus": "CONFIRMED", "actor": "SUPPLIER:S-001", "note": "Confirmada" },
     { "sequence": 3, "type": "CREDIT_MOVEMENT", "creditScope": "PAYER", "creditMovement": "RESERVE", "amount": "12700.50", "actor": "SUPPLIER:S-001", "note": "Cupo reservado" },
-    { "sequence": 5, "type": "STATE_CHANGE", "fromStatus": "CONFIRMED", "toStatus": "DISBURSING", "actor": "SYSTEM", "note": "Desembolso iniciado" },
-    { "sequence": 6, "type": "PAYMENT_ATTEMPT", "attempt": 1, "outcome": "TIMEOUT", "actor": "SYSTEM", "note": "Tesorería no respondió" },
-    { "sequence": 7, "type": "AMBIGUITY_DETECTED", "actor": "SYSTEM", "note": "Resultado desconocido. Se consultará la referencia" },
-    { "sequence": 8, "type": "AMBIGUITY_RESOLVED", "outcome": "PAID", "actor": "SYSTEM", "note": "Tesorería informa pago ejecutado" },
-    { "sequence": 9, "type": "STATE_CHANGE", "fromStatus": "DISBURSING", "toStatus": "DISBURSED", "actor": "SYSTEM", "note": "Pagado" }
+    { "sequence": 4, "type": "STATE_CHANGE", "fromStatus": "CONFIRMED", "toStatus": "DISBURSING", "actor": "SYSTEM", "note": "Desembolso iniciado" },
+    { "sequence": 5, "type": "PAYMENT_ATTEMPT", "attempt": 1, "outcome": "TIMEOUT", "actor": "SYSTEM", "note": "Tesorería no respondió" },
+    { "sequence": 6, "type": "AMBIGUITY_DETECTED", "actor": "SYSTEM", "note": "Resultado desconocido. Se consultará la referencia" },
+    { "sequence": 7, "type": "AMBIGUITY_RESOLVED", "outcome": "PAID", "actor": "SYSTEM", "note": "Tesorería informa pago ejecutado" },
+    { "sequence": 8, "type": "STATE_CHANGE", "fromStatus": "DISBURSING", "toStatus": "DISBURSED", "actor": "SYSTEM", "note": "Pagado" }
   ]
 }
 ```
 
-(Cada evento real incluye también `occurredAt` y `correlationId`.)
+(Cada evento real incluye también `occurredAt` y `correlationId`. `sequence` se numera sin huecos sobre los eventos visibles de la negociación, que son los mismos para el proveedor dueño y el operador.)
 
 Cupo para `SUPPLIER` y para `OPERATOR`:
 
@@ -142,7 +143,7 @@ Cupo para `SUPPLIER` y para `OPERATOR`:
 
 ## 4. Reproducir los escenarios
 
-Prerrequisitos: API en Development con `PRONTOPAGO_JWT_SIGNING_KEY` y `PRONTOPAGO_SEED_PASSWORD` definidos, base sembrada con el comando de semilla, `Worker:Enabled=true`. Para repetir un escenario sin reiniciar: `POST /api/v1/dev/reset` (restaura el Anexo A y el reloj `2026-03-02T10:00:00-05:00`). Todos los pasos empiezan con el reloj de referencia: `PUT /api/v1/dev/clock` con `{"mode":"Frozen","instant":"2026-03-02T10:00:00-05:00"}`.
+Prerrequisitos: API en Development con `PRONTOPAGO_JWT_SIGNING_KEY` y `PRONTOPAGO_SEED_PASSWORD` definidos, base sembrada con el comando de semilla, `Worker:Enabled=true`. Para repetir un escenario sin reiniciar: `POST /api/v1/dev/reset` (recrea la base con el Anexo A y el reloj `2026-03-02T10:00:00-05:00`). Todas las escrituras de `/dev` llevan su propia `Idempotency-Key`. Todos los pasos empiezan con el reloj de referencia: `PUT /api/v1/dev/clock` con `{"mode":"Frozen","instant":"2026-03-02T10:00:00-05:00"}`.
 
 | Escenario | Cómo se reproduce |
 |---|---|

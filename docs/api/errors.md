@@ -24,7 +24,7 @@ Todo error, sin excepción, tiene este cuerpo (`Content-Type: application/json`)
 | `message` | texto en español | Siempre. Para personas. No contiene datos de otros proveedores. |
 | `correlationId` | texto | Siempre. Es el mismo de la cabecera `X-Correlation-Id` y de los logs. |
 | `fields` | lista de `{ field, code, message }` | `VALIDATION_ERROR`. Un elemento por campo inválido. |
-| `invoices` | lista de `{ invoiceId, code, message }` | `INVOICES_NOT_ELIGIBLE`. Un elemento por **cada** factura enviada. Solo repite ids que el llamador envió. |
+| `invoices` | lista de `{ invoiceId, code, message }` | `INVOICES_NOT_ELIGIBLE`. Cada factura enviada aparece al menos una vez, con **un elemento por motivo** (el mismo `invoiceId` se repite si incumple varias condiciones). Solo repite ids que el llamador envió. |
 | `context` | mapa de texto a texto | Datos estables que distinguen casos: `scope`, `action`, `currentStatus`, `reason`. |
 
 Las listas y el mapa se omiten cuando no aplican.
@@ -35,15 +35,15 @@ Los 11 tipos que exige el enunciado (sección 4.1) más uno para lo inesperado.
 
 | # | Código | HTTP | Cuándo ocurre | Escenario que lo prueba |
 |---|---|---|---|---|
-| 1 | `VALIDATION_ERROR` | 400 | Cuerpo mal formado o con propiedades extra (por ejemplo montos o estados), lote vacío o de más de 50 ids, id vacío, `page` o `pageSize` fuera de rango, clave con formato inválido, límite de proveedor menor que reservado + utilizado, modo de tesorería desconocido. | ES-02 (lote sin ids), AC de validación |
+| 1 | `VALIDATION_ERROR` | 400 | Cuerpo mal formado o con propiedades desconocidas (por ejemplo `amount`, `rate`, `status`, `role`, `supplierId`; se rechazan con `JsonUnmappedMemberHandling.Disallow`), lote vacío o de más de 50 ids, id vacío, `page` o `pageSize` fuera de rango, clave con formato inválido, límite de proveedor menor que reservado + utilizado, modo de tesorería desconocido. | ES-02 (lote sin ids), AC de validación |
 | 2 | `UNAUTHENTICATED` | 401 | Sin `Authorization`, token vencido, token alterado, firma o emisor inválidos, credencial de login incorrecta. Mismo cuerpo en todos los casos, sin pista de la causa. Lleva `WWW-Authenticate: Bearer`. | ES-11 (b) y (c) |
 | 3 | `FORBIDDEN` | 403 | Token válido con un rol que no puede usar la ruta. Se decide antes de mirar el recurso, así que no revela si existe. | ES-10 (c) |
 | 4 | `NOT_FOUND` | 404 | El recurso no existe **o** es de otro proveedor. Código, mensaje, forma y estado idénticos en ambos casos. También es el motivo por factura de un id ajeno o inexistente dentro de un lote. | ES-11 (a), ES-02 |
-| 5 | `INVOICES_NOT_ELIGIBLE` | 422 | Al simular o al confirmar, una o más facturas no cumplen RN-08/RN-09. Rechazo total, con un motivo por factura en `invoices`. No se crea ni reserva nada. | ES-02 |
+| 5 | `INVOICES_NOT_ELIGIBLE` | 422 | Al simular o al confirmar, una o más facturas no cumplen RN-08/RN-09. Rechazo total, con los motivos de cada factura en `invoices` (un elemento por motivo). No se crea ni reserva nada. | ES-02 |
 | 6 | `INSUFFICIENT_CREDIT` | 409 | La reserva excede el disponible. `context.scope` indica `PAYER` (cupo del pagador) o `SUPPLIER` (límite del proveedor, SUP-21). Rollback total. | ES-05 |
-| 7 | `QUOTE_EXPIRED` | 409 | Confirmar una cotización con `ahora >= expiresAt` (15 minutos o cambio de día, SUP-03). Sin efectos en cupo ni facturas. La negociación queda `EXPIRED`. | ES-12 |
+| 7 | `QUOTE_EXPIRED` | 409 | Confirmar una cotización con `ahora >= expiresAt` (15 minutos o cambio de día, SUP-03). Sin efectos en cupo ni facturas. La negociación queda `EXPIRED`. Siempre da `QUOTE_EXPIRED`, esté la negociación aún en `QUOTED` o ya en `EXPIRED` por el barrido; nunca `TRANSITION_NOT_ALLOWED`. | ES-12 |
 | 8 | `TRANSITION_NOT_ALLOWED` | 409 | La acción no está en la tabla RN-13 para el estado actual. `context.action` (`CONFIRM`, `CANCEL`, `RETRY`, `CLOSE`) y `context.currentStatus` distinguen los casos de ES-10. En el cierre, `context.reason` = `PAYMENT_APPLIED` o `PAYMENT_UNCONFIRMED` (SUP-13). Sin cambios. | ES-10 (a) y (b), ES-08 |
-| 9 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | Escritura de negocio sin cabecera `Idempotency-Key` o en blanco. Sin efectos. | ES-03 (variante sin clave) |
+| 9 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | Escritura sin cabecera `Idempotency-Key` o en blanco, incluidas las escrituras de `/dev`. Se evalúa antes que la validación del cuerpo: sin clave y con cuerpo inválido da este código. Sin efectos. | ES-03 (variante sin clave) |
 | 10 | `IDEMPOTENCY_KEY_REUSED` | 422 | La misma clave del mismo llamador con otro método, ruta o cuerpo. Sin efectos. | ES-04 |
 | 11 | `REQUEST_IN_PROGRESS` | 409 | La solicitud idéntica anterior sigue ejecutándose y no terminó dentro de la espera acotada (5 s). Lleva `Retry-After: 1`. Sin efectos. | ES-03 (paralelas) |
 | 12 | `INTERNAL_ERROR` | 500 | Error inesperado. Mensaje genérico. El detalle queda solo en logs, con el `correlationId`. La clave de idempotencia se libera. | n/a |
@@ -60,16 +60,17 @@ Los 11 tipos que exige el enunciado (sección 4.1) más uno para lo inesperado.
 | `AMOUNT_BELOW_MINIMUM` | Valor menor a 100,00. |
 | `DUPLICATE_IN_BATCH` | El id aparece más de una vez en el lote (RN-09). |
 
-Una factura puede tener más de un motivo. En `GET /invoices` los motivos salen en `ineligibleReasons` con los mismos códigos (menos `NOT_FOUND` y `DUPLICATE_IN_BATCH`).
+Una factura puede tener más de un motivo y se informa **un elemento por motivo**, en este orden de precedencia: `NOT_FOUND`, `INVOICE_NOT_AVAILABLE`, `IN_ACTIVE_NEGOTIATION`, `TERM_TOO_SHORT`, `TERM_TOO_LONG`, `AMOUNT_BELOW_MINIMUM`, `DUPLICATE_IN_BATCH`. Un id `NOT_FOUND` no lleva más motivos (no se sabe nada de la factura). En `GET /invoices` los motivos salen en `ineligibleReasons` con los mismos códigos (menos `NOT_FOUND` y `DUPLICATE_IN_BATCH`).
 
 ## 3. Reglas de decisión (orden en que se evalúa una solicitud)
 
 1. Correlación: se toma o se genera el `X-Correlation-Id`.
 2. Autenticación: sin token válido, `UNAUTHENTICATED`.
 3. Autorización por rol: `FORBIDDEN`. Se decide antes de mirar el recurso.
-4. Validación de la forma de la solicitud: `VALIDATION_ERROR`.
-5. Clave de idempotencia (solo escrituras de negocio): `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`, `REQUEST_IN_PROGRESS` o respuesta guardada.
-6. Caso de uso: `NOT_FOUND`, `INVOICES_NOT_ELIGIBLE`, `QUOTE_EXPIRED`, `TRANSITION_NOT_ALLOWED`, `INSUFFICIENT_CREDIT`.
+4. Presencia de la clave de idempotencia (solo escrituras): `IDEMPOTENCY_KEY_REQUIRED`.
+5. Validación de la forma de la solicitud (incluye propiedades desconocidas y formato de la clave): `VALIDATION_ERROR`.
+6. Registro de la clave: `IDEMPOTENCY_KEY_REUSED`, `REQUEST_IN_PROGRESS` o respuesta guardada.
+7. Caso de uso: `NOT_FOUND`, `INVOICES_NOT_ELIGIBLE`, `QUOTE_EXPIRED`, `TRANSITION_NOT_ALLOWED`, `INSUFFICIENT_CREDIT`.
 
 Una respuesta de negocio (409 o 422 de los pasos 5 y 6) se guarda con la clave y se repite igual con la misma clave y el mismo contenido. `VALIDATION_ERROR` e `INTERNAL_ERROR` liberan la clave.
 
@@ -96,7 +97,7 @@ Una respuesta de negocio (409 o 422 de los pasos 5 y 6) se guarda con la clave y
 }
 ```
 
-`INVOICES_NOT_ELIGIBLE` (HTTP 422, ES-02: plazo corto, id ajeno, factura bloqueada):
+`INVOICES_NOT_ELIGIBLE` (HTTP 422, ES-02: plazo corto, id ajeno, factura bloqueada que además tiene plazo corto):
 
 ```json
 {
@@ -106,7 +107,8 @@ Una respuesta de negocio (409 o 422 de los pasos 5 y 6) se guarda con la clave y
   "invoices": [
     { "invoiceId": "INV-005", "code": "TERM_TOO_SHORT", "message": "El plazo es menor a 10 días." },
     { "invoiceId": "INV-010", "code": "NOT_FOUND", "message": "La factura no fue encontrada." },
-    { "invoiceId": "INV-013", "code": "INVOICE_NOT_AVAILABLE", "message": "La factura no está disponible." }
+    { "invoiceId": "INV-013", "code": "INVOICE_NOT_AVAILABLE", "message": "La factura no está disponible." },
+    { "invoiceId": "INV-013", "code": "TERM_TOO_SHORT", "message": "El plazo es menor a 10 días." }
   ]
 }
 ```
