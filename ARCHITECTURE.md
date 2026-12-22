@@ -1,7 +1,7 @@
 # ARCHITECTURE: Pronto pago de facturas con cupo del pagador
 
-- Ítem: P2-ARCH. Dueño: `pp-solution-architect`. Estado: borrador para la puerta G2 (aprobación del usuario).
-- Las decisiones y sus razones están en `docs/architecture-decisions.md` (ADR-001..ADR-018). Aquí se muestran las dos vistas, los flujos por rol y las fallas.
+- Estado: describe lo implementado en `release` (PostgreSQL 16 en contenedor, ADR-019). Dueño: `pp-solution-architect`.
+- Las decisiones y sus razones están en `docs/architecture-decisions.md` (ADR-002..ADR-019; ADR-001, SQLite, está reemplazado por ADR-019). Aquí se muestran las dos vistas, los flujos por rol y las fallas.
 - Los contratos están en `docs/api/` (`openapi.yaml`, `errors.md`, `README.md`).
 - Las reglas RN-01..RN-20 no se reinterpretan. Los supuestos SUP-xx están en `docs/assumptions.md`.
 
@@ -24,7 +24,7 @@ Ideas que sostienen todo el diseño:
 ```mermaid
 flowchart LR
     subgraph Browser["Navegador"]
-        FE["Frontend Angular 17+<br/>/frontend"]
+        FE["Frontend Angular 21<br/>/frontend"]
     end
     subgraph Proc["Un proceso ASP.NET Core 8"]
         direction TB
@@ -72,7 +72,7 @@ erDiagram
     USERS ||--o{ IDEMPOTENCY_KEYS : "llama con"
 ```
 
-Tablas (detalle y restricciones en ADR-001, ADR-005, ADR-006, ADR-007, ADR-013):
+Tablas (detalle y restricciones en ADR-019, ADR-005, ADR-006, ADR-007, ADR-013):
 
 | Tabla | Para qué | Restricción que importa |
 |---|---|---|
@@ -81,15 +81,15 @@ Tablas (detalle y restricciones en ADR-001, ADR-005, ADR-006, ADR-007, ADR-013):
 | `users` | Usuarios de la semilla, rol, proveedor. Contraseña con hash PBKDF2. | `email` único. |
 | `invoices` | Facturas y su estado (`AVAILABLE`, `RESERVED`, `NEGOTIATED`, `BLOCKED`). | Reserva por `UPDATE ... WHERE status = 'AVAILABLE'`. |
 | `negotiations` | Cotización y negociación. Estado, versión, vigencia, totales congelados, referencia de pago, ciclo. | Transición por `UPDATE ... WHERE status = @esperado`. |
-| `negotiation_items` | Valores congelados por factura (plazo, tasa, descuento, comisión, neto). | Índice único parcial sobre `invoice_id` donde `is_active = 1`: una factura no está en dos negociaciones activas. Simular inserta con `is_active = 0` (dos `QUOTED` pueden coexistir); confirmar lo pone en 1 (ADR-005). |
-| `audit_log` | Registro inmutable de cambios de estado, movimientos de cupo, intentos de pago, ambigüedad. | Solo inserción. Triggers `BEFORE UPDATE` y `BEFORE DELETE` abortan. |
+| `negotiation_items` | Valores congelados por factura (plazo, tasa, descuento, comisión, neto). | Índice único parcial sobre `invoice_id` donde `is_active` es verdadero: una factura no está en dos negociaciones activas. Simular inserta con `is_active = false` (dos `QUOTED` pueden coexistir); confirmar lo pone en `true` (ADR-005, ADR-019). |
+| `audit_log` | Registro inmutable de cambios de estado, movimientos de cupo, intentos de pago, ambigüedad. | Solo inserción. Triggers `BEFORE UPDATE OR DELETE` y `BEFORE TRUNCATE` (PostgreSQL, migración `AuditImmutability`) abortan con `RAISE EXCEPTION`. |
 | `idempotency_keys` | Clave, llamador, hash, estado, respuesta guardada, expiración. | Único en (`caller_id`, `key`). |
 | `outbox` | Mensajes de desembolso pendientes, con arrendamiento. | Se escribe en la misma transacción que confirma. |
 | `treasury_payments` | Registro propio de la tesorería: pagos realmente ejecutados. | `reference` única: nunca dos pagos con la misma referencia. |
 | `treasury_attempts` | Contador de fallas por referencia para el modo `TRANSIENT_ERROR`. | Sobrevive a reinicios. |
 | `dev_settings` | Reloj y modo de tesorería fijados por los ganchos `/dev`. Solo se lee en Development. | Visible a todas las instancias y al trabajador (ADR-004 punto 10). |
 
-Dinero: columnas `INTEGER` en centavos (`*_cents`). El dominio usa `decimal`; un conversor de EF Core pasa de `decimal` a centavos sin pérdida. La API expone montos como texto decimal con dos decimales (`"10000.00"`). Los instantes son `INTEGER` en milisegundos UTC, así las comparaciones SQL son exactas (ADR-003, ADR-004).
+Dinero: columnas `bigint` en centavos (`*_cents`). El dominio usa `decimal`; un conversor de EF Core pasa de `decimal` a centavos sin pérdida. La API expone montos como texto decimal con dos decimales (`"10000.00"`). Los instantes son `bigint` en milisegundos UTC, así las comparaciones SQL son exactas (ADR-003, ADR-004).
 
 ### 2.3 Estados de la negociación
 
@@ -279,7 +279,7 @@ flowchart LR
     S["seed (perfil tools)"] --> D
 ```
 
-`docker-compose.yml` en la raíz levanta `db`, `api` y `web`; `seed` corre bajo demanda con `docker compose run --rm seed`. La configuración sale de `.env` (plantilla `.env.example`, ignorado por git). `api` espera a que `db` pase su healthcheck `pg_isready`. Varias instancias de `api` pueden compartir `db`. Las pruebas de integración usan Testcontainers con la misma imagen de PostgreSQL.
+`docker-compose.yml` en la raíz levanta `db`, `api` y `web`; `seed` corre bajo demanda con `docker compose run --rm seed`. La configuración sale de `.env` (plantilla `.env.example`, ignorado por git). `api` espera a que `db` pase su healthcheck `pg_isready`. Varias instancias de `api` pueden compartir `db`. Las pruebas de integración y de aceptación usan Testcontainers con la misma imagen de PostgreSQL (`postgres:16-alpine`), así que necesitan Docker.
 ## 3. Flujo síncrono y asíncrono
 
 | Parte | Qué ocurre | Garantía |
