@@ -1,0 +1,13 @@
+# FE-2: simulación con vigencia y confirmación sin doble envío
+
+- Herramienta y modelo: Kiro Crew (agente `kirocrew-worker` con el rol `pp-frontend-engineer`, Ruta C); modelo "Auto" elegido por el servidor.
+- Prompt recibido (seed, anonimizado): "FE-2 en la misma sesión, rama feature/frontend-fe-2 desde feature/frontend-fe-1. RF-F3: simular las elegibles y mostrar desglose y totales tal como los da el backend, con vigencia restante según el vencimiento del backend; al vencer, pedir simular de nuevo. RF-F4: confirmar sin doble envío, misma Idempotency-Key por intento lógico en sessionStorage, errores del backend con mensaje y correlationId en aria-live. Pruebas de doble envío, reuso de clave, cuenta regresiva y vencimiento." Luego, durante el trabajo: "QA revisó FE-1: corregir antes M-01 (clave por intento obligatoria), M-02 (vencimiento de sesión), B-01 (origen de URL), B-04 (detalle por campo y factura), B-05..B-07 (aria-live, encabezados y foco, tabla desplazable) y B-08 (pruebas de límite de 50 y cierre de sesión)."
+- Objetivo y contexto: contrato G2 (`POST /api/v1/negotiations/simulate`, `POST /api/v1/negotiations/{id}/confirm`, esquema `Negotiation`), SUP-03 y la revisión `docs/reviews/fe-1-review.md` de la rama `test/rev-fe-1`.
+- Resultado:
+  - Botón Simular en facturas: envía solo `invoiceIds`; la cotización se guarda en `sessionStorage` y se abre `/quote`.
+  - `/quote`: desglose por factura y totales del backend (CurrencyPipe USD, tasa con PercentPipe solo para mostrar), cuenta regresiva y, al vencer, "Simular de nuevo" sin botón Confirmar.
+  - La cuenta regresiva usa la duración `expiresAt - createdAt` del backend contada desde que llegó la respuesta, porque el reloj de negocio es fijable y no coincide con el del navegador. El vencimiento real lo decide el backend (`QUOTE_EXPIRED`).
+  - Confirmar: botón deshabilitado en curso, intento `confirm:<id>` con la clave en `sessionStorage` (misma clave en doble clic, reintento y recarga). Errores con mensaje, motivos por factura o campo y `correlationId` en `aria-live="polite"`.
+  - Revisión de FE-1: el interceptor rechaza una escritura sin intento (M-01); la sesión vence según `expiresAt - iat` del token y se limpia (M-02); comparación por origen (B-01); detalle de error (B-04); una línea de estado en `aria-live`, `h1` primero, foco en `main` al navegar, tablas con `role="region"` y `tabindex="0"` (B-05..B-07); pruebas nuevas de límite de 50 y cierre de sesión (B-08).
+- Verificación hecha por el agente: `npx ng build` en verde y `npx ng test --watch=false` con 29 pruebas en verde (Vitest con jsdom). No se probó contra el backend real (BE-3 aún no estaba) ni en un navegador.
+- Decisión del candidato:
