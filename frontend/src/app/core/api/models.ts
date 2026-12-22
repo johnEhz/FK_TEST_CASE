@@ -115,3 +115,98 @@ export interface OperatorCreditView {
 }
 
 export type CreditView = SupplierCreditView | OperatorCreditView;
+
+export interface SimulateRequest {
+  invoiceIds: string[];
+}
+
+export type NegotiationStatus =
+  | 'QUOTED'
+  | 'CONFIRMED'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'DISBURSING'
+  | 'DISBURSED'
+  | 'DISBURSEMENT_FAILED'
+  | 'CLOSED';
+
+export interface NegotiationItem {
+  invoiceId: string;
+  amount: Money;
+  termDays: number;
+  annualRate: Rate;
+  discount: Money;
+  commission: Money;
+  net: Money;
+}
+
+export interface Totals {
+  amount: Money;
+  discount: Money;
+  commission: Money;
+  net: Money;
+}
+
+export interface Negotiation {
+  id: string;
+  status: NegotiationStatus;
+  supplierId: string;
+  valueDate: string;
+  createdAt: string;
+  expiresAt: string;
+  confirmedAt?: string | null;
+  items: NegotiationItem[];
+  totals: Totals;
+  paymentReference?: string | null;
+  disbursementCycle: number;
+  paymentUnconfirmed: boolean;
+}
+
+export type TimelineEventType =
+  | 'STATE_CHANGE'
+  | 'CREDIT_MOVEMENT'
+  | 'PAYMENT_ATTEMPT'
+  | 'TREASURY_QUERY'
+  | 'AMBIGUITY_DETECTED'
+  | 'AMBIGUITY_RESOLVED'
+  | 'RESUMED_AFTER_RESTART';
+
+export interface TimelineEvent {
+  sequence: number;
+  occurredAt: string;
+  type: TimelineEventType;
+  fromStatus?: NegotiationStatus | null;
+  toStatus?: NegotiationStatus | null;
+  actor: string;
+  correlationId: string;
+  note: string;
+  creditScope?: 'PAYER' | 'SUPPLIER' | null;
+  creditMovement?: 'RESERVE' | 'RELEASE' | 'USE' | null;
+  amount?: Money | null;
+  attempt?: number | null;
+  outcome?: 'OK' | 'TRANSIENT_ERROR' | 'TIMEOUT' | 'REJECTED' | 'PAID' | 'NOT_FOUND' | null;
+}
+
+export interface NegotiationDetail extends Negotiation {
+  timeline: TimelineEvent[];
+}
+
+export interface NegotiationSummary {
+  id: string;
+  status: NegotiationStatus;
+  supplierId: string;
+  valueDate: string;
+  createdAt: string;
+  expiresAt: string;
+  invoiceCount: number;
+  totals: Totals;
+  paymentUnconfirmed?: boolean;
+}
+
+export interface NegotiationPage {
+  items: NegotiationSummary[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}

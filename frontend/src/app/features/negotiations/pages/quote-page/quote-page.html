@@ -1,0 +1,62 @@
+@if (stored(); as s) {
+  @let q = s.quote;
+  <section class="card" aria-labelledby="quote-title">
+    <div class="row-between">
+      <h1 id="quote-title">{{ confirmed() ? 'Negociación confirmada' : 'Cotización' }}</h1>
+      @if (!confirmed()) {
+        <p class="countdown" [class.expired]="expired()">
+          @if (expired()) {
+            Cotización vencida
+          } @else {
+            Vence en <strong>{{ remainingMs() | countdown }}</strong>
+          }
+        </p>
+      }
+    </div>
+    <p class="meta">Fecha valor: {{ q.valueDate }}. Estado: {{ q.status | negotiationStatus }}.
+      @if (q.paymentReference) { Referencia de pago: <code>{{ q.paymentReference }}</code>. }
+    </p>
+
+    <app-items-table [items]="q.items" [totals]="q.totals" />
+
+    <div class="actions">
+      @if (!confirmed()) {
+        @if (expired() || mustResimulate()) {
+          <p class="notice">La cotización ya no es válida. Simule de nuevo para obtener valores vigentes.</p>
+          <button type="button" class="btn btn-primary" (click)="resimulate()">Simular de nuevo</button>
+        } @else {
+          <button type="button" class="btn btn-primary" (click)="confirm()" [disabled]="confirming()"
+                  [attr.aria-busy]="confirming()">
+            {{ confirming() ? 'Confirmando…' : 'Confirmar negociación' }}
+          </button>
+          <a routerLink="/invoices" class="btn btn-secondary">Volver a facturas</a>
+        }
+      } @else {
+        <a [routerLink]="['/negotiations', q.id]" class="btn btn-primary">Ver negociación</a>
+        <a routerLink="/invoices" class="btn btn-secondary" (click)="finish()">Volver a facturas</a>
+      }
+    </div>
+
+    <div aria-live="polite" class="live">
+      @if (confirmed()) {
+        <p class="success">Negociación confirmada. El desembolso sigue en curso.</p>
+      }
+      @if (error(); as e) {
+        <app-error-alert [error]="e" [retryLabel]="canRetry() ? 'Reintentar' : null" (retry)="confirm()" />
+      }
+    </div>
+  </section>
+
+  @if (credit(); as c) {
+    <section class="card" aria-labelledby="quote-credit-title">
+      <h2 id="quote-credit-title">Cupo</h2>
+      <app-credit-panel [credit]="c" />
+    </section>
+  }
+} @else {
+  <section class="card">
+    <h1>Cotización</h1>
+    <p>No hay una cotización en curso.</p>
+    <a routerLink="/invoices" class="btn btn-secondary">Ir a facturas</a>
+  </section>
+}

@@ -1,0 +1,5 @@
+:host { display: block; }
+.credit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.credit-grid dt { color: var(--muted); font-size: 0.9rem; }
+.credit-grid dd { margin: 0; font-variant-numeric: tabular-nums; }
+.credit-grid .strong { font-weight: 700; }

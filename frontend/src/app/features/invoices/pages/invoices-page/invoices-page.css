@@ -1,0 +1,3 @@
+:host { display: block; }
+.row-disabled { color: var(--muted); }
+.row-selected { background: #e8f0fb; }

@@ -1,0 +1,25 @@
+@if (events().length === 0) {
+  <p>Aún no hay eventos.</p>
+} @else {
+  <ol class="timeline" aria-label="Línea de tiempo">
+    @for (ev of events(); track ev.sequence) {
+      <li [class.timeline-alert]="isAmbiguity(ev)">
+        <p class="timeline-head">
+          <strong>{{ ev.type | timelineEventType }}</strong>
+          @if (ev.fromStatus || ev.toStatus) {
+            <span>: {{ ev.fromStatus ? (ev.fromStatus | negotiationStatus) : '—' }} → {{ ev.toStatus ? (ev.toStatus | negotiationStatus) : '—' }}</span>
+          }
+          <time class="meta" [attr.datetime]="ev.occurredAt"> · {{ ev.occurredAt | businessDate }} (UTC-5)</time>
+        </p>
+        <p class="timeline-note">{{ ev.note }}</p>
+        <p class="meta">
+          Actor: {{ ev.actor }}
+          @if (ev.attempt) { · Intento {{ ev.attempt }} }
+          @if (ev.outcome) { · Resultado: {{ ev.outcome }} }
+          @if (ev.creditMovement) { · Cupo {{ ev.creditMovement }} }
+          @if (ev.amount) { · {{ ev.amount | currency: 'USD' }} }
+        </p>
+      </li>
+    }
+  </ol>
+}

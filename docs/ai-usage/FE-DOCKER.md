@@ -1,0 +1,13 @@
+# FE-DOCKER: imagen del frontend y URL de la API en tiempo de ejecución
+
+- Herramienta y modelo: Kiro Crew (agente `kirocrew-worker` con el rol `pp-frontend-engineer`, Ruta C); modelo "Auto" elegido por el servidor.
+- Prompt recibido (seed, anonimizado): "FE-DOCKER: `frontend/Dockerfile` multi-stage (node 22 alpine con `npm ci` y `ng build` de producción, y nginx alpine con usuario no root si se puede), `frontend/.dockerignore`, `frontend/nginx.conf` con fallback de SPA y caché para assets con hash. B-02 de fe-1-review: la URL de la API sale de la configuración en tiempo de ejecución, con localhost:5080 por omisión en desarrollo. Usar el servicio `web`, el puerto y la variable del `docker-compose.yml` del arquitecto (ADR-019). Validar con un solo `docker build -t prontopago-web frontend`."
+- Objetivo y contexto: ADR-019 y `docker-compose.yml` de la rama `docs/infra-adr` (servicio `web`, argumento de build `API_BASE_URL`, variable `WEB_API_BASE_URL`, puerto 80 del contenedor), y el hallazgo B-02 de `docs/reviews/fe-1-review.md`.
+- Resultado:
+  - `frontend/Dockerfile`: etapa node 22 alpine (`npm ci`, `ng build --configuration production`) y etapa `nginx:1.27-alpine` con el contenido de `dist/frontend/browser`.
+  - `ARG API_BASE_URL` (el que pasa compose) pasa a `ENV API_BASE_URL`; el script `docker-entrypoint-config.sh` escribe `/config.json` al arrancar, así que la URL también se cambia con `-e API_BASE_URL=...` sin reconstruir. El script solo acepta `http(s)://` y caracteres de URL simples.
+  - La app lee `/config.json` antes de arrancar (`AppConfigService` con `provideAppInitializer`); `API_BASE_URL` sale de ahí. En desarrollo, `public/config.json` y el valor por omisión son `http://localhost:5080`. El archivo solo lleva la URL pública: sin secretos.
+  - `nginx.conf`: fallback a `index.html`, caché inmutable de un año para `*.js` y `*.css` con hash, sin caché para `index.html` y `config.json`, y cabeceras básicas.
+  - Límite conocido (comentado en el Dockerfile): el proceso maestro de nginx corre como root para abrir el puerto 80 y escribir `config.json`; los procesos que atienden solicitudes corren como `nginx`. Un maestro sin privilegios exige `nginx-unprivileged` en el puerto 8080 y cambiar el mapeo de compose.
+- Verificación hecha por el agente: `npx ng build` y `npx ng test --watch=false` en verde (58 pruebas). `docker build -t prontopago-web frontend` NO se pudo ejecutar: el motor de Docker Desktop no estaba en marcha (`open //./pipe/dockerDesktopLinuxEngine`) y no se arrancó por la poca memoria libre. El Dockerfile, el script y `nginx.conf` quedan sin probar en un contenedor.
+- Decisión del candidato:

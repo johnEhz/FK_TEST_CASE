@@ -1,4 +1,4 @@
-﻿import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -18,7 +18,6 @@ describe('App', () => {
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.brand')?.textContent).toContain('Pronto pago');
-    expect(el.textContent).not.toContain('Cerrar sesiÃ³n');
+    expect(el.textContent).not.toContain('Cerrar sesión');
   });
 });
-
