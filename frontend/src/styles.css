@@ -4,7 +4,8 @@
    error #8A1C1C sobre #FDECEC ≈ 7,5:1; borde de controles #758B85 sobre blanco ≈ 3,4:1 (1.4.11). */
 @font-face {
   font-family: 'Manrope';
-  src: url('./assets/fonts/Manrope-VariableFont_wght.ttf') format('truetype');
+  src: url('./assets/fonts/Manrope-VariableFont_wght.woff2') format('woff2'),
+       url('./assets/fonts/Manrope-VariableFont_wght.ttf') format('truetype');
   font-weight: 200 800;
   font-style: normal;
   font-display: swap;
@@ -101,4 +102,9 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* Móvil: las barras fijas inferiores (resumen de cupo y acciones de la cotización) no tapan el final de la página. */
+@media (max-width: 640px) {
+  body { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 }
