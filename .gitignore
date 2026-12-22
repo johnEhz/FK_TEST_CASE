@@ -35,3 +35,13 @@ npm-debug.log*
 !.vscode/extensions.json
 Thumbs.db
 .DS_Store
+
+# Docker y claves privadas
+secrets/
+*.pem
+*.p12
+*.crt
+id_rsa*
+docker-compose.override.yml
+*.env.local
+pgdata/

@@ -7,7 +7,7 @@
 
 ## 1. Resumen de la solución
 
-Un solo desplegable backend (.NET 8, ASP.NET Core) expone la API y hospeda el trabajador de desembolso (`BackgroundService`). Una base SQLite local guarda negocio, auditoría, claves de idempotencia, outbox y el registro de la tesorería simulada. Un frontend Angular separado habla solo con la API. La tesorería es un adaptador detrás del puerto `ITreasuryGateway`. No hay código ni credenciales de AWS: la nube solo existe como diseño (vista 2).
+Un solo desplegable backend (.NET 8, ASP.NET Core) expone la API y hospeda el trabajador de desembolso (`BackgroundService`). Una base PostgreSQL 16 en contenedor (ADR-019) guarda negocio, auditoría, claves de idempotencia, outbox y el registro de la tesorería simulada. Un frontend Angular separado habla solo con la API. La tesorería es un adaptador detrás del puerto `ITreasuryGateway`. No hay código ni credenciales de AWS: la nube solo existe como diseño (vista 2).
 
 Ideas que sostienen todo el diseño:
 
@@ -41,7 +41,7 @@ flowchart LR
         WRK --> TRS
         APP --> INF
     end
-    DB[("SQLite, modo WAL<br/>negocio, auditoría, idempotencia,<br/>outbox, pagos de tesorería")]
+    DB[("PostgreSQL 16 (contenedor)<br/>negocio, auditoría, idempotencia,<br/>outbox, pagos de tesorería")]
     FE -- "HTTPS JSON, Bearer JWT" --> API
     INF --> DB
     TRS --> DB
@@ -53,7 +53,7 @@ Dependencias hacia adentro: `Api` a `Application` a `Domain`. `Infrastructure` i
 |---|---|---|
 | `ProntoPago.Domain` | `PricingCalculator` (descuento, comisión, neto con `decimal`), `RateTable`, `BusinessCalendar` (fecha valor, plazo), `NegotiationStateMachine` (tabla RN-13), reglas de elegibilidad, entidades y valores. | Acceso a datos, HTTP, hora del sistema. |
 | `ProntoPago.Application` | Casos de uso: login, listar facturas, simular, confirmar, cancelar, consultar, listar, reintentar, cerrar, cupo, asignar límite, desembolsar, expirar. Puertos: `IClock` (sobre `TimeProvider`), `ICreditStore`, `INegotiationStore`, `IIdempotencyStore`, `IOutbox`, `IAuditLog` (solo agrega), `ITreasuryGateway`, `ITokenIssuer`. | SQL, EF Core. |
-| `ProntoPago.Infrastructure` | EF Core con SQLite, migraciones, SQL condicional, outbox, idempotencia, auditoría con triggers, `SimulatedTreasuryGateway`, JWT, semilla. | Reglas de negocio. |
+| `ProntoPago.Infrastructure` | EF Core con Npgsql (PostgreSQL), migraciones, SQL condicional, outbox, idempotencia, auditoría con triggers, `SimulatedTreasuryGateway`, JWT, semilla. | Reglas de negocio. |
 | `ProntoPago.Api` | Controladores finos, autorización por rol, mapeo de excepciones a errores estables, `DisbursementWorker` registrado como servicio hospedado, OpenAPI, ganchos `/dev` solo en Development. | Cálculos de dinero. |
 
 ### 2.2 Datos
@@ -119,7 +119,7 @@ sequenceDiagram
     actor P as Proveedor
     participant UI as Frontend
     participant API as API
-    participant DB as SQLite
+    participant DB as PostgreSQL
     P->>UI: Ingresa con correo y contraseña
     UI->>API: POST /auth/login
     API->>DB: Busca usuario y verifica el hash
@@ -154,7 +154,7 @@ sequenceDiagram
     actor O as Operador
     participant API as API
     participant T as Tesorería simulada
-    participant DB as SQLite
+    participant DB as PostgreSQL
     participant W as Trabajador
     O->>API: GET /negotiations con status igual a DISBURSEMENT_FAILED
     API->>DB: Todas las negociaciones con ese estado, paginadas
@@ -187,7 +187,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant W as DisbursementWorker
-    participant DB as SQLite
+    participant DB as PostgreSQL
     participant T as Tesorería simulada
     loop Sondeo, cada segundo
         W->>DB: Toma un mensaje, UPDATE condicional del arrendamiento
@@ -235,7 +235,7 @@ sequenceDiagram
 sequenceDiagram
     participant C as Cliente
     participant M as Filtro de idempotencia
-    participant DB as SQLite
+    participant DB as PostgreSQL
     participant U as Caso de uso
     C->>M: POST con Idempotency-Key K
     alt Sin cabecera
@@ -269,6 +269,17 @@ Quien la escribe es el sistema, por dos caminos que producen el mismo resultado 
 
 Confirmar una vencida devuelve `QUOTE_EXPIRED` sin tocar cupo ni facturas.
 
+### 2.9 Contenedores locales (ADR-019)
+
+```mermaid
+flowchart LR
+    B["Navegador"] -->|":4200"| W["web (nginx, Angular)"]
+    B -->|":5080"| A["api (.NET 8 + trabajador)"]
+    A -->|"Npgsql, red de compose"| D[("db: postgres:16-alpine<br/>volumen prontopago-pgdata")]
+    S["seed (perfil tools)"] --> D
+```
+
+`docker-compose.yml` en la raíz levanta `db`, `api` y `web`; `seed` corre bajo demanda con `docker compose run --rm seed`. La configuración sale de `.env` (plantilla `.env.example`, ignorado por git). `api` espera a que `db` pase su healthcheck `pg_isready`. Varias instancias de `api` pueden compartir `db`. Las pruebas de integración usan Testcontainers con la misma imagen de PostgreSQL.
 ## 3. Flujo síncrono y asíncrono
 
 | Parte | Qué ocurre | Garantía |
@@ -291,7 +302,7 @@ Confirmar una vencida devuelve `QUOTE_EXPIRED` sin tocar cupo ni facturas.
 | 1 | Tesorería paga y la respuesta nunca llega (`TIMEOUT_AFTER_SUCCESS`) | Resultado desconocido. | Se registra la ambigüedad, se consulta por referencia, se ve el pago y se pasa a `DISBURSED`. Un solo pago en el registro. | RN-15, RN-17, ES-07 |
 | 2 | Error temporal de tesorería | Intento fallido, nada pagado. | Reintento con espera creciente, hasta 3 por ciclo. Paga al tercero con `TRANSIENT_ERROR` de 2 fallas. | RN-16, ES-06 |
 | 3 | Rechazo definitivo | Sin pago. | `DISBURSEMENT_FAILED` sin reintentos, cupo reservado. El operador cierra y todo se libera. | RN-16, ES-08 |
-| 4 | El proceso se cae a mitad de un desembolso | Mensaje tomado y pago posiblemente hecho. | El arrendamiento vence, el trabajador retoma el mensaje y consulta primero la referencia. Estado y mensajes están en SQLite, no en memoria. | RN-15, RN-17, RF-10 |
+| 4 | El proceso se cae a mitad de un desembolso | Mensaje tomado y pago posiblemente hecho. | El arrendamiento vence, el trabajador retoma el mensaje y consulta primero la referencia. Estado y mensajes están en PostgreSQL, no en memoria. | RN-15, RN-17, RF-10 |
 | 5 | El mismo mensaje de desembolso llega dos veces | Dos consumidores o dos vueltas. | El arrendamiento condicional deja pasar a uno. El otro ve un estado final o consulta la referencia: sin segundo pago ni cambio de estado. | RN-15, ES-09 |
 | 6 | Solicitud HTTP repetida o 20 en paralelo | Riesgo de doble reserva. | La clave única en `idempotency_keys` deja pasar a una. Las demás reciben la misma respuesta o `REQUEST_IN_PROGRESS`. | RN-18, ES-03 |
 | 7 | Dos proveedores confirman a la vez sobre el último cupo | Riesgo de cupo negativo. | El `UPDATE` condicional del cupo lo decide en la base. El segundo recibe `INSUFFICIENT_CREDIT`. El `CHECK` de la tabla es la última barrera. | RN-12, ES-05 |
@@ -309,7 +320,7 @@ Confirmar una vencida devuelve `QUOTE_EXPIRED` sin tocar cupo ni facturas.
 - Rutas de operador: un proveedor recibe `FORBIDDEN` antes de mirar el recurso, así que no filtra existencia.
 - Token vencido o alterado: `UNAUTHENTICATED` sin detalle. La validez usa el reloj de negocio.
 - Contraseñas con PBKDF2 (`PasswordHasher` de ASP.NET). Los logs nunca llevan tokens, contraseñas ni la clave.
-- Ganchos `/dev/*`: solo existen con `ASPNETCORE_ENVIRONMENT=Development` **y** `Dev:EnableHooks=true`; si la bandera está activa en otro entorno la aplicación no arranca. Exigen rol `OPERATOR` y sus escrituras exigen `Idempotency-Key`. `POST /dev/reset` recrea el archivo de base de datos y no toca los triggers de auditoría (ADR-014).
+- Ganchos `/dev/*`: solo existen con `ASPNETCORE_ENVIRONMENT=Development` **y** `Dev:EnableHooks=true`; si la bandera está activa en otro entorno la aplicación no arranca. Exigen rol `OPERATOR` y sus escrituras exigen `Idempotency-Key`. `POST /dev/reset` recrea el esquema de la base y no toca los triggers de auditoría (ADR-014).
 - CORS: `Cors:AllowedOrigins` exacto (origen del `ng serve`), sin comodines ni credenciales (ADR-012 punto 10).
 - Cuerpos estrictos: una propiedad desconocida (`amount`, `status`, `role`) da `VALIDATION_ERROR` (ADR-014 punto 3).
 - Límites conocidos: sin limitación de intentos de login ni rotación de claves (mejoras en la sección 9).
@@ -319,7 +330,7 @@ Confirmar una vencida devuelve `QUOTE_EXPIRED` sin tocar cupo ni facturas.
 - **correlationId**: el middleware lo toma de `X-Correlation-Id` (si es válido) o lo genera. Se devuelve en la cabecera y en todo error, y entra al ámbito de logs (`ILogger.BeginScope`). Cada fila de auditoría y cada mensaje de outbox lo guardan; el trabajador lo reutiliza del mensaje.
 - **Logs estructurados** con plantilla (`Negotiation {NegotiationId} moved {From} to {To}`), sin datos sensibles.
 - **Auditoría** (RN-20): tabla solo de inserción; la línea de tiempo de RF-04 sale de ella.
-- **Escalabilidad local**: correcto con varias instancias sobre el mismo archivo porque decide la base. SQLite serializa escritores, por eso las transacciones son cortas y la primera sentencia de cada una es una escritura (ADR-001). Para más carga se cambia el proveedor por PostgreSQL sin cambiar el SQL condicional (vista 2).
+- **Escalabilidad local**: correcto con varias instancias de la API sobre la misma base PostgreSQL porque decide el motor (ADR-005, ADR-019). Las transacciones son cortas y las condiciones van en el `UPDATE`. En la vista 2 el mismo motor pasa a Aurora PostgreSQL.
 
 ## 8. Vista 2: producción en AWS (solo diseño)
 
@@ -406,7 +417,7 @@ flowchart TB
 
 | Riesgo o límite en esta entrega | Mejora |
 |---|---|
-| SQLite serializa escritores. Con mucha concurrencia habría esperas. | PostgreSQL (vista 2). El SQL condicional ya es portable. |
+| El pagador P-001 es una fila caliente: las confirmaciones se serializan en su `UPDATE`. | Aceptable para este caso; en producción, cupos fragmentados o colas por pagador. |
 | La fila del pagador es un punto caliente de escritura. | Medir. Si molesta, dividir el cupo en tramos o reservar por lotes. |
 | Sin limitación de intentos de login. | WAF y bloqueo progresivo. |
 | Login de desarrollo con claves simétricas. | Cognito con claves asimétricas y rotación. |
