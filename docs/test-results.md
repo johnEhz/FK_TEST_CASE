@@ -60,3 +60,20 @@ JWT con firma alterada, payload con rol cambiado, `alg:none` (con y sin rol OPER
 ## 6. Defectos
 
 Ninguno crítico, alto ni medio. Ver hallazgos bajos e informativos en `docs/security-review.md`.
+
+
+## 9. Actualización API-ENV-QA (sobre ADR-020)
+
+Rama `test/api-env-qa` sobre `release` @64e86b5 más la fusión local de `docs/api-env-arch` @07308cf, `feature/backend-api-env` @198d140, `feature/frontend-api-env` @b0b93f3 y `docs/ops-up` @278a331. Código evaluado: commit `79fcf44` (más el ajuste de `run-es.ps1` del commit siguiente). Detalle y hallazgos: `docs/reviews/api-env-qa.md`.
+
+| Suite | Comando | Resultado |
+|---|---|---|
+| Unitarias | `dotnet test backend/tests/ProntoPago.UnitTests -m:1` | 79 superadas, 0 fallidas |
+| Integración | `dotnet test backend/tests/ProntoPago.IntegrationTests -m:1` | 117 superadas, 0 fallidas |
+| Aceptación | `dotnet test backend/tests/ProntoPago.AcceptanceTests -m:1` | 63 superadas, 0 fallidas, 2 omitidas (las mismas de la sección 1), total 65 |
+| Frontend | `npx ng test --watch=false` (desde `frontend/`) | 26 archivos, 88 superadas, 0 fallidas |
+| Docker | `scripts/up.ps1 -Seed`, `docs/requests/run-es.ps1`, `scripts/up.ps1 -Down` | login de los 3 usuarios con `data.accessToken`; run-es 67/67 comprobaciones, 0 fallas; volumen conservado |
+
+Antes del ajuste, 55 de 65 pruebas de aceptación fallaban por el formato. El ajuste solo cambió dónde se leen los datos (`data` y `meta`); ninguna aserción se debilitó. Dos pruebas que comparaban el cuerpo crudo de dos GET distintos ahora comparan `data`, porque `meta.correlationId` cambia en cada solicitud. Las repeticiones idempotentes (RN-18) siguen comparando el cuerpo crudo completo, byte a byte.
+
+No ejecutado: `docs/requests/parallel.ps1` (pide PowerShell 7; `run-es.ps1` cubre ES-03 y ES-05 en paralelo), `ng build`, `dotnet build` de la solución completa, los `.http` (necesitan un cliente REST).

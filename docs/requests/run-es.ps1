@@ -23,7 +23,10 @@ function Call([string]$M, [string]$P, $Tok, [string]$Key, $Body, [string]$Raw) {
   $res = $http.SendAsync($req).GetAwaiter().GetResult()
   $txt = $res.Content.ReadAsStringAsync().GetAwaiter().GetResult()
   $j = $null; try { if ($txt) { $j = $txt | ConvertFrom-Json } } catch {}
-  [pscustomobject]@{ S = [int]$res.StatusCode; J = $j; T = $txt }
+  # ADR-020: el exito llega como { data, meta }. J = data (o el cuerpo de error, que no lleva sobre), M = meta, T = cuerpo crudo.
+  $d = $j; $meta = $null
+  if ($j -and $j.PSObject.Properties['data']) { $d = $j.data; $meta = $j.meta }
+  [pscustomobject]@{ S = [int]$res.StatusCode; J = $d; M = $meta; T = $txt }
 }
 function K { "qa-val-$([guid]::NewGuid().ToString('N'))" }
 function Ok($cond, $msg) { $script:n++; if ($cond) { "  OK    $msg" } else { "  FALLA $msg"; $script:fail++ } }
@@ -43,7 +46,7 @@ function WaitStatus($tok, $id, $want, $secs = 40) {
   for ($i = 0; $i -lt $secs; $i++) { $g = Get-Neg $tok $id; if ($g.status -in $want) { return $g }; Start-Sleep 1 }
   Get-Neg $tok $id
 }
-function Pays { @((Call Get '/api/v1/dev/treasury/payments' $script:op).J.items) }
+function Pays { @((Call Get '/api/v1/dev/treasury/payments' $script:op).J) }
 function Credit { (Call Get '/api/v1/credit' $script:op).J }
 
 "=== ES-01 lote valido, tesoreria OK, Anexo B"
@@ -86,7 +89,7 @@ for ($round = 1; $round -le $Rounds; $round++) {
   Ok (-not ($codes | ? { $_ -notin 200, 409 }) -and ($codes -contains 200)) "ronda ${round}: solo 200/409, al menos una 200 [$grp]"
   Start-Sleep 4
   $list = (Call Get '/api/v1/negotiations?page=1&pageSize=50' $s1).J
-  Ok (@($list.items).Count -eq 1) "ronda ${round}: una sola negociacion"
+  Ok (@($list).Count -eq 1) "ronda ${round}: una sola negociacion"
   Ok (@(Pays).Count -le 1) "ronda ${round}: a lo sumo un pago"
 }
 
@@ -186,9 +189,13 @@ $o3 = Call Post "/api/v1/negotiations/$($q.J.id)/cancel" $s2 (K) $null
 $o4 = Call Post "/api/v1/negotiations/$($q.J.id)/confirm" $s2 (K) $null
 Ok ($o3.S -eq 404 -and $o4.S -eq 404) "cancel/confirm ajeno 404 ($($o3.S)/$($o4.S))"
 $l2 = (Call Get '/api/v1/negotiations?page=1&pageSize=50' $s2).J
-Ok (@($l2.items).Count -eq 0) "S2 no ve negociaciones de S1"
+Ok (@($l2).Count -eq 0) "S2 no ve negociaciones de S1"
 $i2 = (Call Get '/api/v1/invoices' $s2).J | ConvertTo-Json -Depth 8 -Compress
 Ok ($i2 -notmatch 'INV-001' -and $i2 -match 'INV-011') "S2 solo ve sus facturas"
+$inv = Call Get '/api/v1/invoices' $s2
+Ok ((([datetime]$inv.M.valueDate).ToString('yyyy-MM-dd') -eq '2026-03-02') -and $inv.M.correlationId) "lista de facturas: meta.valueDate y meta.correlationId"
+$pg = Call Get '/api/v1/negotiations?page=1&pageSize=50' $s2
+Ok ($pg.M.page -eq 1 -and $pg.M.pageSize -eq 50 -and $pg.M.totalItems -eq 0) "lista paginada: meta.page, pageSize y totalItems"
 $mx = Sim $s2 @('INV-003', 'INV-999')
 $mo = Sim $s2 @('INV-003', 'INV-000')
 Ok ($mx.S -eq 422 -and (($mx.T -replace 'INV-999', 'X') -replace '"correlationId":"\w+"', '') -eq (($mo.T -replace 'INV-000', 'X') -replace '"correlationId":"\w+"', '')) "factura ajena == inexistente en simular ($($mx.S))"

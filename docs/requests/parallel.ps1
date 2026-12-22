@@ -29,7 +29,7 @@ function Call($Method, $Path, $Token, $Key, $Body) {
 }
 function Login($Email) {
   $r = Call Post '/api/v1/auth/login' $null $null @{ email = $Email; password = $pwd0 }
-  ($r.Content | ConvertFrom-Json).accessToken
+  ($r.Content | ConvertFrom-Json).data.accessToken
 }
 function Check($Ok, $Msg) { if ($Ok) { "OK   $Msg" } else { "FALLA $Msg"; $script:failed = $true } }
 
@@ -45,7 +45,7 @@ for ($round = 1; $round -le $Rounds; $round++) {
   $s2 = Login 'proveedor2@demo.test'
 
   if ($Scenario -eq 'ES03') {
-    $neg = (Call Post '/api/v1/negotiations/simulate' $s1 "qa-par-sim-$([guid]::NewGuid().ToString('N'))" @{ invoiceIds = @('INV-001') }).Content | ConvertFrom-Json
+    $neg = ((Call Post '/api/v1/negotiations/simulate' $s1 "qa-par-sim-$([guid]::NewGuid().ToString('N'))" @{ invoiceIds = @('INV-001') }).Content | ConvertFrom-Json).data
     $key = "confirm-es03-$([guid]::NewGuid().ToString('N'))"
     $codes = 1..$Parallel | ForEach-Object -ThrottleLimit $Parallel -Parallel {
       $r = Invoke-WebRequest -SkipHttpErrorCheck -Method Post -Uri "$using:Base/api/v1/negotiations/$($using:neg.id)/confirm" `
@@ -56,16 +56,16 @@ for ($round = 1; $round -le $Rounds; $round++) {
     Check (($codes | Where-Object { $_ -notin 200, 409 }).Count -eq 0) 'solo 200 o 409 REQUEST_IN_PROGRESS'
     Check (($codes | Where-Object { $_ -eq 200 }).Count -ge 1) 'al menos una 200'
     $list = (Call Get '/api/v1/negotiations?page=1&pageSize=20' $s1 $null $null).Content | ConvertFrom-Json
-    Check ($list.items.Count -eq 1 -or $list.totalItems -eq 1) 'una sola negociación'
+    Check (@($list.data).Count -eq 1 -and $list.meta.totalItems -eq 1) 'una sola negociación'
     Start-Sleep -Seconds 3
     $credit = (Call Get '/api/v1/credit' $op $null $null).Content
     "  cupo: $credit"
     $pays = (Call Get '/api/v1/dev/treasury/payments' $op $null $null).Content | ConvertFrom-Json
-    Check (@($pays.items).Count -le 1) 'a lo sumo un pago en tesorería'
+    Check (@($pays.data).Count -le 1) 'a lo sumo un pago en tesorería'
   }
   else {
-    $n1 = (Call Post '/api/v1/negotiations/simulate' $s1 "qa-par-sim1-$([guid]::NewGuid().ToString('N'))" @{ invoiceIds = @('INV-012') }).Content | ConvertFrom-Json
-    $n2 = (Call Post '/api/v1/negotiations/simulate' $s2 "qa-par-sim2-$([guid]::NewGuid().ToString('N'))" @{ invoiceIds = @('INV-011') }).Content | ConvertFrom-Json
+    $n1 = ((Call Post '/api/v1/negotiations/simulate' $s1 "qa-par-sim1-$([guid]::NewGuid().ToString('N'))" @{ invoiceIds = @('INV-012') }).Content | ConvertFrom-Json).data
+    $n2 = ((Call Post '/api/v1/negotiations/simulate' $s2 "qa-par-sim2-$([guid]::NewGuid().ToString('N'))" @{ invoiceIds = @('INV-011') }).Content | ConvertFrom-Json).data
     $jobs = @(
       @{ T = $s1; N = $n1.id; K = "confirm-es05-s1-$([guid]::NewGuid().ToString('N'))" },
       @{ T = $s2; N = $n2.id; K = "confirm-es05-s2-$([guid]::NewGuid().ToString('N'))" })
@@ -77,7 +77,7 @@ for ($round = 1; $round -le $Rounds; $round++) {
     $res | ForEach-Object { "  $_" }
     Check (($res | Where-Object { $_ -like '200*' }).Count -eq 1) 'exactamente una 200'
     Check (($res | Where-Object { $_ -like '409 INSUFFICIENT_CREDIT' }).Count -eq 1) 'exactamente una 409 INSUFFICIENT_CREDIT'
-    $credit = (Call Get '/api/v1/credit' $op $null $null).Content | ConvertFrom-Json
+    $credit = ((Call Get '/api/v1/credit' $op $null $null).Content | ConvertFrom-Json).data
     "  cupo: $($credit | ConvertTo-Json -Compress -Depth 5)"
     # El disponible nunca debe ser negativo: se busca un número negativo en la respuesta.
     Check (($credit | ConvertTo-Json -Compress -Depth 5) -notmatch '"-\d') 'disponible no negativo'

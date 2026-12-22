@@ -20,8 +20,14 @@ public static class Pending
         throw new Xunit.Sdk.XunitException("Prueba sin implementar: " + what);
 }
 
-public sealed record Resp(HttpStatusCode Status, JsonElement Json, string Raw, HttpResponseHeaders Headers)
+public sealed record Resp(HttpStatusCode Status, JsonElement Root, string Raw, HttpResponseHeaders Headers)
 {
+    /// <summary>Cuerpo de negocio. En éxito es "data" del sobre ADR-020; en error (sin sobre) es la raíz.</summary>
+    public JsonElement Json => Root.ValueKind == JsonValueKind.Object && Root.TryGetProperty("data", out var d) ? d : Root;
+
+    /// <summary>"meta" del sobre (correlationId, paginación, valueDate). Vacío si la respuesta no tiene sobre.</summary>
+    public JsonElement Meta => Root.ValueKind == JsonValueKind.Object && Root.TryGetProperty("meta", out var m) ? m : default;
+
     public string Code => Json.GetProperty("code").GetString()!;
 
     public string Str(string name) => Json.GetProperty(name).GetString()!;
@@ -132,7 +138,7 @@ public sealed class AcceptanceApp : WebApplicationFactory<Program>
         var http = CreateClient();
         var r = await http.PostAsJsonAsync("/api/v1/auth/login", new { email, password = Password });
         r.EnsureSuccessStatusCode();
-        var token = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
+        var token = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("accessToken").GetString();
         return new Api(http, token, email);
     }
 

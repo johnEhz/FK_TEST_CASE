@@ -1,4 +1,4 @@
-### ProntoPago - ES-01 a ES-04 (secuenciales)
+﻿### ProntoPago - ES-01 a ES-04 (secuenciales)
 ### Ejecute los bloques en orden dentro de cada escenario. Reloj de referencia 2026-03-02T10:00:00-05:00.
 ### Cada escenario empieza con su bloque "Preparación" (reset + reloj + tesorería + ingreso).
 ### ES-03 también necesita el script paralelo: docs/requests/parallel.ps1.
@@ -20,7 +20,7 @@ Content-Type: application/json
 { "email": "operador@demo.test", "password": "{{seedPassword}}" }
 
 ###
-@tokenOp = {{loginOp.response.body.accessToken}}
+@tokenOp = {{loginOp.response.body.data.accessToken}}
 
 # Preparación: semilla limpia
 POST {{base}}/api/v1/dev/reset
@@ -36,7 +36,7 @@ Content-Type: application/json
 { "email": "operador@demo.test", "password": "{{seedPassword}}" }
 
 ###
-@tokenOp = {{loginOp2.response.body.accessToken}}
+@tokenOp = {{loginOp2.response.body.data.accessToken}}
 
 # Preparación: reloj fijo
 PUT {{base}}/api/v1/dev/clock
@@ -64,7 +64,7 @@ Content-Type: application/json
 { "email": "proveedor1@demo.test", "password": "{{seedPassword}}" }
 
 ###
-@tokenS1 = {{loginS1.response.body.accessToken}}
+@tokenS1 = {{loginS1.response.body.data.accessToken}}
 
 # ES-01 paso 1: simular (RF-02). Esperado 201 QUOTED. Anexo B: neto 9818.75 / 2469.25 / 197.50.
 # @name es01Sim
@@ -76,7 +76,7 @@ Content-Type: application/json
 { "invoiceIds": ["INV-001", "INV-002", "INV-004"] }
 
 ###
-@es01Neg = {{es01Sim.response.body.id}}
+@es01Neg = {{es01Sim.response.body.data.id}}
 
 # ES-01 paso 2: confirmar (RF-03). Esperado 200 CONFIRMED sin esperar el desembolso.
 POST {{base}}/api/v1/negotiations/{{es01Neg}}/confirm
@@ -180,7 +180,7 @@ Content-Type: application/json
 { "invoiceIds": ["INV-001"] }
 
 ###
-@es03Neg = {{es03Sim.response.body.id}}
+@es03Neg = {{es03Sim.response.body.data.id}}
 
 # ES-03 envío 1: 200 CONFIRMED
 POST {{base}}/api/v1/negotiations/{{es03Neg}}/confirm
@@ -226,8 +226,8 @@ Content-Type: application/json
 { "invoiceIds": ["INV-003"] }
 
 ###
-@es04NegA = {{es04SimA.response.body.id}}
-@es04NegB = {{es04SimB.response.body.id}}
+@es04NegA = {{es04SimA.response.body.data.id}}
+@es04NegB = {{es04SimB.response.body.data.id}}
 
 # ES-04 envío 1: confirma A con la clave K. Esperado 200.
 POST {{base}}/api/v1/negotiations/{{es04NegA}}/confirm
@@ -265,8 +265,8 @@ Content-Type: application/json
 { "invoiceIds": ["INV-008"] }
 
 ###
-@dupNegA = {{dupQuoteA.response.body.id}}
-@dupNegB = {{dupQuoteB.response.body.id}}
+@dupNegA = {{dupQuoteA.response.body.data.id}}
+@dupNegB = {{dupQuoteB.response.body.data.id}}
 
 # Confirma A: 200
 POST {{base}}/api/v1/negotiations/{{dupNegA}}/confirm

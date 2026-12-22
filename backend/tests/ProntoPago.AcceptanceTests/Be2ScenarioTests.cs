@@ -47,7 +47,8 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM invoices WHERE status <> 'AVAILABLE' AND supplier_id = 'S-001' AND id IN ('INV-001','INV-002','INV-004')"));
         Assert.Equal(3, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = false"));
         Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
-        Assert.Equal((await s1.Get("/api/v1/credit")).Raw, before.Raw);
+        // Dos GET distintos: el correlationId de meta cambia por solicitud, así que se compara el cuerpo "data".
+        Assert.Equal((await s1.Get("/api/v1/credit")).Json.GetRawText(), before.Json.GetRawText());
     }
 
     private static bool IsAbsentOrNull(JsonElement e, string name) =>
@@ -246,9 +247,9 @@ public sealed class Be2ScenarioTests : IDisposable
         var r = await s2.Get("/api/v1/invoices");
 
         Assert.Equal(HttpStatusCode.OK, r.Status);
-        var ids = r.Json.GetProperty("items").EnumerateArray().Select(e => e.GetProperty("id").GetString()).Order().ToArray();
+        var ids = r.Json.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Order().ToArray();
         Assert.Equal(new[] { "INV-010", "INV-011" }, ids);
-        Assert.Equal("2026-03-02", r.Str("valueDate"));
+        Assert.Equal("2026-03-02", r.Meta.GetProperty("valueDate").GetString());
     }
 
     [Fact]

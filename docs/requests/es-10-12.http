@@ -1,4 +1,4 @@
-### ProntoPago - ES-10 a ES-12 y seguridad
+﻿### ProntoPago - ES-10 a ES-12 y seguridad
 ### Reloj de referencia 2026-03-02T10:00:00-05:00. Preparación: reset, ingresos, reloj y tesorería OK (bloque inicial).
 
 @base = http://localhost:5080
@@ -14,7 +14,7 @@ Content-Type: application/json
 
 ###
 POST {{base}}/api/v1/dev/reset
-Authorization: Bearer {{loginOp0.response.body.accessToken}}
+Authorization: Bearer {{loginOp0.response.body.data.accessToken}}
 Idempotency-Key: qa-es10-reset-0001
 
 ###
@@ -39,9 +39,9 @@ Content-Type: application/json
 { "email": "proveedor2@demo.test", "password": "{{seedPassword}}" }
 
 ###
-@tokenOp = {{loginOp.response.body.accessToken}}
-@tokenS1 = {{loginS1.response.body.accessToken}}
-@tokenS2 = {{loginS2.response.body.accessToken}}
+@tokenOp = {{loginOp.response.body.data.accessToken}}
+@tokenS1 = {{loginS1.response.body.data.accessToken}}
+@tokenS2 = {{loginS2.response.body.data.accessToken}}
 
 PUT {{base}}/api/v1/dev/clock
 Authorization: Bearer {{tokenOp}}
@@ -74,7 +74,7 @@ Content-Type: application/json
 { "invoiceIds": ["INV-002"] }
 
 ###
-@es10Neg = {{es10Sim.response.body.id}}
+@es10Neg = {{es10Sim.response.body.data.id}}
 
 POST {{base}}/api/v1/negotiations/{{es10Neg}}/confirm
 Authorization: Bearer {{tokenS1}}
@@ -136,7 +136,7 @@ Content-Type: application/json
 { "invoiceIds": ["INV-003"] }
 
 ###
-@cancelNeg = {{cancelSim.response.body.id}}
+@cancelNeg = {{cancelSim.response.body.data.id}}
 
 # Cancelar una QUOTED: 409 TRANSITION_NOT_ALLOWED (solo se cancela desde CONFIRMED)
 POST {{base}}/api/v1/negotiations/{{cancelNeg}}/cancel
@@ -212,7 +212,7 @@ Content-Type: application/json
 { "email": "proveedor1@demo.test", "password": "{{seedPassword}}" }
 
 ###
-@tokenExpiring = {{loginExp.response.body.accessToken}}
+@tokenExpiring = {{loginExp.response.body.data.accessToken}}
 
 PUT {{base}}/api/v1/dev/clock
 Authorization: Bearer {{tokenOp}}
@@ -276,7 +276,7 @@ Content-Type: application/json
 { "invoiceIds": ["INV-004"] }
 
 ###
-@es12Neg = {{es12Sim.response.body.id}}
+@es12Neg = {{es12Sim.response.body.data.id}}
 
 # Reloj 14 min 59 s después (10:14:59): aún vigente. Se prueba con la confirmación de otra cotización; aquí se pasa a 10:16.
 PUT {{base}}/api/v1/dev/clock
