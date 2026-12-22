@@ -1,9 +1,14 @@
-import { InjectionToken } from '@angular/core';
+import { InjectionToken, inject } from '@angular/core';
 
-/** Base de la API (docs/api/README.md, sección 1). Se cambia en app.config.ts si el puerto cambia. */
+import { AppConfigService } from '../config/app-config.service';
+
+/**
+ * Base de la API (docs/api/README.md, sección 1). Sale de la configuración en tiempo de ejecución
+ * (`/config.json`); en desarrollo es http://localhost:5080.
+ */
 export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', {
   providedIn: 'root',
-  factory: () => 'http://localhost:5080',
+  factory: () => inject(AppConfigService).apiBaseUrl,
 });
 
 export const LOGIN_PATH = '/api/v1/auth/login';
