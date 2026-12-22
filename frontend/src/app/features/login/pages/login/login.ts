@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { Icon } from '../../../../shared/components/icon/icon';
+import { ThemeToggle } from '../../../../shared/components/theme-toggle/theme-toggle';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
 import { LoginCredentials, LoginForm } from '../../components/login-form/login-form';
 import { DemoUsersService } from '../../services/demo-users';
@@ -12,7 +13,7 @@ import { DemoUsersService } from '../../services/demo-users';
 /** Ingreso de desarrollo con un usuario de cada rol (RF-F1). Las contraseñas no se guardan en el código. */
 @Component({
   selector: 'app-login',
-  imports: [LoginForm, ErrorAlert, Icon],
+  imports: [LoginForm, ErrorAlert, Icon, ThemeToggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.html',
   styleUrl: './login.css',

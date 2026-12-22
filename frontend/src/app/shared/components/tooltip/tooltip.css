@@ -7,7 +7,7 @@
 /* El panel va en el flujo (no flota): ni arriba ni abajo tapa texto de la fila, de la cabecera ni de la pagina. */
 .tip {
   display: none; box-sizing: border-box; flex: 1 0 100%; max-width: min(280px, 100%); margin: 4px 0 2px; padding: 10px 12px;
-  font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; color: #fff; background: var(--deep); border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(11, 61, 46, 0.3);
+  font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; color: var(--tip-fg); background: var(--tip-bg); border-radius: 12px;
+  box-shadow: var(--shadow-pop);
 }
 .tip.open { display: block; }

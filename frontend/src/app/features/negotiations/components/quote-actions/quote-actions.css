@@ -6,7 +6,7 @@
   /* Móvil: el botón queda fijo sobre las pestañas, a lo ancho de la pantalla. */
   .actions {
     position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 24; margin: 0; padding: 10px 12px; background: var(--card);
-    border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 8px 24px rgba(11, 61, 46, 0.18); flex-direction: column; align-items: stretch;
+    border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-pop); flex-direction: column; align-items: stretch;
   }
   .actions .btn { width: 100%; }
 }

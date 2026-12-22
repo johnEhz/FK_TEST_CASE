@@ -27,9 +27,12 @@
           <p class="crumbs">Pronto pago <span aria-hidden="true">›</span> {{ url() | routeTitle }}</p>
           <p class="hello">Hola, {{ s.role === 'SUPPLIER' ? 'proveedor' : 'operador' }}</p>
         </div>
-        <button type="button" class="logout logout-mobile" (click)="auth.logout()" aria-label="Cerrar sesión">
-          <app-icon name="logout" />
-        </button>
+        <div class="top-actions">
+          <app-theme-toggle />
+          <button type="button" class="logout logout-mobile" (click)="auth.logout()" aria-label="Cerrar sesión">
+            <app-icon name="logout" />
+          </button>
+        </div>
       </header>
       <div class="role-mobile">
         <app-role-switcher [roles]="s.roles" [active]="s.role" [busy]="switching()" (changed)="switchRole($event)" />
