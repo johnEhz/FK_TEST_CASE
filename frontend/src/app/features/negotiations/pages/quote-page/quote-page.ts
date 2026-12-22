@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
-import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
+import { DisplayError, isDefinitiveRejection, toDisplayError } from '../../../../core/api/api-error';
 import { CreditView } from '../../../../core/api/models';
 import { DialogService } from '../../../../core/ui/dialog.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
@@ -105,6 +105,8 @@ export class QuotePage implements OnInit, OnDestroy {
       },
       error: (err: unknown) => {
         const shown = toDisplayError(err);
+        // Rechazo definitivo (por ejemplo cupo insuficiente): el siguiente clic es un intento nuevo con clave nueva.
+        if (isDefinitiveRejection(err)) this.keys.clear(confirmIntent(s.quote.id));
         this.error.set(shown);
         this.dialogs.error(shown);
         this.confirming.set(false);

@@ -122,6 +122,42 @@ describe('QuotePage', () => {
     expect(text(f2)).toContain('Negociación confirmada');
   });
 
+  it('RechazoDeCupo_ElSiguienteClicUsaClaveNuevaYMuestraElMensaje', async () => {
+    const dialogs = TestBed.inject(DialogService);
+    TestBed.inject(QuoteStore).save(quote, Date.now());
+    const f = create();
+    await f.componentInstance.confirm();
+    const first = ctrl.expectOne(CONFIRM_URL);
+    const key = first.request.headers.get('Idempotency-Key');
+    first.flush(
+      { code: 'INSUFFICIENT_CREDIT', message: 'Cupo insuficiente.', correlationId: 'corr-c' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush(env({ view: 'SUPPLIER', payerLimit: '1', payerAvailable: '1', supplier: { supplierId: 'S-001', reserved: '0', used: '0' } })));
+    expect(dialogs.error).toHaveBeenCalled();
+
+    await f.componentInstance.confirm();
+    const second = ctrl.expectOne(CONFIRM_URL);
+    expect(second.request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(second.request.headers.get('Idempotency-Key')).not.toBe(key);
+    second.flush(env({ ...quote, status: 'CONFIRMED' }));
+  });
+
+  it('Error5xx_ElReintentoConservaLaMismaClave', async () => {
+    TestBed.inject(QuoteStore).save(quote, Date.now());
+    const f = create();
+    await f.componentInstance.confirm();
+    const first = ctrl.expectOne(CONFIRM_URL);
+    const key = first.request.headers.get('Idempotency-Key');
+    first.flush({ code: 'INTERNAL_ERROR', message: 'Error interno.', correlationId: 'corr-5' }, { status: 503, statusText: 'Unavailable' });
+    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush(env({ view: 'SUPPLIER', payerLimit: '1', payerAvailable: '1', supplier: { supplierId: 'S-001', reserved: '0', used: '0' } })));
+
+    await f.componentInstance.confirm();
+    const second = ctrl.expectOne(CONFIRM_URL);
+    expect(second.request.headers.get('Idempotency-Key')).toBe(key);
+    second.flush(env({ ...quote, status: 'CONFIRMED' }));
+  });
+
   it('CuentaRegresiva_DisminuyeYAlVencerPideSimularDeNuevo', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-21T20:00:00-05:00')); // reloj del navegador distinto del de negocio

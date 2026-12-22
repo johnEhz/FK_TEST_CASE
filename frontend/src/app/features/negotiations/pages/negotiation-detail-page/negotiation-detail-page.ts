@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
+import { DisplayError, isDefinitiveRejection, toDisplayError } from '../../../../core/api/api-error';
 import { NegotiationDetail, NegotiationStatus } from '../../../../core/api/models';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
@@ -131,7 +131,7 @@ export class NegotiationDetailPage implements OnInit {
       error: (err: unknown) => {
         const e = toDisplayError(err);
         // Una respuesta definitiva cierra el intento; un fallo de red o "en proceso" conserva la clave.
-        if (e.code !== 'NETWORK_ERROR' && e.code !== 'REQUEST_IN_PROGRESS') this.keys.clear(intent);
+        if (isDefinitiveRejection(err)) this.keys.clear(intent);
         this.actionError.set(e);
         this.busy.set(false);
         // Otro cambio pudo adelantarse (por ejemplo un estado distinto): se refresca el detalle.

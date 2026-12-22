@@ -56,3 +56,14 @@ export function toDisplayError(err: unknown): DisplayError {
   }
   return { code: 'UNKNOWN', message: 'Ocurrió un error inesperado.', correlationId: null, body: null };
 }
+
+/**
+ * Rechazo definitivo del backend (4xx de negocio). Cierra el intento: la siguiente acción lleva clave nueva.
+ * No lo son el error de red, el 5xx, el 429 ni el 409 REQUEST_IN_PROGRESS: esos reintentan con la misma clave.
+ */
+export function isDefinitiveRejection(err: unknown): boolean {
+  if (!(err instanceof HttpErrorResponse)) return false;
+  if (err.status < 400 || err.status >= 500 || err.status === 429) return false;
+  const code = isApiErrorBody(err.error) ? err.error.code : '';
+  return code !== 'REQUEST_IN_PROGRESS';
+}
