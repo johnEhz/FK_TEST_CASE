@@ -11,5 +11,6 @@ describe('NegotiationStatusPipe', () => {
   it('transform_EstadoDesconocidoOVacio_NoFalla', () => {
     expect(pipe.transform('OTRO')).toBe('OTRO');
     expect(pipe.transform(null)).toBe('');
+    expect(pipe.transform(null, '—')).toBe('—');
   });
 });

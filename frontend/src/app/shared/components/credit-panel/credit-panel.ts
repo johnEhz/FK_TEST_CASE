@@ -2,6 +2,7 @@ import { CurrencyPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 import { CreditView } from '../../../core/api/models';
+import { AmountOrTextPipe } from '../../pipes/amount-or-text-pipe';
 
 /**
  * Cupo tal como lo entrega GET /api/v1/credit (RF-F6, SUP-10). No calcula nada:
@@ -9,7 +10,7 @@ import { CreditView } from '../../../core/api/models';
  */
 @Component({
   selector: 'app-credit-panel',
-  imports: [CurrencyPipe],
+  imports: [CurrencyPipe, AmountOrTextPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './credit-panel.html',
   styleUrl: './credit-panel.css',

@@ -1,0 +1,9 @@
+<div class="actions">
+  @if (canCancel()) {
+    <button type="button" class="btn btn-secondary" (click)="requested.emit('cancel')" [disabled]="busy()">Cancelar negociación</button>
+  }
+  @if (canOperate()) {
+    <button type="button" class="btn btn-primary" (click)="requested.emit('retry')" [disabled]="busy()">Reintentar desembolso</button>
+    <button type="button" class="btn btn-secondary" (click)="requested.emit('close')" [disabled]="busy()">Cerrar negociación</button>
+  }
+</div>

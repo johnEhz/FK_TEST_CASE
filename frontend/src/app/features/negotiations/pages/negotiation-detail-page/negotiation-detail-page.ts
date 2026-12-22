@@ -8,6 +8,8 @@ import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.s
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
 import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-status-pipe';
 import { ActionConfirm } from '../../components/action-confirm/action-confirm';
+import { NegotiationActions } from '../../components/negotiation-actions/negotiation-actions';
+import { NegotiationSummary } from '../../components/negotiation-summary/negotiation-summary';
 import { ItemsTable } from '../../components/items-table/items-table';
 import { Timeline } from '../../components/timeline/timeline';
 import { NegotiationsService } from '../../services/negotiations.service';
@@ -25,7 +27,7 @@ import { stopsPolling } from './polling-stops';
  */
 @Component({
   selector: 'app-negotiation-detail-page',
-  imports: [RouterLink, ErrorAlert, ItemsTable, Timeline, ActionConfirm, NegotiationStatusPipe],
+  imports: [RouterLink, ErrorAlert, ItemsTable, Timeline, ActionConfirm, NegotiationActions, NegotiationSummary, NegotiationStatusPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './negotiation-detail-page.html',
   styleUrl: './negotiation-detail-page.css',

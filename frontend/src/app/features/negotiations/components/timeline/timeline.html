@@ -7,7 +7,7 @@
         <p class="timeline-head">
           <strong>{{ ev.type | timelineEventType }}</strong>
           @if (ev.fromStatus || ev.toStatus) {
-            <span>: {{ ev.fromStatus ? (ev.fromStatus | negotiationStatus) : '—' }} → {{ ev.toStatus ? (ev.toStatus | negotiationStatus) : '—' }}</span>
+            <span>: {{ ev.fromStatus | negotiationStatus: '—' }} → {{ ev.toStatus | negotiationStatus: '—' }}</span>
           }
           <time class="meta" [attr.datetime]="ev.occurredAt"> · {{ ev.occurredAt | businessDate }} (UTC-5)</time>
         </p>
