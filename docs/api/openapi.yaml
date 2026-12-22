@@ -1,0 +1,1335 @@
+openapi: 3.0.3
+info:
+  title: ProntoPago API
+  version: 1.0.0
+  description: |
+    Pronto pago de facturas con cupo del pagador. Contrato de P2-ARCH (borrador para la puerta G2).
+
+    Reglas del contrato:
+    - El cliente envia solo ids de facturas. Ninguna solicitud acepta montos, tasas, estados, rol ni proveedor
+      (unica salvedad: `PUT /suppliers/{supplierId}/credit-limit`, parametro administrativo del operador, ADR-012).
+    - Montos y tasas son texto decimal. Los montos llevan dos decimales ("2500.50"). Las tasas, cuatro ("0.1050").
+    - Toda escritura de negocio exige la cabecera `Idempotency-Key` (RN-18).
+    - Todo recurso ajeno responde igual que uno inexistente (`NOT_FOUND`).
+    - Las rutas `/dev/*` solo existen con `ASPNETCORE_ENVIRONMENT=Development`.
+servers:
+  - url: http://localhost:5080
+    description: Desarrollo local (el puerto se fija en la configuracion de la API)
+tags:
+  - name: Publico
+    description: Rutas sin JWT (SUP-11).
+  - name: Facturas
+  - name: Negociaciones
+  - name: Cupo
+  - name: Operador
+  - name: Dev
+    description: Solo en Development. Exigen rol OPERATOR. Sin Idempotency-Key.
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      tags: [Publico]
+      operationId: getHealth
+      summary: Salud del servicio
+      security: []
+      responses:
+        '200':
+          description: Servicio vivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /openapi/v1.json:
+    get:
+      tags: [Publico]
+      operationId: getOpenApiDocument
+      summary: Documento OpenAPI generado por la API (RF-11)
+      security: []
+      responses:
+        '200':
+          description: Documento OpenAPI en JSON.
+          content:
+            application/json:
+              schema:
+                type: object
+  /docs:
+    get:
+      tags: [Publico]
+      operationId: getDocsViewer
+      summary: Visor de la documentacion (RF-11)
+      security: []
+      responses:
+        '200':
+          description: Pagina HTML del visor.
+          content:
+            text/html:
+              schema:
+                type: string
+  /api/v1/auth/login:
+    post:
+      tags: [Publico]
+      operationId: login
+      summary: Ingreso de desarrollo (RF-F1)
+      description: |
+        Solo para desarrollo y evaluacion. Emite un JWT HS256. No lleva Idempotency-Key porque no cambia
+        datos de negocio (SUP-11). Credencial invalida: `UNAUTHENTICATED`, mismo mensaje para correo o
+        contrasena incorrectos.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Token emitido.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/invoices:
+    get:
+      tags: [Facturas]
+      operationId: listInvoices
+      summary: Facturas del proveedor con elegibilidad y motivo (RF-01)
+      description: |
+        Solo las facturas del proveedor del token. El plazo se calcula con la fecha valor vigente.
+        Sin paginacion (la semilla tiene 13 facturas; ADR-014).
+      x-roles: [SUPPLIER]
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Facturas del proveedor.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/negotiations/simulate:
+    post:
+      tags: [Negociaciones]
+      operationId: simulateNegotiation
+      summary: Simular un lote (RF-02)
+      description: |
+        Crea una negociacion en `QUOTED` con los valores congelados. No reserva cupo ni facturas (RN-10).
+        Vence en `min(creacion + 15 min, siguiente 00:00 UTC-5)` (SUP-03).
+        Si alguna factura no es elegible: `INVOICES_NOT_ELIGIBLE` con un motivo por cada factura enviada y no
+        se crea nada. Un id ajeno recibe el motivo `NOT_FOUND`, igual al de un id inexistente (SUP-04).
+        La cantidad fuera de 1 a 50 es `VALIDATION_ERROR`. Ids repetidos: motivo `DUPLICATE_IN_BATCH` en
+        `INVOICES_NOT_ELIGIBLE`.
+      x-roles: [SUPPLIER]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulateRequest'
+            example:
+              invoiceIds: [INV-001, INV-002, INV-004]
+      responses:
+        '201':
+          description: Cotizacion creada en QUOTED.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Negotiation'
+        '400':
+          $ref: '#/components/responses/ValidationOrKeyError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/RequestInProgress'
+        '422':
+          $ref: '#/components/responses/NotEligibleOrKeyReused'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/negotiations/{negotiationId}/confirm:
+    post:
+      tags: [Negociaciones]
+      operationId: confirmNegotiation
+      summary: Confirmar una cotizacion (RF-03)
+      description: |
+        Una sola transaccion: revalida, reserva facturas y cupo (pagador y proveedor), pasa a `CONFIRMED`,
+        audita y escribe el mensaje de desembolso. Usa los valores de la cotizacion (ADR-010). Responde sin
+        esperar el desembolso. Sin cuerpo.
+        Errores de negocio (409): `QUOTE_EXPIRED`, `INSUFFICIENT_CREDIT` (`context.scope` = PAYER o SUPPLIER),
+        `TRANSITION_NOT_ALLOWED`, `REQUEST_IN_PROGRESS`. Con facturas que dejaron de ser elegibles: 422
+        `INVOICES_NOT_ELIGIBLE`.
+      x-roles: [SUPPLIER]
+      parameters:
+        - $ref: '#/components/parameters/NegotiationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Negociacion en CONFIRMED.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Negotiation'
+        '400':
+          $ref: '#/components/responses/ValidationOrKeyError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictBusiness'
+        '422':
+          $ref: '#/components/responses/NotEligibleOrKeyReused'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/negotiations/{negotiationId}/cancel:
+    post:
+      tags: [Negociaciones]
+      operationId: cancelNegotiation
+      summary: Cancelar una negociacion CONFIRMED (RF-06)
+      description: |
+        Solo el proveedor dueno y solo desde `CONFIRMED`. Libera cupo y facturas. Cualquier otro estado:
+        `TRANSITION_NOT_ALLOWED` con `context.action` = CANCEL y `context.currentStatus`, sin cambios.
+        Sin cuerpo.
+      x-roles: [SUPPLIER]
+      parameters:
+        - $ref: '#/components/parameters/NegotiationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Negociacion en CANCELLED.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Negotiation'
+        '400':
+          $ref: '#/components/responses/ValidationOrKeyError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictBusiness'
+        '422':
+          $ref: '#/components/responses/KeyReused'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/negotiations/{negotiationId}/retry:
+    post:
+      tags: [Operador]
+      operationId: retryDisbursement
+      summary: Operador reintenta una DISBURSEMENT_FAILED (RF-09)
+      description: |
+        `DISBURSEMENT_FAILED` a `DISBURSING`. Nuevo ciclo de hasta 3 intentos con la misma referencia de pago.
+        Antes de pagar el trabajador consulta la referencia. Otro estado: `TRANSITION_NOT_ALLOWED` con
+        `context.action` = RETRY. Un `SUPPLIER` recibe `FORBIDDEN` sin importar el id. Sin cuerpo.
+      x-roles: [OPERATOR]
+      parameters:
+        - $ref: '#/components/parameters/NegotiationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Negociacion en DISBURSING.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Negotiation'
+        '400':
+          $ref: '#/components/responses/ValidationOrKeyError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictBusiness'
+        '422':
+          $ref: '#/components/responses/KeyReused'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/negotiations/{negotiationId}/close:
+    post:
+      tags: [Operador]
+      operationId: closeNegotiation
+      summary: Operador cierra una DISBURSEMENT_FAILED (RF-09)
+      description: |
+        Consulta antes la referencia en tesoreria (SUP-13). Si no se ejecuto el pago: `CLOSED` y libera cupo
+        y facturas. Si se ejecuto o tesoreria no responde: `TRANSITION_NOT_ALLOWED` con
+        `context.reason` = PAYMENT_APPLIED o PAYMENT_UNCONFIRMED y no cambia nada (el operador debe reintentar).
+        Otro estado: `TRANSITION_NOT_ALLOWED` con `context.action` = CLOSE. Sin cuerpo.
+      x-roles: [OPERATOR]
+      parameters:
+        - $ref: '#/components/parameters/NegotiationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Negociacion en CLOSED.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Negotiation'
+        '400':
+          $ref: '#/components/responses/ValidationOrKeyError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictBusiness'
+        '422':
+          $ref: '#/components/responses/KeyReused'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/negotiations/{negotiationId}:
+    get:
+      tags: [Negociaciones]
+      operationId: getNegotiation
+      summary: Negociacion con su linea de tiempo (RF-04)
+      description: |
+        `SUPPLIER`: solo las suyas. `OPERATOR`: cualquiera. Ajena o inexistente: `NOT_FOUND` identico.
+        Una `QUOTED` vencida se devuelve ya como `EXPIRED` (ADR-011).
+      x-roles: [SUPPLIER, OPERATOR]
+      parameters:
+        - $ref: '#/components/parameters/NegotiationId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Negociacion con linea de tiempo.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NegotiationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/negotiations:
+    get:
+      tags: [Negociaciones]
+      operationId: listNegotiations
+      summary: Listar negociaciones, paginadas (RF-05 y RF-08)
+      description: |
+        `SUPPLIER`: solo las del proveedor del token. `OPERATOR`: todas. Filtro opcional por estado.
+        Orden fijo: creacion descendente, desempate por id (SUP-06).
+      x-roles: [SUPPLIER, OPERATOR]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/NegotiationStatus'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Pagina de negociaciones.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NegotiationPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/credit:
+    get:
+      tags: [Cupo]
+      operationId: getCredit
+      summary: Consultar el cupo (RF-07)
+      description: |
+        La forma depende del rol (SUP-10, opcion b). `SUPPLIER`: limite y disponible del pagador y sus propios
+        limite, reservado y utilizado. `OPERATOR`: el pagador completo y todos los proveedores.
+        El campo `view` discrimina.
+      x-roles: [SUPPLIER, OPERATOR]
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Cupo segun el rol.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/SupplierCreditView'
+                  - $ref: '#/components/schemas/OperatorCreditView'
+                discriminator:
+                  propertyName: view
+                  mapping:
+                    SUPPLIER: '#/components/schemas/SupplierCreditView'
+                    OPERATOR: '#/components/schemas/OperatorCreditView'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/suppliers/{supplierId}/credit-limit:
+    put:
+      tags: [Operador]
+      operationId: setSupplierCreditLimit
+      summary: Asignar o quitar el limite de un proveedor (RF-X1, SUP-21)
+      description: |
+        Extension aprobada. `limit` null quita el limite (solo cuenta el del pagador). El limite no puede ser
+        menor que reservado + utilizado del proveedor (`VALIDATION_ERROR` en el campo `limit`). No toca
+        negociaciones en curso. Queda en la auditoria.
+      x-roles: [OPERATOR]
+      parameters:
+        - name: supplierId
+          in: path
+          required: true
+          schema:
+            type: string
+            example: S-001
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetCreditLimitRequest'
+            example:
+              limit: '20000.00'
+      responses:
+        '200':
+          description: Cupo del proveedor actualizado.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierCredit'
+        '400':
+          $ref: '#/components/responses/ValidationOrKeyError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RequestInProgress'
+        '422':
+          $ref: '#/components/responses/KeyReused'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/dev/clock:
+    put:
+      tags: [Dev]
+      operationId: devSetClock
+      summary: Fija el reloj de negocio (solo Development)
+      description: |
+        Afecta fecha valor, vigencia de cotizaciones y validez del JWT (ADR-004). No afecta esperas del
+        trabajador. Modo `System` ignora `instant`. Con el reloj movido, un token anterior puede quedar vencido.
+      x-roles: [OPERATOR]
+      x-environment: Development
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClockRequest'
+            example:
+              mode: Frozen
+              instant: '2026-03-02T10:00:00-05:00'
+      responses:
+        '200':
+          description: Reloj actual.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClockState'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/dev/treasury:
+    put:
+      tags: [Dev]
+      operationId: devSetTreasury
+      summary: Cambia el modo de la tesoreria simulada (solo Development)
+      x-roles: [OPERATOR]
+      x-environment: Development
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TreasuryModeRequest'
+            example:
+              mode: TRANSIENT_ERROR
+              transientFailures: 2
+      responses:
+        '200':
+          description: Modo actual.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreasuryModeRequest'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/dev/treasury/payments:
+    get:
+      tags: [Dev]
+      operationId: devListTreasuryPayments
+      summary: Registro de pagos realmente ejecutados (solo Development)
+      description: Sirve para comprobar que no hubo pagos dobles (una fila por referencia).
+      x-roles: [OPERATOR]
+      x-environment: Development
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Pagos ejecutados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreasuryPaymentList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/dev/negotiations/{negotiationId}/republish-disbursement:
+    post:
+      tags: [Dev]
+      operationId: devRepublishDisbursement
+      summary: Publica de nuevo el mensaje de desembolso (ES-09, solo Development)
+      description: |
+        Inserta un segundo mensaje de outbox para la misma negociacion y ciclo. El consumidor no debe pagar
+        otra vez ni cambiar el estado.
+      x-roles: [OPERATOR]
+      x-environment: Development
+      parameters:
+        - $ref: '#/components/parameters/NegotiationId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '202':
+          description: Mensaje publicado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messageId]
+                properties:
+                  messageId:
+                    type: string
+                    format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/dev/reset:
+    post:
+      tags: [Dev]
+      operationId: devReset
+      summary: Restaura la semilla del Anexo A y el reloj de referencia (solo Development)
+      description: Borra negocio, auditoria, claves, outbox y pagos simulados. Los usuarios se conservan.
+      x-roles: [OPERATOR]
+      x-environment: Development
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '204':
+          description: Semilla restaurada.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT HS256 con claims sub, role (SUPPLIER u OPERATOR), supplier_id (solo SUPPLIER), jti, iat, exp.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Obligatoria en toda escritura de negocio (RN-18). Una por intento logico del usuario; se reutiliza en
+        los reintentos. Se conserva 24 h. Formato `^[A-Za-z0-9._:-]{8,128}$`.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._:-]{8,128}$'
+        example: 'confirm-3f9c2b7a-5d0e-4c11-9a52-1b7e6f0d8a44'
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Si falta o es invalido, el servidor genera uno. Siempre vuelve en la respuesta.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: '^[A-Za-z0-9._:-]{1,64}$'
+    NegotiationId:
+      name: negotiationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  headers:
+    CorrelationId:
+      description: Identificador de correlacion de la solicitud.
+      schema:
+        type: string
+    IdempotentReplayed:
+      description: Presente con valor `true` cuando la respuesta es la guardada de una solicitud anterior con la misma clave.
+      schema:
+        type: string
+        enum: ['true']
+  responses:
+    ValidationError:
+      description: Datos invalidos (VALIDATION_ERROR).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationOrKeyError:
+      description: Datos invalidos (VALIDATION_ERROR) o falta la clave (IDEMPOTENCY_KEY_REQUIRED).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            sinClave:
+              value:
+                code: IDEMPOTENCY_KEY_REQUIRED
+                message: La cabecera Idempotency-Key es obligatoria en esta operacion.
+                correlationId: 7d1f0c6e2a9b4e58
+    Unauthenticated:
+      description: Sin token, vencido, alterado o credencial invalida (UNAUTHENTICATED).
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: El rol no permite la operacion (FORBIDDEN).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: |
+        No existe o no es del llamador (NOT_FOUND). Mismo codigo, mensaje, forma y estado HTTP en ambos casos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RequestInProgress:
+      description: Solicitud identica aun en proceso (REQUEST_IN_PROGRESS).
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+            example: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ConflictBusiness:
+      description: |
+        Conflicto de negocio: QUOTE_EXPIRED, INSUFFICIENT_CREDIT, TRANSITION_NOT_ALLOWED o REQUEST_IN_PROGRESS.
+      headers:
+        Retry-After:
+          description: Solo con REQUEST_IN_PROGRESS.
+          schema:
+            type: integer
+            example: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            cupoInsuficiente:
+              value:
+                code: INSUFFICIENT_CREDIT
+                message: El cupo disponible no alcanza para confirmar esta negociacion.
+                correlationId: 7d1f0c6e2a9b4e58
+                context:
+                  scope: PAYER
+            cotizacionVencida:
+              value:
+                code: QUOTE_EXPIRED
+                message: La cotizacion esta vencida. Simule de nuevo.
+                correlationId: 7d1f0c6e2a9b4e58
+            transicion:
+              value:
+                code: TRANSITION_NOT_ALLOWED
+                message: La accion no esta permitida en el estado actual.
+                correlationId: 7d1f0c6e2a9b4e58
+                context:
+                  action: CANCEL
+                  currentStatus: DISBURSED
+    NotEligibleOrKeyReused:
+      description: Facturas no elegibles (INVOICES_NOT_ELIGIBLE) o clave reutilizada con otro contenido (IDEMPOTENCY_KEY_REUSED).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            noElegibles:
+              value:
+                code: INVOICES_NOT_ELIGIBLE
+                message: Una o mas facturas no son elegibles. No se creo ninguna negociacion.
+                correlationId: 7d1f0c6e2a9b4e58
+                invoices:
+                  - invoiceId: INV-005
+                    code: TERM_TOO_SHORT
+                    message: El plazo es menor a 10 dias.
+                  - invoiceId: INV-010
+                    code: NOT_FOUND
+                    message: La factura no fue encontrada.
+                  - invoiceId: INV-013
+                    code: INVOICE_NOT_AVAILABLE
+                    message: La factura no esta disponible.
+    KeyReused:
+      description: La clave ya se uso con otro contenido (IDEMPOTENCY_KEY_REUSED).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Error inesperado (INTERNAL_ERROR). Sin traza ni detalle interno.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Money:
+      type: string
+      pattern: '^\d{1,16}\.\d{2}$'
+      description: Monto en USD como texto decimal con dos decimales.
+      example: '2500.50'
+    Rate:
+      type: string
+      pattern: '^\d\.\d{4}$'
+      description: Tasa anual en fraccion, cuatro decimales. 0.1050 es 10,50 %.
+      example: '0.1050'
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: Healthy
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_ERROR
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - NOT_FOUND
+        - INVOICES_NOT_ELIGIBLE
+        - INSUFFICIENT_CREDIT
+        - QUOTE_EXPIRED
+        - TRANSITION_NOT_ALLOWED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - REQUEST_IN_PROGRESS
+        - INTERNAL_ERROR
+    Error:
+      type: object
+      required: [code, message, correlationId]
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          description: Texto legible en espanol. No incluye datos de otros proveedores ni trazas.
+        correlationId:
+          type: string
+        fields:
+          type: array
+          description: Detalle por campo (VALIDATION_ERROR).
+          items:
+            $ref: '#/components/schemas/FieldError'
+        invoices:
+          type: array
+          description: Un motivo por cada factura enviada (INVOICES_NOT_ELIGIBLE). Solo repite ids que envio el llamador.
+          items:
+            $ref: '#/components/schemas/InvoiceError'
+        context:
+          type: object
+          description: |
+            Datos estables para distinguir casos. Claves posibles: `scope` (PAYER o SUPPLIER), `action`
+            (CONFIRM, CANCEL, RETRY, CLOSE), `currentStatus`, `reason` (PAYMENT_APPLIED o PAYMENT_UNCONFIRMED).
+          additionalProperties:
+            type: string
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+          example: invoiceIds
+        code:
+          type: string
+          example: OUT_OF_RANGE
+        message:
+          type: string
+    InvoiceError:
+      type: object
+      required: [invoiceId, code, message]
+      properties:
+        invoiceId:
+          type: string
+          example: INV-005
+        code:
+          $ref: '#/components/schemas/InvoiceReasonCode'
+        message:
+          type: string
+    InvoiceReasonCode:
+      type: string
+      description: |
+        Motivo por factura. `NOT_FOUND` cubre inexistente y ajena sin distinguirlas (SUP-04).
+        `IN_ACTIVE_NEGOTIATION`: reservada por una negociacion `CONFIRMED`, `DISBURSING` o `DISBURSEMENT_FAILED`.
+      enum:
+        - NOT_FOUND
+        - INVOICE_NOT_AVAILABLE
+        - IN_ACTIVE_NEGOTIATION
+        - TERM_TOO_SHORT
+        - TERM_TOO_LONG
+        - AMOUNT_BELOW_MINIMUM
+        - DUPLICATE_IN_BATCH
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: proveedor1@demo.test
+        password:
+          type: string
+          format: password
+          description: La contrasena de la semilla viene de la variable de entorno PRONTOPAGO_SEED_PASSWORD.
+    LoginResponse:
+      type: object
+      required: [accessToken, tokenType, expiresAt, role, userId]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresAt:
+          type: string
+          format: date-time
+        role:
+          type: string
+          enum: [SUPPLIER, OPERATOR]
+        userId:
+          type: string
+        supplierId:
+          type: string
+          nullable: true
+          description: Solo para SUPPLIER.
+          example: S-001
+    InvoiceStatus:
+      type: string
+      enum: [AVAILABLE, RESERVED, NEGOTIATED, BLOCKED]
+    InvoiceReason:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          $ref: '#/components/schemas/InvoiceReasonCode'
+        message:
+          type: string
+    Invoice:
+      type: object
+      required: [id, amount, dueDate, status, eligible, ineligibleReasons]
+      properties:
+        id:
+          type: string
+          example: INV-001
+        amount:
+          $ref: '#/components/schemas/Money'
+        dueDate:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/InvoiceStatus'
+        termDays:
+          type: integer
+          description: Dias calendario entre la fecha valor vigente y el vencimiento. Puede ser negativo o cero.
+        eligible:
+          type: boolean
+        ineligibleReasons:
+          type: array
+          description: Un motivo por cada condicion incumplida. Vacio si es elegible.
+          items:
+            $ref: '#/components/schemas/InvoiceReason'
+    InvoiceList:
+      type: object
+      required: [valueDate, items]
+      properties:
+        valueDate:
+          type: string
+          format: date
+          description: Fecha valor vigente usada para calcular los plazos.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invoice'
+    SimulateRequest:
+      type: object
+      required: [invoiceIds]
+      additionalProperties: false
+      properties:
+        invoiceIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+          description: Solo ids. Cualquier otra propiedad se rechaza con VALIDATION_ERROR.
+    NegotiationStatus:
+      type: string
+      enum:
+        - QUOTED
+        - CONFIRMED
+        - CANCELLED
+        - EXPIRED
+        - DISBURSING
+        - DISBURSED
+        - DISBURSEMENT_FAILED
+        - CLOSED
+    NegotiationItem:
+      type: object
+      required: [invoiceId, amount, termDays, annualRate, discount, commission, net]
+      properties:
+        invoiceId:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        termDays:
+          type: integer
+        annualRate:
+          $ref: '#/components/schemas/Rate'
+        discount:
+          $ref: '#/components/schemas/Money'
+        commission:
+          $ref: '#/components/schemas/Money'
+        net:
+          $ref: '#/components/schemas/Money'
+    Totals:
+      type: object
+      required: [amount, discount, commission, net]
+      properties:
+        amount:
+          $ref: '#/components/schemas/Money'
+        discount:
+          $ref: '#/components/schemas/Money'
+        commission:
+          $ref: '#/components/schemas/Money'
+        net:
+          $ref: '#/components/schemas/Money'
+    Negotiation:
+      type: object
+      required: [id, status, supplierId, valueDate, createdAt, expiresAt, items, totals, disbursementCycle, paymentUnconfirmed]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/NegotiationStatus'
+        supplierId:
+          type: string
+        valueDate:
+          type: string
+          format: date
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: Vigencia de la cotizacion, min(creacion + 15 min, siguiente 00:00 UTC-5).
+        confirmedAt:
+          type: string
+          format: date-time
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NegotiationItem'
+        totals:
+          $ref: '#/components/schemas/Totals'
+        paymentReference:
+          type: string
+          nullable: true
+          description: Referencia determinista de pago. Nula hasta confirmar.
+          example: PAY-3f9c2b7a5d0e4c119a521b7e6f0d8a44
+        disbursementCycle:
+          type: integer
+          description: 0 antes de confirmar, 1 en el primer ciclo, +1 por cada reintento del operador.
+        paymentUnconfirmed:
+          type: boolean
+          description: Verdadero si el ultimo ciclo termino con resultado de pago desconocido (SUP-13).
+    NegotiationDetail:
+      allOf:
+        - $ref: '#/components/schemas/Negotiation'
+        - type: object
+          required: [timeline]
+          properties:
+            timeline:
+              type: array
+              description: Eventos en orden cronologico ascendente (SUP-08).
+              items:
+                $ref: '#/components/schemas/TimelineEvent'
+    NegotiationSummary:
+      type: object
+      required: [id, status, supplierId, valueDate, createdAt, expiresAt, invoiceCount, totals]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/NegotiationStatus'
+        supplierId:
+          type: string
+        valueDate:
+          type: string
+          format: date
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        invoiceCount:
+          type: integer
+        totals:
+          $ref: '#/components/schemas/Totals'
+        paymentUnconfirmed:
+          type: boolean
+    NegotiationPage:
+      type: object
+      required: [items, page, pageSize, totalItems, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NegotiationSummary'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalItems:
+          type: integer
+        totalPages:
+          type: integer
+    TimelineEventType:
+      type: string
+      enum:
+        - STATE_CHANGE
+        - CREDIT_MOVEMENT
+        - PAYMENT_ATTEMPT
+        - TREASURY_QUERY
+        - AMBIGUITY_DETECTED
+        - AMBIGUITY_RESOLVED
+        - RESUMED_AFTER_RESTART
+    TimelineEvent:
+      type: object
+      required: [sequence, occurredAt, type, actor, correlationId, note]
+      properties:
+        sequence:
+          type: integer
+          description: Orden dentro de la negociacion.
+        occurredAt:
+          type: string
+          format: date-time
+          description: Segun el reloj de negocio.
+        type:
+          $ref: '#/components/schemas/TimelineEventType'
+        fromStatus:
+          allOf:
+            - $ref: '#/components/schemas/NegotiationStatus'
+          nullable: true
+        toStatus:
+          allOf:
+            - $ref: '#/components/schemas/NegotiationStatus'
+          nullable: true
+        actor:
+          type: string
+          description: SUPPLIER:id, OPERATOR:id o SYSTEM.
+          example: SYSTEM
+        correlationId:
+          type: string
+        note:
+          type: string
+          description: Texto legible, p. ej. "Tesoreria no respondio. Resultado desconocido".
+        creditScope:
+          type: string
+          enum: [PAYER, SUPPLIER]
+          nullable: true
+        creditMovement:
+          type: string
+          enum: [RESERVE, RELEASE, USE]
+          nullable: true
+        amount:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+        attempt:
+          type: integer
+          nullable: true
+        outcome:
+          type: string
+          enum: [OK, TRANSIENT_ERROR, TIMEOUT, REJECTED, PAID, NOT_FOUND]
+          nullable: true
+    PayerCredit:
+      type: object
+      required: [limit, reserved, used, available]
+      properties:
+        limit:
+          $ref: '#/components/schemas/Money'
+        reserved:
+          $ref: '#/components/schemas/Money'
+        used:
+          $ref: '#/components/schemas/Money'
+        available:
+          $ref: '#/components/schemas/Money'
+    SupplierCredit:
+      type: object
+      required: [supplierId, reserved, used]
+      properties:
+        supplierId:
+          type: string
+        name:
+          type: string
+        limit:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+          description: Nulo si el operador no asigno limite (solo cuenta el del pagador).
+        reserved:
+          $ref: '#/components/schemas/Money'
+        used:
+          $ref: '#/components/schemas/Money'
+        available:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+          description: limite - reservado - utilizado. Nulo si no hay limite.
+    SupplierCreditView:
+      type: object
+      required: [view, payerLimit, payerAvailable, supplier]
+      properties:
+        view:
+          type: string
+          enum: [SUPPLIER]
+        payerLimit:
+          $ref: '#/components/schemas/Money'
+        payerAvailable:
+          $ref: '#/components/schemas/Money'
+        supplier:
+          $ref: '#/components/schemas/SupplierCredit'
+    OperatorCreditView:
+      type: object
+      required: [view, payer, suppliers]
+      properties:
+        view:
+          type: string
+          enum: [OPERATOR]
+        payer:
+          allOf:
+            - $ref: '#/components/schemas/PayerCredit'
+            - type: object
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  example: P-001
+                name:
+                  type: string
+        suppliers:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierCredit'
+    SetCreditLimitRequest:
+      type: object
+      required: [limit]
+      additionalProperties: false
+      properties:
+        limit:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+          description: Nuevo limite del proveedor. Nulo lo quita.
+    ClockRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [System, Frozen, Running]
+        instant:
+          type: string
+          format: date-time
+          description: Obligatorio con Frozen y Running.
+    ClockState:
+      type: object
+      required: [mode, now]
+      properties:
+        mode:
+          type: string
+          enum: [System, Frozen, Running]
+        now:
+          type: string
+          format: date-time
+    TreasuryModeRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [OK, TRANSIENT_ERROR, TIMEOUT_AFTER_SUCCESS, PERMANENT_REJECTION]
+        transientFailures:
+          type: integer
+          minimum: 0
+          maximum: 10
+          default: 2
+          description: Solo con TRANSIENT_ERROR. Fallas por referencia antes de pagar.
+    TreasuryPayment:
+      type: object
+      required: [reference, negotiationId, supplierId, amount, executedAt]
+      properties:
+        reference:
+          type: string
+        negotiationId:
+          type: string
+          format: uuid
+        supplierId:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        executedAt:
+          type: string
+          format: date-time
+    TreasuryPaymentList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreasuryPayment'
