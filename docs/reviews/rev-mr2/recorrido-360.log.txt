@@ -1,0 +1,30 @@
+[360] login un rol (S-001 elegido por defecto): {"vw":360,"vh":740,"cardTop":16,"cardBottom":937,"btnBottom":913,"btnInsideCard":true,"docScrollH":1103,"entrar":true}
+[360] elegir mixto: ok
+[360] login mixto: {"vw":360,"vh":740,"cardTop":16,"cardBottom":937,"btnBottom":913,"btnInsideCard":true,"docScrollH":1103,"entrar":true}
+[360] login: overflow-x=0
+[360] elegir proveedor1: ok
+[360] login proveedor1 (un rol): {"vw":360,"vh":740,"cardTop":16,"cardBottom":847,"btnBottom":823,"btnInsideCard":true,"docScrollH":1013,"entrar":false}
+[360] submit: ok
+[360] url: /invoices
+[360] combobox cerrados (aria-controls): [{"id":"sf-0-btn","expanded":"false","controls":null},{"id":"sf-1-btn","expanded":"false","controls":null}]
+[360] abrir primer combobox: ok
+[360] combobox abierto: {"expanded":"true","controls":"sf-0-list","listExists":true}
+[360] combobox tras Escape: {"expanded":"false","controls":null}
+[360] tooltips en la pagina: 4
+[360] boton en {"x":186.65625,"y":451.359375}, elemento en ese punto: path., scrollY=223
+[360] 1 hover: {"expanded":"false","open":false,"left":173,"right":385,"top":471,"bottom":510,"vw":360,"dentroDerecha":false,"tapaPorPagina":false,"porPagina":[12,2034]}
+[360] 2 primer clic (L-01, debe seguir abierto): {"expanded":"true","open":true,"left":140,"right":352,"top":471,"bottom":510,"vw":360,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[12,2034]}
+[360] 3 segundo clic (debe cerrar): {"expanded":"false","open":false,"left":173,"right":385,"top":471,"bottom":510,"vw":360,"dentroDerecha":false,"tapaPorPagina":false,"porPagina":[12,2034]}
+[360] 4 raton fuera: {"expanded":"false","open":false,"left":173,"right":385,"top":471,"bottom":510,"vw":360,"dentroDerecha":false,"tapaPorPagina":false,"porPagina":[12,2034]}
+[360] 5 foco: {"expanded":"false","open":false,"left":173,"right":385,"top":471,"bottom":510,"vw":360,"dentroDerecha":false,"tapaPorPagina":false,"porPagina":[12,2034]}
+[360] 6 foco + clic (debe seguir abierto): {"expanded":"true","open":true,"left":140,"right":352,"top":471,"bottom":510,"vw":360,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[12,2034]}
+[360] tooltips con problema de borde o que tapan "Por pagina" (de 4 probados): [{"t":"why-INV-005","expanded":"false","open":false,"left":173,"right":385,"top":471,"bottom":510,"vw":360,"dentroDerecha":false,"tapaPorPagina":false,"porPagina":[12,2034]},{"t":"why-INV-013","expanded":"false","open":false,"left":169,"right":399,"top":471,"bottom":510,"vw":360,"dentroDerecha":false,"tapaPorPagina":false,"porPagina":[12,1447]},{"t":"why-INV-007","expanded":"false","open":false,"left":169,"right":399,"top":471,"bottom":510,"vw":360,"dentroDerecha":false,"tapaPorPagina":false,"porPagina":[12,1006]},{"t":"why-INV-006","expanded":"false","open":false,"left":173,"right":392,"top":471,"bottom":510,"vw":360,"dentroDerecha":false,"tapaPorPagina":false,"porPagina":[12,565]}]
+[360] tooltips visibles junto a "Por pagina": 1
+[360] ultimo tooltip visible: {"expanded":"true","open":true,"left":133,"right":352,"top":390,"bottom":429,"vw":360,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[12,484]}
+[360] conmutador visible: [{"vis":false,"w":0},{"vis":true,"w":328}]
+[360] cambiar a Operador: ok
+[360] url tras cambio: /credit
+[360] tras cambio: overflow-x=0
+[360] negociaciones: overflow-x=0
+[360] negociaciones texto: Saltar al contenido Pronto pago Rol: Proveedor Operador Todas las negociaciones Actualizar Filtrar por estado Todos No hay negociaciones. Negociaciones Cupo
+[360] consola/red: ["{\"entry\":{\"source\":\"recommendation\",\"level\":\"verbose\",\"text\":\"[DOM] Password forms should have (optionally hidden) username fields for accessibility: (More info: https://goo.gl/9p2vKq) %o\",\"timestamp\":1797919640308.036,\"url\":\"http://localhost:14201/l"]

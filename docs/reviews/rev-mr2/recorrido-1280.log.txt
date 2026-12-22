@@ -1,0 +1,30 @@
+[1280] login un rol (S-001 elegido por defecto): {"vw":1280,"vh":800,"cardTop":36,"cardBottom":764,"btnBottom":726,"btnInsideCard":true,"docScrollH":800,"entrar":true}
+[1280] elegir mixto: ok
+[1280] login mixto: {"vw":1280,"vh":800,"cardTop":36,"cardBottom":764,"btnBottom":726,"btnInsideCard":true,"docScrollH":800,"entrar":true}
+[1280] login: overflow-x=0
+[1280] elegir proveedor1: ok
+[1280] login proveedor1 (un rol): {"vw":1280,"vh":800,"cardTop":64,"cardBottom":736,"btnBottom":698,"btnInsideCard":true,"docScrollH":800,"entrar":false}
+[1280] submit: ok
+[1280] url: /invoices
+[1280] combobox cerrados (aria-controls): [{"id":"sf-0-btn","expanded":"false","controls":null},{"id":"sf-1-btn","expanded":"false","controls":null}]
+[1280] abrir primer combobox: ok
+[1280] combobox abierto: {"expanded":"true","controls":"sf-0-list","listExists":true}
+[1280] combobox tras Escape: {"expanded":"false","controls":null}
+[1280] tooltips en la pagina: 4
+[1280] boton en {"x":690.34375,"y":399.765625}, elemento en ese punto: path., scrollY=174
+[1280] 1 hover: {"expanded":"true","open":true,"left":710,"right":923,"top":380,"bottom":419,"vw":1265,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[787,1130]}
+[1280] 2 primer clic (L-01, debe seguir abierto): {"expanded":"true","open":true,"left":710,"right":923,"top":380,"bottom":419,"vw":1265,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[787,1130]}
+[1280] 3 segundo clic (debe cerrar): {"expanded":"false","open":false,"left":710,"right":923,"top":380,"bottom":419,"vw":1265,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[787,1130]}
+[1280] 4 raton fuera: {"expanded":"false","open":false,"left":710,"right":923,"top":380,"bottom":419,"vw":1265,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[787,1130]}
+[1280] 5 foco: {"expanded":"false","open":false,"left":710,"right":923,"top":380,"bottom":419,"vw":1265,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[787,1130]}
+[1280] 6 foco + clic (debe seguir abierto): {"expanded":"true","open":true,"left":710,"right":923,"top":380,"bottom":419,"vw":1265,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[787,1130]}
+[1280] tooltips con problema de borde o que tapan "Por pagina" (de 4 probados): []
+[1280] tooltips visibles junto a "Por pagina": 3
+[1280] ultimo tooltip visible: {"expanded":"true","open":true,"left":710,"right":929,"top":492,"bottom":531,"vw":1265,"dentroDerecha":true,"tapaPorPagina":false,"porPagina":[787,560]}
+[1280] conmutador visible: [{"vis":true,"w":223},{"vis":false,"w":0}]
+[1280] cambiar a Operador: ok
+[1280] url tras cambio: /credit
+[1280] tras cambio: overflow-x=0
+[1280] negociaciones: overflow-x=0
+[1280] negociaciones texto: Saltar al contenido Pronto pago MENÚ Negociaciones Cupo Rol: Proveedor Operador Operador mixto@demo.test Cerrar sesión Pronto pago › Negociaciones Hola, operador Todas las negociaciones Actualizar Filtrar por estado Todos No hay negociaciones.
+[1280] consola/red: ["{\"entry\":{\"source\":\"recommendation\",\"level\":\"verbose\",\"text\":\"[DOM] Password forms should have (optionally hidden) username fields for accessibility: (More info: https://goo.gl/9p2vKq) %o\",\"timestamp\":1797919666230.985,\"url\":\"http://localhost:14201/l"]
