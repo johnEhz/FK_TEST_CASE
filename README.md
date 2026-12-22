@@ -64,6 +64,20 @@ Para ver facturas elegibles con los datos del Anexo A, ponga en `.env` `ASPNETCO
 | API | http://localhost:5080 (salud: `/health`, Swagger: `/docs`) |
 | PostgreSQL | `127.0.0.1:5432` (solo desde su equipo) |
 
+### Script de arranque
+
+`scripts/up.ps1` (PowerShell 5.1 o 7) y `scripts/up.sh` (bash) hacen el camino A en un paso: comprueban Docker, crean `.env` desde `.env.example` si falta (y paran para que usted cambie los `CHANGE_ME_*`), ejecutan `docker compose up -d --build db api web`, esperan a `/health` e imprimen las URLs.
+
+```powershell
+.\scripts\up.ps1            # levanta db, api y web
+.\scripts\up.ps1 -Seed      # ademas carga el Anexo A
+.\scripts\up.ps1 -Down      # docker compose down (sin -v, conserva los datos)
+```
+
+```bash
+scripts/up.sh [--seed] [--down] [--timeout SEGUNDOS]
+```
+
 Para parar: `docker compose down`. Para parar y borrar los datos: `docker compose down -v`.
 
 > **Aviso:** `down -v` borra el volumen de la base de datos del proyecto `prontopago` (`prontopago_prontopago-pgdata`) y todos sus datos, también los de otra corrida anterior en este equipo. No se puede deshacer. Para correr una copia aparte sin tocar ese volumen, use otro nombre de proyecto en todos los comandos: `docker compose -p <otro-nombre> up -d --build db api web`, `docker compose -p <otro-nombre> run --rm seed` y `docker compose -p <otro-nombre> down -v`. Los puertos del `.env` no cambian, así que pare la otra copia antes o cámbielos.
