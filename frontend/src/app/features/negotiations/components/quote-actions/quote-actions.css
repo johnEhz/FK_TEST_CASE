@@ -5,7 +5,7 @@
 @media (max-width: 640px) {
   /* Móvil: el botón queda fijo abajo, a lo ancho de la pantalla. */
   .actions {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; margin: 0; padding: 10px 12px; background: var(--card);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; margin: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card);
     border-top: 1px solid var(--border); box-shadow: 0 -4px 14px rgba(22, 48, 42, 0.08); flex-direction: column; align-items: stretch;
   }
   .actions .btn { width: 100%; }
