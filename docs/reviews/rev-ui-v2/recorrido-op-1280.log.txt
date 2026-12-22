@@ -1,0 +1,14 @@
+[1280] url tras salir: about:blank
+[1280] submit operador: ok
+[1280] url operador: http://localhost:14200/credit
+[1280] operador-negociaciones: overflow-x=0
+[1280] operador-negociaciones texto: Saltar al contenido Pronto pago MENÚ Negociaciones Cupo Operador operador@demo.test Cerrar sesión Pronto pago › Negociaciones Hola, operador Todas las negociaciones Actualizar Filtrar por estado Todos Cotizada Confirmada Desembolsando Desembolsada Desembolso fallido Cancelada Vencida Cerrada Página 1 de 1, 2 negociaciones. Negociaciones CREADA ESTADO PROVEEDOR FACTURAS VALOR NETO DETALLE 2026-03-02 10:00 Desembolsada S-002 2 $37,500.00 $36,820.31 Ver 2026-03-02 10:00 Cotizada S-001 2 $12,500.50 $12,288.00 Ver Anterior Página 1 de 1 Siguiente
+[1280] ver detalle (operador): ok
+[1280] url: http://localhost:14200/negotiations/116ebe62-3058-4d8c-87be-4b959a8852c8
+[1280] operador-detalle: overflow-x=0
+[1280] operador-detalle texto: Saltar al contenido Pronto pago MENÚ Negociaciones Cupo Operador operador@demo.test Cerrar sesión Pronto pago › Negociaciones / Detalle Hola, operador Negociación Volver a negociaciones Estado: Desembolsada. Proveedor: S-002. Fecha valor: 2026-03-02. Referencia de pago: PAY-116ebe6230584d8c87be4b959a8852c8. Facturas de la negociación FACTURA VALOR PLAZO (DÍAS) TASA ANUAL DESCUENTO COMISIÓN NETO INV-010 $7,500.00 49 10.50% $107.19 $37.50 $7,355.31 INV-011 $30,000.00 44 10.50% $385.00 $150.00 $29,465.00 Totales $37,500.00 $492.19 $187.50 $36,820.31 Línea de tiempo Cambio de estado: — → Cotizada · 2026-03-02 10:00:00 (UTC-5) Cotización creada Actor: SUPPLIER:S-002 Cambio de estado: Cotizada → Confirmada · 2026-03-02 10:00:00 (UTC-5) Confirmada Actor: SUPPLIER:S-002 Movimiento de cupo · 2026-03-02 10:00:00 (UTC-5) Cupo del pagador reservado Actor: SUPPLIER:S-002 · Cupo RESERVE · $37,500.00 C
+[1280] operador-cupo: overflow-x=0
+[1280] operador-cupo texto: Saltar al contenido Pronto pago MENÚ Negociaciones Cupo Operador operador@demo.test Cerrar sesión Pronto pago › Cupo Hola, operador Cupo Actualizar Cupo actualizado. Pagador: Corporación Ancla Demo S.A. (P-001) LÍMITE $50,000.00 RESERVADO $0.00 UTILIZADO $37,500.00 DISPONIBLE $12,500.00 Cupo por proveedor PROVEEDOR LÍMITE RESERVADO UTILIZADO DISPONIBLE Proveedor Andino Demo S.A. Sin límite $0.00 $0.00 - Distribuciones Litoral Demo Cía. Ltda. Sin límite $0.00 $37,500.00 -
+[1280] operador en /invoices -> /credit
+[1280] origenes de red: ["http://localhost:14200","http://localhost:15080"]
+[1280] consola: ["{\"entry\":{\"source\":\"recommendation\",\"level\":\"verbose\",\"text\":\"[DOM] Password forms should have (optionally hidden) username fields for accessibility: (More info: https://goo.gl/9p2vKq) %o\",\"timestamp\":1797915605914.601,\"url\":\"http://localhost:14200/login\",\"args\":[{\"type\":\"object\",\"subtype\":\"node\",\"c"]
