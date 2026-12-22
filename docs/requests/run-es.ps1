@@ -24,9 +24,9 @@ function Call([string]$M, [string]$P, $Tok, [string]$Key, $Body, [string]$Raw) {
   $txt = $res.Content.ReadAsStringAsync().GetAwaiter().GetResult()
   $j = $null; try { if ($txt) { $j = $txt | ConvertFrom-Json } } catch {}
   # ADR-020: el exito llega como { data, meta }. J = data (o el cuerpo de error, que no lleva sobre), M = meta, T = cuerpo crudo.
-  $d = $j; $m = $null
-  if ($j -and $j.PSObject.Properties['data']) { $d = $j.data; $m = $j.meta }
-  [pscustomobject]@{ S = [int]$res.StatusCode; J = $d; M = $m; T = $txt }
+  $d = $j; $meta = $null
+  if ($j -and $j.PSObject.Properties['data']) { $d = $j.data; $meta = $j.meta }
+  [pscustomobject]@{ S = [int]$res.StatusCode; J = $d; M = $meta; T = $txt }
 }
 function K { "qa-val-$([guid]::NewGuid().ToString('N'))" }
 function Ok($cond, $msg) { $script:n++; if ($cond) { "  OK    $msg" } else { "  FALLA $msg"; $script:fail++ } }
@@ -193,7 +193,7 @@ Ok (@($l2).Count -eq 0) "S2 no ve negociaciones de S1"
 $i2 = (Call Get '/api/v1/invoices' $s2).J | ConvertTo-Json -Depth 8 -Compress
 Ok ($i2 -notmatch 'INV-001' -and $i2 -match 'INV-011') "S2 solo ve sus facturas"
 $inv = Call Get '/api/v1/invoices' $s2
-Ok ($inv.M.valueDate -eq '2026-03-02' -and $inv.M.correlationId) "lista de facturas: meta.valueDate y meta.correlationId"
+Ok ((([datetime]$inv.M.valueDate).ToString('yyyy-MM-dd') -eq '2026-03-02') -and $inv.M.correlationId) "lista de facturas: meta.valueDate y meta.correlationId"
 $pg = Call Get '/api/v1/negotiations?page=1&pageSize=50' $s2
 Ok ($pg.M.page -eq 1 -and $pg.M.pageSize -eq 50 -and $pg.M.totalItems -eq 0) "lista paginada: meta.page, pageSize y totalItems"
 $mx = Sim $s2 @('INV-003', 'INV-999')
