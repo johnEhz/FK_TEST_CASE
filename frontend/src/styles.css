@@ -1,8 +1,6 @@
-/* Estilos globales. Tokens del rediseño (diseños H y I). Contraste AA verificado por par:
-   texto #16302A sobre #F7FAF9 ≈ 13:1; secundario #5B726C sobre #FFFFFF ≈ 5,2:1 y sobre #F7FAF9 ≈ 4,9:1;
-   blanco sobre acento #0E7C66 ≈ 5,1:1; blanco sobre hover #0A5F4E ≈ 7,9:1; ámbar #7A4B00 sobre #FFF4E0 ≈ 6,8:1;
-   error #8A1C1C sobre #FDECEC ≈ 7,5:1; borde de controles #758B85 sobre blanco ≈ 3,4:1 (1.4.11). */
-@font-face {
+/* Estilos globales (UI-V2). Contraste AA por par: texto #12261F sobre #F6F8F7 13,9:1; secundario #52675F sobre #FFFFFF 5,9:1;
+   blanco sobre #0E5A43 8,1:1 y sobre #0B3D2E 12,2:1; texto esmeralda #0B7A5C sobre #FFFFFF 5,4:1; ámbar #7A4B00 sobre #FFF4E0 6,8:1;
+   error #8A1C1C sobre #FDECEC 7,5:1; borde de controles #6F857E sobre blanco 3,9:1 (1.4.11). El esmeralda #12A27A solo se usa como relleno decorativo. */@font-face {
   font-family: 'Manrope';
   src: url('./assets/fonts/Manrope-VariableFont_wght.woff2') format('woff2'),
        url('./assets/fonts/Manrope-VariableFont_wght.ttf') format('truetype');
@@ -11,24 +9,28 @@
   font-display: swap;
 }
 :root {
-  --fg: #16302a;
-  --muted: #5b726c;
-  --bg: #f7faf9;
+  --fg: #12261f;
+  --muted: #52675f;
+  --bg: #f6f8f7;
   --card: #ffffff;
-  --border: #e2ecE9;
-  --border-strong: #758b85;
-  --primary: #0e7c66;
-  --primary-hover: #0a5f4e;
+  --border: #e3ebe8;
+  --border-strong: #6f857e;
+  --deep: #0b3d2e;
+  --primary: #0e5a43;
+  --primary-hover: #0b3d2e;
   --primary-fg: #ffffff;
-  --primary-soft: #e6f3f0;
+  --primary-soft: #e8f4ef;
+  --emerald: #12a27a;
+  --emerald-text: #0b7a5c;
   --warn-bg: #fff4e0;
   --warn-fg: #7a4b00;
-  --ok-bg: #e6f3f0;
-  --ok-fg: #0a5f4e;
+  --ok-bg: #e8f4ef;
+  --ok-fg: #0b3d2e;
   --err-bg: #fdecec;
   --err-fg: #8a1c1c;
   --focus: #b35c00;
-  --radius: 10px;
+  --radius: 16px;
+  --shadow: 0 1px 2px rgba(11, 61, 46, 0.06), 0 6px 18px rgba(11, 61, 46, 0.06);
   font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--fg);
   background: var(--bg);
@@ -38,12 +40,12 @@ body { margin: 0; line-height: 1.5; background: var(--bg); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .skip-link { position: absolute; left: -9999px; }
 .skip-link:focus { left: 8px; top: 8px; background: var(--card); padding: 8px; z-index: 30; }
-main { padding: 20px 16px 32px; max-width: 1100px; margin: 0 auto; }
+main { padding: 12px 32px 40px; max-width: 1180px; width: 100%; }
+main.bare { padding: 0; max-width: none; }
 main:focus { outline: none; }
 
-.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
-.narrow { max-width: 420px; margin: 32px auto; }
-h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 12px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 22px; margin-bottom: 18px; }
+h1 { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 12px; }
 h2 { font-size: 1.1rem; font-weight: 700; margin: 0 0 12px; }
 .subhead { font-size: 1rem; font-weight: 700; margin: 16px 0 8px; }
 .row-between { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
@@ -53,58 +55,60 @@ h2 { font-size: 1.1rem; font-weight: 700; margin: 0 0 12px; }
 .num { font-variant-numeric: tabular-nums; }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; font-weight: 600; }
-input, select { font: inherit; font-weight: 500; color: var(--fg); background: var(--card); padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; min-height: 44px; }
+input, select { font: inherit; font-weight: 500; color: var(--fg); background: #f3f6f5; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 12px; min-height: 46px; }
 input[type='checkbox'] { min-height: auto; width: 22px; height: 22px; accent-color: var(--primary); }
 
-.btn { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--primary); cursor: pointer; min-height: 44px; transition: background-color 0.15s; }
-.btn-primary { background: var(--primary); color: var(--primary-fg); }
-.btn-primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn { font: inherit; font-weight: 700; padding: 10px 20px; border-radius: 999px; border: 1px solid var(--primary); cursor: pointer; min-height: 44px; transition: background-color 0.15s, box-shadow 0.15s; }
+.btn-primary { background: var(--deep); border-color: var(--deep); color: var(--primary-fg); }
+.btn-primary:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); box-shadow: 0 6px 16px rgba(11, 61, 46, 0.25); }
 .btn-secondary { background: var(--card); color: var(--primary); }
 .btn-secondary:hover:not(:disabled) { background: var(--primary-soft); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 
-.alert { padding: 12px 14px; border-radius: 8px; margin-top: 12px; }
+.alert { padding: 12px 14px; border-radius: 12px; margin-top: 12px; }
 .alert-error { background: var(--err-bg); color: var(--err-fg); border: 1px solid var(--err-fg); }
 .alert-message { margin: 0 0 4px; font-weight: 700; }
 .alert-meta { margin: 0 0 8px; font-size: 0.9rem; }
-.notice { background: var(--warn-bg); color: var(--warn-fg); border-radius: 8px; padding: 10px 12px; font-weight: 600; }
+.notice { background: var(--warn-bg); color: var(--warn-fg); border-radius: 12px; padding: 10px 12px; font-weight: 600; }
 .success { color: var(--ok-fg); font-weight: 700; }
+a { color: var(--emerald-text); }
 
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }
 table { border-collapse: collapse; width: 100%; min-width: 560px; }
-caption { text-align: left; font-weight: 700; padding: 4px 0; }
-th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
-thead th { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+caption { text-align: left; font-weight: 700; padding: 12px 14px; }
+th, td { text-align: left; padding: 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+thead th { color: var(--muted); background: #f3f6f5; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
 tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 thead th.num { text-align: right; }
 tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); border-bottom: 0; }
 .reasons { margin: 0; padding-left: 18px; }
 
-/* Etiqueta de estado con borde del color de su estado. Texto oscuro sobre fondo claro (AA). */
-.badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; border: 1.5px solid var(--muted); color: var(--fg); background: var(--card); }
-.badge[data-status='QUOTED'] { border-color: #8a6d00; background: #fff9e0; }
-.badge[data-status='CONFIRMED'], .badge[data-status='DISBURSING'] { border-color: #1d5fa8; background: #eaf2fb; }
-.badge[data-status='DISBURSED'] { border-color: var(--primary); background: var(--primary-soft); }
-.badge[data-status='DISBURSEMENT_FAILED'] { border-color: var(--err-fg); background: var(--err-bg); }
-.badge[data-status='CANCELLED'], .badge[data-status='CLOSED'], .badge[data-status='EXPIRED'] { border-color: var(--muted); background: #eef3f2; }
+/* Estado con punto de color y texto oscuro (AA). El color nunca es la única señal: siempre va el texto. */
+.badge { display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px 3px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; background: #eef3f1; color: var(--fg); }
+.badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.badge[data-status='QUOTED'] { background: #fff4d6; }
+.badge[data-status='QUOTED']::before { background: #b88400; }
+.badge[data-status='CONFIRMED'], .badge[data-status='DISBURSING'] { background: #e6f0fb; }
+.badge[data-status='CONFIRMED']::before, .badge[data-status='DISBURSING']::before { background: #1d5fa8; }
+.badge[data-status='DISBURSED'] { background: var(--primary-soft); }
+.badge[data-status='DISBURSED']::before { background: var(--emerald); }
+.badge[data-status='DISBURSEMENT_FAILED'] { background: var(--err-bg); }
+.badge[data-status='DISBURSEMENT_FAILED']::before { background: #c0392b; }
 
 .visually-hidden {
   position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
-@media (max-width: 640px) {
-  main { padding: 12px 12px 96px; }
-  .card { padding: 14px; }
-  .narrow { margin: 12px auto; }
+@media (max-width: 860px) {
+  main { padding: 14px 12px 24px; }
+  main.bare { padding: 0; }
+  .card { padding: 16px; border-radius: 16px; }
+  /* Las barras fijas inferiores (pestañas, resumen de cupo y acciones) no tapan el final de la página. */
+  body { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
-}
-
-/* Móvil: las barras fijas inferiores (resumen de cupo y acciones de la cotización) no tapan el final de la página. */
-@media (max-width: 640px) {
-  body { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 }

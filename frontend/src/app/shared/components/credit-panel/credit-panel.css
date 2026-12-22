@@ -1,6 +1,7 @@
 :host { display: block; }
-.credit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 0 0 12px; }
-.credit-grid > div { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
-.credit-grid dt { color: var(--muted); font-size: 0.875rem; }
-.credit-grid dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.credit-grid .strong { font-weight: 700; color: var(--primary); font-size: 1.15rem; }
+/* Tarjetas KPI: solo cifras que entrega la API. */
+.credit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.credit-grid > div { background: var(--card); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 14px 16px; }
+.credit-grid dt { color: var(--muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.credit-grid dd { margin: 4px 0 0; font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.credit-grid .strong { color: var(--emerald-text); font-size: 1.35rem; }

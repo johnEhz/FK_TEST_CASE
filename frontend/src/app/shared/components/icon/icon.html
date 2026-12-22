@@ -1,0 +1,31 @@
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  @switch (name()) {
+    @case ('invoice') {
+      <path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5" /><path d="M10 13h6M10 17h6" />
+    }
+    @case ('swap') {
+      <path d="M4 8h14l-3-3" /><path d="M20 16H6l3 3" />
+    }
+    @case ('wallet') {
+      <path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /><path d="M4 7l11-3v3" /><circle cx="16" cy="13.5" r="1" />
+    }
+    @case ('logout') {
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" /><path d="M16 8l4 4-4 4M20 12H9" />
+    }
+    @case ('bolt') {
+      <path d="M13 3L5 13h6l-1 8 8-10h-6z" />
+    }
+    @case ('gauge') {
+      <path d="M4 17a8 8 0 1 1 16 0" /><path d="M12 17l4-5" /><path d="M7 17h.01M17 17h.01" />
+    }
+    @case ('shield') {
+      <path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M9 12l2 2 4-4" />
+    }
+    @case ('refresh') {
+      <path d="M20 11a8 8 0 0 0-14-4M4 5v3h3" /><path d="M4 13a8 8 0 0 0 14 4M20 19v-3h-3" />
+    }
+    @case ('logo') {
+      <path d="M4 18l8-13 8 13z" /><path d="M8.5 18l3.5-5.5 3.5 5.5" />
+    }
+  }
+</svg>

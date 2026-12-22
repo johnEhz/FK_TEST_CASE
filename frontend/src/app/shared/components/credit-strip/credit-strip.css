@@ -1,31 +1,36 @@
-:host { display: block; margin-bottom: 16px; }
+:host { display: block; margin-bottom: 18px; }
+/* Tarjeta de cupo tipo tarjeta bancaria. Texto blanco sobre #0B3D2E-#0E5A43 (AA); el esmeralda solo es relleno. */
 .strip {
-  display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 20px;
-  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 28px;
+  color: #fff; border-radius: 22px; box-shadow: 0 14px 30px rgba(11, 61, 46, 0.28);
+  background: radial-gradient(circle at 88% 8%, rgba(18, 162, 122, 0.75), transparent 45%), linear-gradient(135deg, #0b3d2e, #0e5a43 70%);
 }
-.strip-main { flex: 1; min-width: 0; }
-.strip-label { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
-.strip-amount { margin: 2px 0 8px; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--border); max-width: 560px; }
+.strip::after {
+  content: ''; position: absolute; right: -60px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%;
+  border: 38px solid rgba(255, 255, 255, 0.07); pointer-events: none;
+}
+.strip-main { position: relative; z-index: 1; flex: 1; min-width: 0; }
+.strip-label { margin: 0; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; opacity: 0.9; }
+.strip-amount { margin: 4px 0 14px; font-size: 2.4rem; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.22); max-width: 560px; }
 .seg { display: block; flex-basis: 0; min-width: 0; }
-.seg.used { background: var(--primary-hover); }
-.seg.reserved { background: var(--primary); opacity: 0.55; }
-.seg.free { background: var(--border); }
-.strip-legend { margin: 6px 0 0; font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.seg.used { background: #fff; }
+.seg.reserved { background: rgba(255, 255, 255, 0.6); }
+.seg.free { background: transparent; }
+.strip-legend { margin: 8px 0 0; font-size: 0.85rem; color: #fff; font-variant-numeric: tabular-nums; }
+.strip-action { position: relative; z-index: 1; }
+.strip-action .btn-primary { background: #fff; border-color: #fff; color: var(--deep); }
+.strip-action .btn-primary:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary-soft); }
 .mobile-bar { display: none; }
 
-@media (max-width: 640px) {
-  .strip { background: var(--primary); border-color: var(--primary); color: #fff; padding: 16px; }
-  .strip-label, .strip-legend { color: #fff; }
-  .strip-amount { font-size: 1.75rem; }
-  .bar, .seg.free { background: rgba(255, 255, 255, 0.3); }
-  .seg.used { background: #fff; }
-  .seg.reserved { background: #fff; opacity: 0.6; }
+@media (max-width: 860px) {
+  .strip { padding: 18px; border-radius: 20px; }
+  .strip-amount { font-size: 2rem; }
   .strip-action { display: none; }
   .mobile-bar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; align-items: center;
-    justify-content: space-between; gap: 12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card);
-    border-top: 1px solid var(--border); box-shadow: 0 -4px 14px rgba(22, 48, 42, 0.08);
+    position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 24; display: flex; align-items: center;
+    justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 8px 24px rgba(11, 61, 46, 0.18);
   }
   .mobile-count { font-weight: 700; }
 }
