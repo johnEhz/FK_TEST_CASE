@@ -1,6 +1,6 @@
 ﻿using System.Net;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
+using Npgsql;
 
 namespace ProntoPago.AcceptanceTests;
 
@@ -19,7 +19,7 @@ public sealed class Be2ScenarioTests : IDisposable
         r.Json.GetProperty("invoices").EnumerateArray()
             .Select(e => (e.GetProperty("invoiceId").GetString()!, e.GetProperty("code").GetString()!)).ToHashSet();
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Es01_Simulate_AnnexBVectorsAndReservesNothing()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -45,8 +45,8 @@ public sealed class Be2ScenarioTests : IDisposable
         // RN-10: simular no reserva nada.
         Assert.Equal(0, _app.Scalar("SELECT reserved_cents + used_cents FROM payers"));
         Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM invoices WHERE status <> 'AVAILABLE' AND supplier_id = 'S-001' AND id IN ('INV-001','INV-002','INV-004')"));
-        Assert.Equal(3, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 0"));
-        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(3, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = false"));
+        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
         Assert.Equal((await s1.Get("/api/v1/credit")).Raw, before.Raw);
     }
 
@@ -57,7 +57,7 @@ public sealed class Be2ScenarioTests : IDisposable
         (e.GetProperty("termDays").GetInt32().ToString(), e.GetProperty("annualRate").GetString()!,
             e.GetProperty("discount").GetString()!, e.GetProperty("commission").GetString()!, e.GetProperty("net").GetString()!);
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Es02_MixedBatch_RejectsEverythingWithOneReasonPerInvoice()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -77,7 +77,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(11, _app.Scalar("SELECT COUNT(*) FROM invoices WHERE status = 'AVAILABLE'"));
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Es02_ForeignInvoice_LooksTheSameAsMissingInvoice()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -93,7 +93,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(f.GetProperty("message").GetString(), m.GetProperty("message").GetString());
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Es02_DuplicateIdAndEmptyBatch_AreRejected()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -108,7 +108,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiations"));
     }
 
-    [Theory(Skip = Pending.Be2)]
+    [Theory]
     [InlineData("amount")]
     [InlineData("rate")]
     [InlineData("net")]
@@ -127,7 +127,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiations"));
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Es04_SameKeyDifferentContent_ReturnsKeyReusedWithoutEffects()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -143,7 +143,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiation_items"));
     }
 
-    [Fact(Skip = Pending.Be3 + ". La ruta /cancel no existe en BE-2 (404 antes de llegar al middleware)")]
+    [Fact]
     public async Task Es04_SameKeyOtherRoute_ReturnsKeyReused()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -156,7 +156,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiations"));
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Idempotency_SameKeySameContent_ReplaysTheSameResponseWithoutNewQuote()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -172,7 +172,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiations"));
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Idempotency_SameKeyFromAnotherCaller_IsNotShared()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -187,7 +187,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(2, _app.Scalar("SELECT COUNT(*) FROM negotiations"));
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Simulate_WithoutIdempotencyKey_Returns400KeyRequired()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -199,7 +199,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiations"));
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Simulate_TwoQuotesOfTheSameInvoice_BothQuotedAndNeitherActive()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -211,11 +211,11 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, b.Status);
         Assert.NotEqual(a.Str("id"), b.Str("id"));
         Assert.Equal(2, _app.Scalar("SELECT COUNT(*) FROM negotiations WHERE status = 'QUOTED'"));
-        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
         Assert.Equal(0, _app.Scalar("SELECT reserved_cents FROM payers"));
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Simulate_ByOperator_Returns403Forbidden()
     {
         var op = await _app.LoginAsync(AcceptanceApp.Operator);
@@ -226,19 +226,19 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal("FORBIDDEN", r.Code);
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Simulate_QuoteCreation_LeavesImmutableAuditRow()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
         await s1.Post(Simulate, new { invoiceIds = new[] { "INV-001" } });
 
         Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM audit_log WHERE to_status = 'QUOTED' AND actor = 'SUPPLIER:S-001'"));
-        Assert.Throws<SqliteException>(() => _app.Scalar("UPDATE audit_log SET actor = 'X'"));
-        Assert.Throws<SqliteException>(() => _app.Scalar("DELETE FROM audit_log"));
+        Assert.Throws<PostgresException>(() => _app.Scalar("UPDATE audit_log SET actor = 'X'"));
+        Assert.Throws<PostgresException>(() => _app.Scalar("DELETE FROM audit_log"));
         Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM audit_log"));
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Es11_Invoices_SupplierSeesOnlyItsOwn()
     {
         var s2 = await _app.LoginAsync(AcceptanceApp.Supplier2);
@@ -251,7 +251,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal("2026-03-02", r.Str("valueDate"));
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Invoices_ByOperator_Returns403Forbidden()
     {
         var op = await _app.LoginAsync(AcceptanceApp.Operator);
@@ -262,7 +262,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.Equal("FORBIDDEN", r.Code);
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Es11_NoTokenAndTamperedToken_GetTheSame401Body()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -281,7 +281,7 @@ public sealed class Be2ScenarioTests : IDisposable
         }
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Credit_Supplier_SeesPayerLimitAndAvailableAndOwnUsageOnly()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -302,7 +302,7 @@ public sealed class Be2ScenarioTests : IDisposable
         Assert.DoesNotContain("S-002", r.Raw);
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Credit_Operator_SeesPayerAndEverySupplier()
     {
         var op = await _app.LoginAsync(AcceptanceApp.Operator);
@@ -321,7 +321,7 @@ public sealed class Be2ScenarioTests : IDisposable
             r.Json.GetProperty("suppliers").EnumerateArray().Select(e => e.GetProperty("supplierId").GetString()).Order().ToArray());
     }
 
-    [Fact(Skip = Pending.Be2)]
+    [Fact]
     public async Task Credit_WithoutToken_Returns401()
     {
         var r = await _app.Anonymous().Get("/api/v1/credit");
