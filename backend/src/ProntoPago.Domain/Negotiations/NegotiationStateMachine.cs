@@ -76,6 +76,14 @@ public static class NegotiationErrors
         new(ErrorCode.TransitionNotAllowed, "La acción no está permitida en el estado actual.",
             context: new Dictionary<string, string> { ["action"] = action, ["currentStatus"] = currentStatus });
 
+    /// <summary>SUP-13: cerrar con pago aplicado o sin confirmar (<paramref name="reason"/> = PAYMENT_APPLIED o PAYMENT_UNCONFIRMED).</summary>
+    public static ProntoPagoException CloseBlocked(string currentStatus, string reason) =>
+        new(ErrorCode.TransitionNotAllowed, "La acción no está permitida: el pago de la referencia no está descartado.",
+            context: new Dictionary<string, string>
+            {
+                ["action"] = NegotiationActions.Close, ["currentStatus"] = currentStatus, ["reason"] = reason,
+            });
+
     public static ProntoPagoException InsufficientCredit(string scope) =>
         new(ErrorCode.InsufficientCredit, "El cupo disponible no alcanza para confirmar esta negociación.",
             context: new Dictionary<string, string> { ["scope"] = scope });

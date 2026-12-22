@@ -6,6 +6,7 @@ using ProntoPago.Domain.Calendar;
 using ProntoPago.Domain.Errors;
 using ProntoPago.Domain.Invoices;
 using ProntoPago.Domain.Negotiations;
+using ProntoPago.Infrastructure.Persistence.Entities;
 
 namespace ProntoPago.Infrastructure.Persistence;
 
@@ -13,7 +14,7 @@ namespace ProntoPago.Infrastructure.Persistence;
 /// Escrituras de negociaciones (ADR-005, ADR-008, ADR-011). Cada operación es una transacción que empieza con una
 /// escritura condicional (nunca leer, comparar y escribir) y comprueba las filas afectadas de cada UPDATE.
 /// </summary>
-public sealed class EfNegotiationOperations(AppDbContext db, IClock clock) : INegotiationOperations
+public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITreasuryGateway treasury) : INegotiationOperations
 {
     private const int MaxAttempts = 3;
     private const string Payer = "PAYER";
@@ -281,6 +282,133 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock) : INe
         }
     }
 
+    // ---------------------------------------------------------------- reintentar y cerrar (RF-09, ADR-008)
+
+    public Task<NegotiationView> RetryAsync(
+        OperatorCommand c, Func<NegotiationView, CancellationToken, Task> beforeCommit, CancellationToken ct) =>
+        Retry(() => RetryOnceAsync(c, beforeCommit, ct), ct);
+
+    private async Task<NegotiationView> RetryOnceAsync(
+        OperatorCommand c, Func<NegotiationView, CancellationToken, Task> beforeCommit, CancellationToken ct)
+    {
+        var t = NegotiationStateMachine.For(NegotiationActions.Retry);
+        var id = c.Id.ToString("D");
+        var nowMs = c.Now.ToUnixTimeMilliseconds();
+        var sysMs = c.SystemNow.ToUnixTimeMilliseconds();
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var changed = await db.Negotiations.Where(n => n.Id == id && n.Status == t.From)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.Status, t.To).SetProperty(n => n.Version, n => n.Version + 1)
+                .SetProperty(n => n.DisbursementCycle, n => n.DisbursementCycle + 1).SetProperty(n => n.PaymentUnconfirmed, false), ct);
+        if (changed == 0)
+        {
+            await tx.RollbackAsync(ct);
+            throw await DiagnoseOperatorAsync(id, NegotiationActions.Retry, ct);
+        }
+
+        var current = await db.Negotiations.AsNoTracking().Where(n => n.Id == id)
+            .Select(n => new { n.DisbursementCycle, n.SupplierId }).SingleAsync(ct);
+        var cycle = current.DisbursementCycle;
+        var supplierId = current.SupplierId;
+        db.Outbox.Add(new OutboxMessageEntity
+        {
+            MessageId = Guid.NewGuid().ToString("N"), Type = "DISBURSE", NegotiationId = id, Cycle = cycle, Attempt = 0,
+            Status = "PENDING", AvailableAt = sysMs, CorrelationId = c.CorrelationId, CreatedAt = sysMs,
+        });
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+        await AuditAsync(id, supplierId, "STATE_CHANGE", t.From, t.To, $"OPERATOR:{c.OperatorId}", nowMs, null, null, null,
+            $"Reintento del operador (ciclo {cycle})", c.CorrelationId, ct);
+
+        var view = await ReadViewAsync(id, ct);
+        await beforeCommit(view, ct);
+        await tx.CommitAsync(ct);
+        return view;
+    }
+
+    public Task<NegotiationView> CloseAsync(
+        OperatorCommand c, Func<NegotiationView, CancellationToken, Task> beforeCommit, CancellationToken ct) =>
+        Retry(() => CloseOnceAsync(c, beforeCommit, ct), ct);
+
+    private async Task<NegotiationView> CloseOnceAsync(
+        OperatorCommand c, Func<NegotiationView, CancellationToken, Task> beforeCommit, CancellationToken ct)
+    {
+        var t = NegotiationStateMachine.For(NegotiationActions.Close);
+        var id = c.Id.ToString("D");
+        var nowMs = c.Now.ToUnixTimeMilliseconds();
+        var actor = $"OPERATOR:{c.OperatorId}";
+
+        var row = await db.Negotiations.AsNoTracking().FirstOrDefaultAsync(n => n.Id == id, ct);
+        if (row is null)
+        {
+            throw NegotiationErrors.NotFound();
+        }
+
+        if (row.Status != t.From)
+        {
+            throw NegotiationErrors.TransitionNotAllowed(NegotiationActions.Close, row.Status);
+        }
+
+        // SUP-13: se consulta la referencia antes de cerrar y fuera de la transacción (nunca se mantiene abierta en una llamada externa).
+        var reference = row.PaymentReference ?? throw new InvalidOperationException("La negociación no tiene referencia de pago.");
+        PaymentStatus status;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
+            status = await treasury.GetPaymentAsync(reference, cts.Token);
+        }
+        catch (Exception ex) when (ex is TreasuryTimeoutException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            await AuditOnlyAsync(row, actor, nowMs, "TIMEOUT", "Cierre rechazado: tesorería no respondió a la consulta", c.CorrelationId, ct);
+            throw NegotiationErrors.CloseBlocked(row.Status, "PAYMENT_UNCONFIRMED");
+        }
+
+        if (status == PaymentStatus.Paid)
+        {
+            await AuditOnlyAsync(row, actor, nowMs, "PAID", "Cierre rechazado: el pago figura ejecutado. Reintente para registrarlo", c.CorrelationId, ct);
+            throw NegotiationErrors.CloseBlocked(row.Status, "PAYMENT_APPLIED");
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var changed = await db.Negotiations.Where(n => n.Id == id && n.Status == t.From)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.Status, t.To).SetProperty(n => n.Version, n => n.Version + 1), ct);
+        if (changed == 0)
+        {
+            await tx.RollbackAsync(ct);
+            throw await DiagnoseOperatorAsync(id, NegotiationActions.Close, ct);
+        }
+
+        var items = await db.NegotiationItems.AsNoTracking().Where(i => i.NegotiationId == id).ToListAsync(ct);
+        var total = Cents(items.Sum(i => i.Amount));
+        await ReleaseReservationAsync(id, row.SupplierId, items.Count, total, ct);
+        await db.Outbox.Where(o => o.NegotiationId == id && o.Status == "PENDING")
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "DONE").SetProperty(o => o.LeaseOwner, (string?)null).SetProperty(o => o.LeaseUntil, (long?)null), ct);
+        await AuditAsync(id, row.SupplierId, "TREASURY_QUERY", null, null, actor, nowMs, null, null, null, "Tesorería no tiene pago para la referencia", c.CorrelationId, ct, "NOT_FOUND");
+        await AuditAsync(id, row.SupplierId, "STATE_CHANGE", t.From, t.To, actor, nowMs, null, null, null, "Cerrada por el operador", c.CorrelationId, ct);
+        await AuditAsync(id, row.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, Payer, "RELEASE", total, "Cupo del pagador liberado", c.CorrelationId, ct);
+        await AuditAsync(id, row.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, SupplierScope, "RELEASE", total, "Cupo del proveedor liberado", c.CorrelationId, ct);
+
+        var view = await ReadViewAsync(id, ct);
+        await beforeCommit(view, ct);
+        await tx.CommitAsync(ct);
+        return view;
+    }
+
+    private async Task AuditOnlyAsync(NegotiationRow row, string actor, long nowMs, string outcome, string note, string correlationId, CancellationToken ct)
+    {
+        await AuditAsync(row.Id, row.SupplierId, "TREASURY_QUERY", null, null, actor, nowMs, null, null, null, note, correlationId, ct, outcome);
+    }
+
+    private async Task<ProntoPagoException> DiagnoseOperatorAsync(string id, string action, CancellationToken ct)
+    {
+        var status = await db.Negotiations.AsNoTracking().Where(n => n.Id == id).Select(n => n.Status).FirstOrDefaultAsync(ct);
+        return status is null ? NegotiationErrors.NotFound() : NegotiationErrors.TransitionNotAllowed(action, status);
+    }
+
+    public Task SweepExpiredAsync(DateTimeOffset now, string correlationId, CancellationToken ct) =>
+        ExpireDueAsync(now, null, null, correlationId, ct);
+
     // ---------------------------------------------------------------- vencimiento (ADR-011)
 
     private Task ExpireAsync(IReadOnlyList<(string Id, string SupplierId)> targets, long nowMs, bool force, string correlationId, CancellationToken ct) =>
@@ -385,13 +513,14 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock) : INe
 
     private async Task AuditAsync(
         string negotiationId, string supplierId, string kind, string? from, string? to, string actor, long occurredMs,
-        string? scope, string? movement, long? amountCents, string note, string correlationId, CancellationToken ct)
+        string? scope, string? movement, long? amountCents, string note, string correlationId, CancellationToken ct,
+        string? outcome = null)
     {
         var rows = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO audit_log (negotiation_id, supplier_id, kind, from_status, to_status, actor, occurred_at,
-                                   credit_scope, credit_movement, amount_cents, note, correlation_id)
+                                   credit_scope, credit_movement, amount_cents, outcome, note, correlation_id)
             VALUES ({negotiationId}, {supplierId}, {kind}, {from}, {to}, {actor}, {occurredMs},
-                    {scope}, {movement}, {amountCents}, {note}, {correlationId})
+                    {scope}, {movement}, {amountCents}, {outcome}, {note}, {correlationId})
             """, ct);
         Expect(rows, 1, "auditoría");
     }

@@ -10,7 +10,7 @@ public sealed class BusinessClock : IClock
     private readonly TimeProvider _system;
     private readonly ClockOptions _clock;
     private readonly TimeSpan _offset;
-    private readonly DateTimeOffset _startedAt;
+    private DateTimeOffset _startedAt;
 
     public BusinessClock(TimeProvider system, IOptions<ClockOptions> clock, IOptions<BusinessOptions> business)
     {
@@ -26,6 +26,14 @@ public sealed class BusinessClock : IClock
         ClockMode.Running => _clock.Instant + (_system.GetUtcNow() - _startedAt),
         _ => _system.GetUtcNow(),
     }).ToOffset(_offset);
+
+    /// <summary>Gancho de desarrollo (PUT /dev/clock). shortcut: vive en memoria de esta instancia; persistirlo si hay varias.</summary>
+    public void Set(ClockMode mode, DateTimeOffset instant)
+    {
+        _clock.Mode = mode;
+        _clock.Instant = instant;
+        _startedAt = _system.GetUtcNow();
+    }
 
     public DateOnly BusinessDate => DateOnly.FromDateTime(Now.DateTime);
 }

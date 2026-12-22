@@ -30,6 +30,8 @@ public sealed class NegotiationsController(NegotiationService negotiations, IOpt
 {
     private string SupplierId => User.FindFirst("supplier_id")?.Value ?? string.Empty;
 
+    private string OperatorId => User.FindFirst("sub")?.Value ?? string.Empty;
+
     private string Role => User.FindFirst("role")!.Value;
 
     private string Correlation => ErrorWriter.CorrelationOf(HttpContext);
@@ -41,6 +43,26 @@ public sealed class NegotiationsController(NegotiationService negotiations, IOpt
     {
         string? body = null;
         await negotiations.ConfirmAsync(SupplierId, negotiationId, Correlation, view => Render(view, out body), ct);
+        return Json(StatusCodes.Status200OK, body!);
+    }
+
+    /// <summary>RF-09. Un SUPPLIER recibe FORBIDDEN sin importar el id.</summary>
+    [HttpPost("{negotiationId}/retry")]
+    [Authorize(Roles = Roles.Operator)]
+    public async Task<IActionResult> Retry(string negotiationId, CancellationToken ct)
+    {
+        string? body = null;
+        await negotiations.RetryAsync(OperatorId, negotiationId, Correlation, view => Render(view, out body), ct);
+        return Json(StatusCodes.Status200OK, body!);
+    }
+
+    /// <summary>RF-09. Consulta la referencia antes de cerrar (SUP-13).</summary>
+    [HttpPost("{negotiationId}/close")]
+    [Authorize(Roles = Roles.Operator)]
+    public async Task<IActionResult> Close(string negotiationId, CancellationToken ct)
+    {
+        string? body = null;
+        await negotiations.CloseAsync(OperatorId, negotiationId, Correlation, view => Render(view, out body), ct);
         return Json(StatusCodes.Status200OK, body!);
     }
 

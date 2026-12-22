@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using ProntoPago.Infrastructure.Persistence.Entities;
 
 namespace ProntoPago.Infrastructure.Persistence;
 
@@ -14,6 +15,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<NegotiationRow> Negotiations => Set<NegotiationRow>();
     public DbSet<NegotiationItemRow> NegotiationItems => Set<NegotiationItemRow>();
     public DbSet<AuditLogRow> AuditLog => Set<AuditLogRow>();
+    public DbSet<OutboxMessageEntity> Outbox => Set<OutboxMessageEntity>();
+    public DbSet<TreasuryPaymentEntity> TreasuryPayments => Set<TreasuryPaymentEntity>();
+    public DbSet<TreasuryAttemptEntity> TreasuryAttempts => Set<TreasuryAttemptEntity>();
+    public DbSet<DevSettingEntity> DevSettings => Set<DevSettingEntity>();
 
     // decimal con 2 decimales <-> centavos enteros, exacto (ADR-001, ADR-003).
     internal static readonly ValueConverter<decimal, long> Cents = new(
@@ -73,6 +78,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.ToTable("idempotency_keys").HasKey(x => new { x.CallerId, x.Key });
         });
+
+        b.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
         // Columnas en snake_case salvo las ya fijadas arriba.
         foreach (var entity in b.Model.GetEntityTypes())
