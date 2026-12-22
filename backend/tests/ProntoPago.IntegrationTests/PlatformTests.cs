@@ -18,7 +18,7 @@ public sealed class PlatformTests : IDisposable
     public void Dispose() => _app.Dispose();
 
     private static async Task<string> CodeOf(HttpResponseMessage r) =>
-        (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+        (await r.ReadJsonAsync()).GetProperty("code").GetString()!;
 
     [Fact]
     public async Task Health_Anonymous_ReturnsHealthyWithCorrelationId()
@@ -31,7 +31,7 @@ public sealed class PlatformTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("abc-123", response.Headers.GetValues("X-Correlation-Id").Single());
-        Assert.Equal("Healthy", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+        Assert.Equal("Healthy", (await response.ReadJsonAsync()).GetProperty("status").GetString());
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed class PlatformTests : IDisposable
         var client = await _app.ClientAsync();
 
         var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email = "proveedor1@demo.test", password = TestApp.Password });
-        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var json = await response.ReadJsonAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("SUPPLIER", json.GetProperty("role").GetString());
@@ -59,8 +59,8 @@ public sealed class PlatformTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, unknown.StatusCode);
-        var a = await wrong.Content.ReadFromJsonAsync<JsonElement>();
-        var b = await unknown.Content.ReadFromJsonAsync<JsonElement>();
+        var a = await wrong.ReadJsonAsync();
+        var b = await unknown.ReadJsonAsync();
         Assert.Equal(a.GetProperty("code").GetString(), b.GetProperty("code").GetString());
         Assert.Equal(a.GetProperty("message").GetString(), b.GetProperty("message").GetString());
     }
@@ -83,7 +83,7 @@ public sealed class PlatformTests : IDisposable
         var client = await _app.ClientAsync();
 
         var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email = "proveedor1@demo.test" });
-        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var json = await response.ReadJsonAsync();
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("VALIDATION_ERROR", json.GetProperty("code").GetString());

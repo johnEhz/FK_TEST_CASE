@@ -17,7 +17,9 @@ using ProntoPago.Infrastructure.Persistence;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication().AddInfrastructure();
-builder.Services.AddScoped<ProntoPago.Api.Responses.ApiResponder>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICorrelationContext, RequestCorrelation>();
+builder.Services.AddScoped<IStoredResponseRenderer, ProntoPago.Api.Responses.EnvelopeRenderer>();
 
 // Las rutas /dev existen solo con Development y Dev:EnableHooks (ADR-014 punto 10). Se evalúa al descubrir controladores.
 WebApplication? built = null;
@@ -134,7 +136,7 @@ app.UseAuthorization();
 app.UseMiddleware<IdempotencyMiddleware>();
 
 app.MapControllers();
-app.MapGet("/health", () => Results.Ok(new { status = "Healthy" })).AllowAnonymous();
+app.MapGet("/health", (HttpContext http) => Results.Ok(ApiResponse.Ok(new HealthDto("Healthy"), ErrorWriter.CorrelationOf(http)))).AllowAnonymous();
 
 app.Run();
 

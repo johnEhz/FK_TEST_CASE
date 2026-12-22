@@ -10,11 +10,10 @@ namespace ProntoPago.Application.Negotiations;
 /// <summary>RF-02 / RN-08..RN-10. Simular no reserva cupo ni facturas.</summary>
 public sealed class SimulateService(
     IInvoiceStore invoices, INegotiationStore negotiations, IIdempotencyScope idempotency, IClock clock,
-    BusinessCalendar calendar, RateTable rates, QuotePolicy policy)
+    BusinessCalendar calendar, RateTable rates, QuotePolicy policy, ICorrelationContext correlation, IStoredResponseRenderer renderer)
 {
     public async Task<Quote> SimulateAsync(
-        string supplierId, IReadOnlyList<string?> requestedIds, string correlationId,
-        Func<Quote, StoredResponse> render, CancellationToken ct)
+        string supplierId, IReadOnlyList<string?> requestedIds, CancellationToken ct)
     {
         Validate(requestedIds);
         var ids = requestedIds.Select(i => i!).ToList();
@@ -60,9 +59,9 @@ public sealed class SimulateService(
         var totals = new QuoteTotals(items.Sum(i => i.Amount), items.Sum(i => i.Discount), items.Sum(i => i.Commission), items.Sum(i => i.Net));
         var quote = new Quote(Guid.NewGuid(), supplierId, valueDate, now, policy.ExpiresAt(now), items, totals);
         // La respuesta se guarda con la clave en la misma transacción que la cotización (ADR-006 punto 6).
-        await negotiations.CreateQuoteAsync(quote, $"SUPPLIER:{supplierId}", correlationId, async token =>
+        await negotiations.CreateQuoteAsync(quote, $"SUPPLIER:{supplierId}", correlation.Id, async token =>
         {
-            var response = render(quote); // siempre se renderiza: el cuerpo de la respuesta nunca queda nulo
+            var response = renderer.Render(quote); // siempre se renderiza: el cuerpo de la respuesta nunca queda nulo
             if (idempotency.IsActive)
             {
                 await idempotency.CompleteAsync(response.Status, response.Body, token);

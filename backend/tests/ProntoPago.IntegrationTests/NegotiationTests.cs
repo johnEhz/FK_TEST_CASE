@@ -13,7 +13,7 @@ public sealed class NegotiationTests : IDisposable
 
     private static string Key() => "key-" + Guid.NewGuid().ToString("N");
 
-    private static async Task<JsonElement> Json(HttpResponseMessage r) => await r.Content.ReadFromJsonAsync<JsonElement>();
+    private static async Task<JsonElement> Json(HttpResponseMessage r) => await r.ReadJsonAsync();
 
     private static long Scalar(TestApp app, string sql)
     {
@@ -449,21 +449,21 @@ public sealed class NegotiationTests : IDisposable
         await SimulateAsync(two, "INV-010");
         await PostAsync(one, third, "confirm");
 
-        var own = await Json(await one.GetAsync("/api/v1/negotiations"));
-        var all = await Json(await op.GetAsync("/api/v1/negotiations"));
-        var confirmedOnly = await Json(await one.GetAsync("/api/v1/negotiations?status=CONFIRMED"));
-        var pageOne = await Json(await op.GetAsync("/api/v1/negotiations?page=1&pageSize=3"));
-        var pageTwo = await Json(await op.GetAsync("/api/v1/negotiations?page=2&pageSize=3"));
+        var own = await (await one.GetAsync("/api/v1/negotiations")).ReadRawAsync();
+        var all = await (await op.GetAsync("/api/v1/negotiations")).ReadRawAsync();
+        var confirmedOnly = await (await one.GetAsync("/api/v1/negotiations?status=CONFIRMED")).ReadRawAsync();
+        var pageOne = await (await op.GetAsync("/api/v1/negotiations?page=1&pageSize=3")).ReadRawAsync();
+        var pageTwo = await (await op.GetAsync("/api/v1/negotiations?page=2&pageSize=3")).ReadRawAsync();
 
-        Assert.Equal(3, own.GetProperty("totalItems").GetInt32());
-        Assert.All(own.GetProperty("items").EnumerateArray(), i => Assert.Equal("S-001", i.GetProperty("supplierId").GetString()));
-        Assert.Equal(4, all.GetProperty("totalItems").GetInt32());
-        Assert.Equal(1, confirmedOnly.GetProperty("totalItems").GetInt32());
-        Assert.Equal(third, confirmedOnly.GetProperty("items")[0].GetProperty("id").GetString());
-        Assert.Equal(1, confirmedOnly.GetProperty("items")[0].GetProperty("invoiceCount").GetInt32());
-        Assert.Equal(3, pageOne.GetProperty("items").GetArrayLength());
-        Assert.Equal(1, pageTwo.GetProperty("items").GetArrayLength());
-        Assert.Equal(2, pageOne.GetProperty("totalPages").GetInt32());
+        Assert.Equal(3, own.GetProperty("meta").GetProperty("totalItems").GetInt32());
+        Assert.All(own.GetProperty("data").EnumerateArray(), i => Assert.Equal("S-001", i.GetProperty("supplierId").GetString()));
+        Assert.Equal(4, all.GetProperty("meta").GetProperty("totalItems").GetInt32());
+        Assert.Equal(1, confirmedOnly.GetProperty("meta").GetProperty("totalItems").GetInt32());
+        Assert.Equal(third, confirmedOnly.GetProperty("data")[0].GetProperty("id").GetString());
+        Assert.Equal(1, confirmedOnly.GetProperty("data")[0].GetProperty("invoiceCount").GetInt32());
+        Assert.Equal(3, pageOne.GetProperty("data").GetArrayLength());
+        Assert.Equal(1, pageTwo.GetProperty("data").GetArrayLength());
+        Assert.Equal(2, pageOne.GetProperty("meta").GetProperty("totalPages").GetInt32());
     }
 
     [Theory]

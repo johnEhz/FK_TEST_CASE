@@ -91,7 +91,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         {
             var r = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = Password });
             r.EnsureSuccessStatusCode();
-            var token = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
+            var token = (await r.ReadJsonAsync()).GetProperty("accessToken").GetString();
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 

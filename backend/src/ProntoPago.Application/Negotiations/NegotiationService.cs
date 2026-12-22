@@ -8,41 +8,42 @@ namespace ProntoPago.Application.Negotiations;
 
 /// <summary>RF-03 confirmar, RF-06 cancelar, RF-04 consultar, RF-05 y RF-08 listar.</summary>
 public sealed class NegotiationService(
-    INegotiationOperations negotiations, IIdempotencyScope idempotency, IClock clock, TimeProvider systemClock, BusinessCalendar calendar)
+    INegotiationOperations negotiations, IIdempotencyScope idempotency, IClock clock, TimeProvider systemClock, BusinessCalendar calendar,
+    ICorrelationContext correlation, IStoredResponseRenderer renderer)
 {
     public async Task<NegotiationView> ConfirmAsync(
-        string supplierId, string id, string correlationId, Func<NegotiationView, StoredResponse> render, CancellationToken ct)
+        string supplierId, string id, CancellationToken ct)
     {
         var guid = ParseId(id);
         var command = new ConfirmCommand(guid, supplierId, clock.Now, calendar.ValueDate(clock.BusinessDate), systemClock.GetUtcNow(),
-            "PAY-" + guid.ToString("N"), correlationId); // referencia determinista (ADR-008)
-        return await negotiations.ConfirmAsync(command, (view, token) => SaveResponse(view, render, token), ct);
+            "PAY-" + guid.ToString("N"), correlation.Id); // referencia determinista (ADR-008)
+        return await negotiations.ConfirmAsync(command, (view, token) => SaveResponse(view, token), ct);
     }
 
     public async Task<NegotiationView> CancelAsync(
-        string supplierId, string id, string correlationId, Func<NegotiationView, StoredResponse> render, CancellationToken ct)
+        string supplierId, string id, CancellationToken ct)
     {
-        var command = new CancelCommand(ParseId(id), supplierId, clock.Now, systemClock.GetUtcNow(), correlationId);
-        return await negotiations.CancelAsync(command, (view, token) => SaveResponse(view, render, token), ct);
+        var command = new CancelCommand(ParseId(id), supplierId, clock.Now, systemClock.GetUtcNow(), correlation.Id);
+        return await negotiations.CancelAsync(command, (view, token) => SaveResponse(view, token), ct);
     }
 
     public async Task<NegotiationView> RetryAsync(
-        string operatorId, string id, string correlationId, Func<NegotiationView, StoredResponse> render, CancellationToken ct) =>
-        await negotiations.RetryAsync(Operator(operatorId, id, correlationId), (view, token) => SaveResponse(view, render, token), ct);
+        string operatorId, string id, CancellationToken ct) =>
+        await negotiations.RetryAsync(Operator(operatorId, id), (view, token) => SaveResponse(view, token), ct);
 
     public async Task<NegotiationView> CloseAsync(
-        string operatorId, string id, string correlationId, Func<NegotiationView, StoredResponse> render, CancellationToken ct) =>
-        await negotiations.CloseAsync(Operator(operatorId, id, correlationId), (view, token) => SaveResponse(view, render, token), ct);
+        string operatorId, string id, CancellationToken ct) =>
+        await negotiations.CloseAsync(Operator(operatorId, id), (view, token) => SaveResponse(view, token), ct);
 
-    private OperatorCommand Operator(string operatorId, string id, string correlationId) =>
-        new(ParseId(id), operatorId, clock.Now, systemClock.GetUtcNow(), correlationId);
+    private OperatorCommand Operator(string operatorId, string id) =>
+        new(ParseId(id), operatorId, clock.Now, systemClock.GetUtcNow(), correlation.Id);
 
-    public async Task<NegotiationDetailView> GetAsync(string role, string? supplierId, string id, string correlationId, CancellationToken ct) =>
-        await negotiations.GetAsync(Scope(role, supplierId), ParseId(id), clock.Now, correlationId, ct)
+    public async Task<NegotiationDetailView> GetAsync(string role, string? supplierId, string id, CancellationToken ct) =>
+        await negotiations.GetAsync(Scope(role, supplierId), ParseId(id), clock.Now, correlation.Id, ct)
             ?? throw NegotiationErrors.NotFound();
 
     public async Task<PageView<NegotiationSummary>> ListAsync(
-        string role, string? supplierId, string? status, int page, int pageSize, string correlationId, CancellationToken ct)
+        string role, string? supplierId, string? status, int page, int pageSize, CancellationToken ct)
     {
         var fields = new List<FieldError>();
         if (status is not null && !NegotiationStatuses.All.Contains(status))
@@ -65,7 +66,7 @@ public sealed class NegotiationService(
             throw new ProntoPagoException(ErrorCode.ValidationError, "La solicitud tiene datos inválidos.", fields);
         }
 
-        return await negotiations.ListAsync(Scope(role, supplierId), status, page, pageSize, clock.Now, correlationId, ct);
+        return await negotiations.ListAsync(Scope(role, supplierId), status, page, pageSize, clock.Now, correlation.Id, ct);
     }
 
     // Un id que no es un UUID se trata como inexistente: no revela nada (ES-11).
@@ -74,9 +75,9 @@ public sealed class NegotiationService(
     private static string? Scope(string role, string? supplierId) =>
         role == Roles.Operator ? null : supplierId ?? throw NegotiationErrors.NotFound();
 
-    private async Task SaveResponse(NegotiationView view, Func<NegotiationView, StoredResponse> render, CancellationToken ct)
+    private async Task SaveResponse(NegotiationView view, CancellationToken ct)
     {
-        var response = render(view);
+        var response = renderer.Render(view);
         if (idempotency.IsActive)
         {
             await idempotency.CompleteAsync(response.Status, response.Body, ct);
