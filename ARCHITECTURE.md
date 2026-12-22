@@ -81,12 +81,13 @@ Tablas (detalle y restricciones en ADR-001, ADR-005, ADR-006, ADR-007, ADR-013):
 | `users` | Usuarios de la semilla, rol, proveedor. Contraseña con hash PBKDF2. | `email` único. |
 | `invoices` | Facturas y su estado (`AVAILABLE`, `RESERVED`, `NEGOTIATED`, `BLOCKED`). | Reserva por `UPDATE ... WHERE status = 'AVAILABLE'`. |
 | `negotiations` | Cotización y negociación. Estado, versión, vigencia, totales congelados, referencia de pago, ciclo. | Transición por `UPDATE ... WHERE status = @esperado`. |
-| `negotiation_items` | Valores congelados por factura (plazo, tasa, descuento, comisión, neto). | Índice único parcial sobre `invoice_id` donde `is_active = 1`: una factura no está en dos negociaciones activas. |
+| `negotiation_items` | Valores congelados por factura (plazo, tasa, descuento, comisión, neto). | Índice único parcial sobre `invoice_id` donde `is_active = 1`: una factura no está en dos negociaciones activas. Simular inserta con `is_active = 0` (dos `QUOTED` pueden coexistir); confirmar lo pone en 1 (ADR-005). |
 | `audit_log` | Registro inmutable de cambios de estado, movimientos de cupo, intentos de pago, ambigüedad. | Solo inserción. Triggers `BEFORE UPDATE` y `BEFORE DELETE` abortan. |
 | `idempotency_keys` | Clave, llamador, hash, estado, respuesta guardada, expiración. | Único en (`caller_id`, `key`). |
 | `outbox` | Mensajes de desembolso pendientes, con arrendamiento. | Se escribe en la misma transacción que confirma. |
 | `treasury_payments` | Registro propio de la tesorería: pagos realmente ejecutados. | `reference` única: nunca dos pagos con la misma referencia. |
 | `treasury_attempts` | Contador de fallas por referencia para el modo `TRANSIENT_ERROR`. | Sobrevive a reinicios. |
+| `dev_settings` | Reloj y modo de tesorería fijados por los ganchos `/dev`. Solo se lee en Development. | Visible a todas las instancias y al trabajador (ADR-004 punto 10). |
 
 Dinero: columnas `INTEGER` en centavos (`*_cents`). El dominio usa `decimal`; un conversor de EF Core pasa de `decimal` a centavos sin pérdida. La API expone montos como texto decimal con dos decimales (`"10000.00"`). Los instantes son `INTEGER` en milisegundos UTC, así las comparaciones SQL son exactas (ADR-003, ADR-004).
 
@@ -308,7 +309,9 @@ Confirmar una vencida devuelve `QUOTE_EXPIRED` sin tocar cupo ni facturas.
 - Rutas de operador: un proveedor recibe `FORBIDDEN` antes de mirar el recurso, así que no filtra existencia.
 - Token vencido o alterado: `UNAUTHENTICATED` sin detalle. La validez usa el reloj de negocio.
 - Contraseñas con PBKDF2 (`PasswordHasher` de ASP.NET). Los logs nunca llevan tokens, contraseñas ni la clave.
-- Ganchos `/dev/*`: solo se mapean si `ASPNETCORE_ENVIRONMENT=Development` y exigen rol `OPERATOR`. Fuera de Development la ruta no existe (404).
+- Ganchos `/dev/*`: solo existen con `ASPNETCORE_ENVIRONMENT=Development` **y** `Dev:EnableHooks=true`; si la bandera está activa en otro entorno la aplicación no arranca. Exigen rol `OPERATOR` y sus escrituras exigen `Idempotency-Key`. `POST /dev/reset` recrea el archivo de base de datos y no toca los triggers de auditoría (ADR-014).
+- CORS: `Cors:AllowedOrigins` exacto (origen del `ng serve`), sin comodines ni credenciales (ADR-012 punto 10).
+- Cuerpos estrictos: una propiedad desconocida (`amount`, `status`, `role`) da `VALIDATION_ERROR` (ADR-014 punto 3).
 - Límites conocidos: sin limitación de intentos de login ni rotación de claves (mejoras en la sección 9).
 
 ## 7. Observabilidad, trazabilidad y escalabilidad (vista 1)
