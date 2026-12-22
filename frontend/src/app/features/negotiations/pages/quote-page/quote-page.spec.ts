@@ -34,6 +34,8 @@ const quote: Negotiation = {
   paymentUnconfirmed: false,
 };
 
+const env = <T>(data: T) => ({ data, meta: { correlationId: 'corr-ok' } });
+
 describe('QuotePage', () => {
   let ctrl: HttpTestingController;
 
@@ -59,7 +61,7 @@ describe('QuotePage', () => {
   function create(): ComponentFixture<QuotePage> {
     const fixture = TestBed.createComponent(QuotePage);
     fixture.detectChanges();
-    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush({ view: 'SUPPLIER', payerLimit: '50000.00', payerAvailable: '50000.00', supplier: { supplierId: 'S-001', reserved: '0.00', used: '0.00' } }));
+    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush(env({ view: 'SUPPLIER', payerLimit: '50000.00', payerAvailable: '50000.00', supplier: { supplierId: 'S-001', reserved: '0.00', used: '0.00' } })));
     return fixture;
   }
 
@@ -88,7 +90,7 @@ describe('QuotePage', () => {
     const reqs = ctrl.match(CONFIRM_URL);
     expect(reqs.length).toBe(1);
     expect(reqs[0].request.body).toBeNull();
-    reqs[0].flush({ ...quote, status: 'CONFIRMED', paymentReference: 'PAY-x', disbursementCycle: 1 });
+    reqs[0].flush(env({ ...quote, status: 'CONFIRMED', paymentReference: 'PAY-x', disbursementCycle: 1 }));
   });
 
   it('ReintentoTrasFallaDeRedYRecarga_ReusaLaMismaClave', () => {
@@ -114,7 +116,7 @@ describe('QuotePage', () => {
     f2.componentInstance.confirm();
     const third = ctrl.expectOne(CONFIRM_URL);
     expect(third.request.headers.get('Idempotency-Key')).toBe(key);
-    third.flush({ ...quote, status: 'CONFIRMED' });
+    third.flush(env({ ...quote, status: 'CONFIRMED' }));
     f2.detectChanges();
     expect(text(f2)).toContain('Negociación confirmada');
   });
@@ -148,7 +150,7 @@ describe('QuotePage', () => {
       { code: 'QUOTE_EXPIRED', message: 'La cotización venció.', correlationId: 'corr-123' },
       { status: 409, statusText: 'Conflict' },
     );
-    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush({ view: 'SUPPLIER', payerLimit: '1', payerAvailable: '1', supplier: { supplierId: 'S-001', reserved: '0', used: '0' } }));
+    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush(env({ view: 'SUPPLIER', payerLimit: '1', payerAvailable: '1', supplier: { supplierId: 'S-001', reserved: '0', used: '0' } })));
     f.detectChanges();
     const live = (f.nativeElement as HTMLElement).querySelector('[aria-live="polite"]');
     expect(live?.textContent).toContain('La cotización venció.');
@@ -169,7 +171,7 @@ describe('QuotePage', () => {
       },
       { status: 422, statusText: 'Unprocessable Entity' },
     );
-    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush({ view: 'SUPPLIER', payerLimit: '1', payerAvailable: '1', supplier: { supplierId: 'S-001', reserved: '0', used: '0' } }));
+    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush(env({ view: 'SUPPLIER', payerLimit: '1', payerAvailable: '1', supplier: { supplierId: 'S-001', reserved: '0', used: '0' } })));
     f.detectChanges();
     expect(text(f)).toContain('INV-002');
     expect(text(f)).toContain('La factura está en otra negociación.');

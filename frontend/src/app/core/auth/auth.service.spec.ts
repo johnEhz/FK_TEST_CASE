@@ -25,7 +25,7 @@ const response: LoginResponse = {
 };
 
 describe('AuthService', () => {
-  const post = vi.fn((..._args: unknown[]) => of(response));
+  const post = vi.fn((..._args: unknown[]) => of({ data: response, meta: { correlationId: 'corr-ok' } }));
   beforeEach(() => {
     sessionStorage.clear();
     vi.useFakeTimers();
