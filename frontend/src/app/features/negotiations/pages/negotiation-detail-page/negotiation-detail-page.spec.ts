@@ -7,7 +7,8 @@ import { API_BASE_URL } from '../../../../core/api/api-config';
 import { NegotiationDetail, NegotiationStatus, Role } from '../../../../core/api/models';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { apiInterceptor } from '../../../../core/interceptors/api-interceptor';
-import { NegotiationDetailPage, POLL_INTERVAL_MS } from './negotiation-detail-page';
+import { NegotiationDetailPage } from './negotiation-detail-page';
+import { POLL_INTERVAL_MS } from './poll-interval';
 
 const BASE = 'http://api.test';
 const ID = '3f9c2b7a-5d0e-4c11-9a52-1b7e6f0d8a44';

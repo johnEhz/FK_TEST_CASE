@@ -4,7 +4,7 @@
     <div class="row-between">
       <h1 id="quote-title">{{ confirmed() ? 'Negociación confirmada' : 'Cotización' }}</h1>
       @if (!confirmed()) {
-        <p class="countdown" [class.expired]="expired()">
+        <p class="countdown" [class.expired]="expired()" [attr.aria-hidden]="expired() ? true : null">
           @if (expired()) {
             Cotización vencida
           } @else {
@@ -38,6 +38,9 @@
     </div>
 
     <div aria-live="polite" class="live">
+      @if (expired() && !confirmed()) {
+        <p class="visually-hidden">Cotización vencida. Simule de nuevo para obtener valores vigentes.</p>
+      }
       @if (confirmed()) {
         <p class="success">Negociación confirmada. El desembolso sigue en curso.</p>
       }

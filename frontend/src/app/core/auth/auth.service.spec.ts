@@ -5,7 +5,8 @@ import { of } from 'rxjs';
 
 import { LoginResponse } from '../api/models';
 import { IdempotencyKeyStore } from '../services/idempotency-key.store';
-import { AuthService, sessionDeadline } from './auth.service';
+import { AuthService } from './auth.service';
+import { sessionDeadline } from './session-deadline';
 
 /** JWT sin firma válida: solo importa el `iat` del payload (reloj de negocio). */
 function fakeJwt(iatSeconds: number): string {

@@ -29,8 +29,13 @@
         el estado real.
       </p>
     }
-    @if (!isFinal()) {
+    @if (!pollingStopped()) {
       <p class="meta">Esta vista se actualiza sola cada {{ pollSeconds }} s.</p>
+    } @else if (!isFinal()) {
+      <p class="meta">
+        Esta vista ya no se actualiza sola: espera la acción del operador.
+        <button type="button" class="btn btn-secondary" (click)="reload()" [disabled]="loading()">Actualizar</button>
+      </p>
     }
 
     <app-items-table [items]="d.items" [totals]="d.totals" label="Facturas de la negociación" />

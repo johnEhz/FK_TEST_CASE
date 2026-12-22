@@ -15,9 +15,7 @@ import { InvoiceStatusPipe } from '../../../../shared/pipes/invoice-status-pipe'
 import { CreditService } from '../../../credit/services/credit.service';
 import { NegotiationsService } from '../../../negotiations/services/negotiations.service';
 import { InvoicesService } from '../../services/invoices.service';
-
-/** Máximo de facturas por negociación (RN-09). El backend vuelve a validarlo. */
-export const MAX_SELECTION = 50;
+import { MAX_SELECTION } from './max-selection';
 
 /**
  * Facturas del proveedor con elegibilidad del backend (RF-F2) y cupo visible (RF-F6).

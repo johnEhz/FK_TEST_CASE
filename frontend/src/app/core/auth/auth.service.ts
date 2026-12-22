@@ -7,44 +7,11 @@ import { API_BASE_URL, LOGIN_PATH } from '../api/api-config';
 import { LoginResponse, Role } from '../api/models';
 import { IdempotencyKeyStore } from '../services/idempotency-key.store';
 import { QuoteStore } from '../services/quote.store';
-
-export interface Session {
-  accessToken: string;
-  expiresAt: string;
-  /** Instante local (ms) en que vence la sesión; ver `sessionDeadline`. */
-  deadlineMs: number;
-  role: Role;
-  userId: string;
-  supplierId: string | null;
-  email: string;
-}
+import { Session } from './session';
+import { sessionDeadline } from './session-deadline';
 
 const STORAGE_KEY = 'pp.session';
-
-/**
- * Instante local en que vence la sesión. `expiresAt` y el `iat` del token vienen del reloj de negocio,
- * que es fijable y puede no coincidir con el del navegador; por eso se toma la duración
- * (`expiresAt - iat`) y se cuenta desde que llegó la respuesta. El token se lee solo para esto:
- * la validez real la decide el backend. Sin `iat` legible se usa `expiresAt` tal cual.
- */
-export function sessionDeadline(r: Pick<LoginResponse, 'accessToken' | 'expiresAt'>, receivedAtMs: number): number {
-  const expiresMs = Date.parse(r.expiresAt);
-  const iat = readIssuedAt(r.accessToken);
-  if (iat === null || Number.isNaN(expiresMs)) return Number.isNaN(expiresMs) ? receivedAtMs : expiresMs;
-  return receivedAtMs + Math.max(0, expiresMs - iat * 1000);
-}
-
-function readIssuedAt(token: string): number | null {
-  try {
-    const part = token.split('.')[1];
-    if (!part) return null;
-    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='));
-    const iat = (JSON.parse(json) as { iat?: unknown }).iat;
-    return typeof iat === 'number' ? iat : null;
-  } catch {
-    return null;
-  }
-}
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /** Sesión en sessionStorage (no localStorage). El rol viene de la respuesta del backend. */
 @Injectable({ providedIn: 'root' })
@@ -113,6 +80,12 @@ export class AuthService {
     this.quotes.clear();
   }
 
+  /** setTimeout dispara de inmediato con más de ~24,8 días: se limita el plazo y se rearma si aún no venció. */
+  private armExpiry(deadlineMs: number): void {
+    const delay = Math.min(Math.max(0, deadlineMs - Date.now()), MAX_TIMEOUT_MS);
+    this.expiryTimer = setTimeout(() => (deadlineMs <= Date.now() ? this.logout() : this.armExpiry(deadlineMs)), delay);
+  }
+
   private set(session: Session | null): void {
     if (this.expiryTimer) clearTimeout(this.expiryTimer);
     this.expiryTimer = null;
@@ -120,7 +93,7 @@ export class AuthService {
     if (session) {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       // Al vencer, se cierra la sesión sin esperar a un 401 del backend (M-02).
-      this.expiryTimer = setTimeout(() => this.logout(), Math.max(0, session.deadlineMs - Date.now()));
+      this.armExpiry(session.deadlineMs);
     } else {
       sessionStorage.removeItem(STORAGE_KEY);
     }

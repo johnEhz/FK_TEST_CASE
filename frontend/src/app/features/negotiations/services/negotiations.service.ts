@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/api/api-config';
 import { Negotiation, NegotiationDetail, NegotiationPage, NegotiationStatus } from '../../../core/api/models';
-import { IDEMPOTENCY_INTENT } from '../../../core/services/idempotency-key.store';
+import { IDEMPOTENCY_INTENT } from '../../../core/services/idempotency-intent';
 
 type NegotiationAction = 'confirm' | 'cancel' | 'retry' | 'close';
 

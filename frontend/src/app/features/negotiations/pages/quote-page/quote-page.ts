@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  OnDestroy,
   OnInit,
   computed,
   inject,
@@ -13,7 +14,8 @@ import { Router, RouterLink } from '@angular/router';
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
 import { CreditView } from '../../../../core/api/models';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
-import { QuoteStore, StoredQuote } from '../../../../core/services/quote.store';
+import { QuoteStore } from '../../../../core/services/quote.store';
+import { StoredQuote } from '../../../../core/services/stored-quote';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
 import { CountdownPipe } from '../../../../shared/pipes/countdown-pipe';
@@ -21,10 +23,7 @@ import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-stat
 import { CreditService } from '../../../credit/services/credit.service';
 import { ItemsTable } from '../../components/items-table/items-table';
 import { NegotiationsService } from '../../services/negotiations.service';
-
-export function confirmIntent(negotiationId: string): string {
-  return `confirm:${negotiationId}`;
-}
+import { confirmIntent } from './confirm-intent';
 
 /** Códigos que significan que la cotización ya no sirve y hay que simular de nuevo. */
 const RESIMULATE_CODES = new Set(['QUOTE_EXPIRED', 'INVOICES_NOT_ELIGIBLE', 'NOT_FOUND']);
@@ -40,7 +39,7 @@ const RESIMULATE_CODES = new Set(['QUOTE_EXPIRED', 'INVOICES_NOT_ELIGIBLE', 'NOT
   templateUrl: './quote-page.html',
   styleUrl: './quote-page.css',
 })
-export class QuotePage implements OnInit {
+export class QuotePage implements OnInit, OnDestroy {
   private readonly negotiations = inject(NegotiationsService);
   private readonly credits = inject(CreditService);
   private readonly quotes = inject(QuoteStore);
@@ -85,6 +84,8 @@ export class QuotePage implements OnInit {
     this.negotiations.confirm(s.quote.id, confirmIntent(s.quote.id)).subscribe({
       next: (n) => {
         this.quotes.update(n);
+        // El intento de confirmación terminó con respuesta definitiva: la clave ya no se necesita (B-07).
+        this.keys.clear(confirmIntent(n.id));
         this.stored.set(this.quotes.load());
         this.confirming.set(false);
         this.loadCredit();
@@ -95,6 +96,11 @@ export class QuotePage implements OnInit {
         if (err instanceof HttpErrorResponse && err.status !== 0) this.loadCredit();
       },
     });
+  }
+
+  /** Al salir de la vista con la negociación ya confirmada, no queda la cotización en sessionStorage (B-07). */
+  ngOnDestroy(): void {
+    if (this.confirmed()) this.finish();
   }
 
   resimulate(): void {

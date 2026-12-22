@@ -4,19 +4,11 @@ import { catchError, throwError } from 'rxjs';
 
 import { API_BASE_URL, LOGIN_PATH } from '../api/api-config';
 import { AuthService } from '../auth/auth.service';
-import { IDEMPOTENCY_INTENT, IdempotencyKeyStore } from '../services/idempotency-key.store';
-
-export { IDEMPOTENCY_INTENT };
+import { IDEMPOTENCY_INTENT } from '../services/idempotency-intent';
+import { IdempotencyKeyStore } from '../services/idempotency-key.store';
+import { MissingIdempotencyIntentError } from './missing-idempotency-intent-error';
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-
-/** Error de programación: una escritura de negocio sin intento lógico (RN-18, RF-F4). */
-export class MissingIdempotencyIntentError extends Error {
-  constructor(method: string, url: string) {
-    super(`La escritura ${method} ${url} no declara IDEMPOTENCY_INTENT.`);
-    this.name = 'MissingIdempotencyIntentError';
-  }
-}
 
 function originOf(url: string): string | null {
   try {

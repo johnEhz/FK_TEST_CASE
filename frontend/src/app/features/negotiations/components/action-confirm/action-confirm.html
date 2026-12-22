@@ -1,5 +1,6 @@
-<div class="confirm-box" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-desc">
-  <p id="confirm-title" class="strong">{{ title() }}</p>
+<div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc"
+     (keydown)="onKeydown($event)">
+  <p #titleEl id="confirm-title" class="strong" tabindex="-1">{{ title() }}</p>
   <p id="confirm-desc">{{ detail() }}</p>
   <div class="actions">
     <button type="button" class="btn btn-primary" (click)="confirmed.emit()" [disabled]="busy()" [attr.aria-busy]="busy()">
