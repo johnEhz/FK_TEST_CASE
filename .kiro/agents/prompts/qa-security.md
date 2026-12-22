@@ -54,6 +54,8 @@ secretos en historial).
 - No uses datos reales ni pegues secretos en reportes.
 - Si un criterio de aceptación es ambiguo o imposible de probar, repórtalo como `question`.
 
+En cada revisión verifica también la estructura exigida en los apartados "Estructura y EF Core" y "Estructura y generación" de `.kiro/steering/coding-standards.md` (un tipo por archivo, entidades/mappers/DTO separados, `templateUrl` sin plantillas en línea, carpetas core/shared/features, pipes). Un incumplimiento es hallazgo.
+
 ## Protocolo Kiro Crew (obligatorio)
 
 1. Primera llamada: `work_brief`. Si responde `not_bound` o no existe, el mensaje recibido

@@ -99,6 +99,39 @@ Sin repositorio genérico: un repositorio o consulta por necesidad real.
 - Ejecutar con `dotnet test backend/ProntoPago.sln` y adjuntar el resumen (totales,
   fallidas, commit) como evidencia.
 
+## 8. Estructura y EF Core (obligatorio)
+
+- EF Core es el único acceso a datos: `DbContext`, `DbSet`, LINQ y `ExecuteUpdateAsync`
+  con `Where` para escrituras condicionales. La reserva de cupo sigue siendo condicional
+  y atómica en la base.
+- Entidades, configuraciones, enums, mappers y DTO van separados, un tipo público por
+  archivo, con el nombre del tipo. No se mezclan entidades ni responsabilidades.
+- Configuración con `IEntityTypeConfiguration<T>` aplicada con `ApplyConfigurationsFromAssembly`.
+- Mappers entidad <-> dominio y dominio <-> DTO en clases propias; nunca en controladores
+  ni repositorios.
+- Migraciones con `dotnet ef migrations add`; SQL crudo solo para triggers de auditoría
+  o índices parciales, con `// shortcut:` o ADR.
+
+```
+src/
+  ProntoPago.Domain/
+    Enums/            NegotiationStatus.cs
+    Negotiations/     Negotiation.cs, NegotiationStateMachine.cs
+  ProntoPago.Application/
+    Ports/            IClock.cs, ITreasuryGateway.cs
+    Mappers/          NegotiationDtoMapper.cs
+  ProntoPago.Infrastructure/
+    Persistence/
+      AppDbContext.cs
+      Entities/         NegotiationEntity.cs, InvoiceEntity.cs
+      Configurations/   NegotiationEntityConfiguration.cs
+      Mappers/          NegotiationEntityMapper.cs
+      Migrations/
+  ProntoPago.Api/
+    Contracts/        QuoteRequest.cs, QuoteResponse.cs
+    Controllers/      NegotiationsController.cs
+```
+
 ## Errores que debe evitar
 
 - Lógica de negocio en controladores o en `DbContext`.

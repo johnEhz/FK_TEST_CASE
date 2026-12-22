@@ -53,7 +53,47 @@ incluye al trabajar en `backend/`, `frontend/` o `docs/requests/`.
   de datos; integración con `WebApplicationFactory` y la base real del ADR. Los
   vectores del Anexo B son pruebas obligatorias.
 
+### Estructura y EF Core (obligatorio, verificable en revisión)
+
+- **EF Core es el único acceso a datos**: `DbContext`, `DbSet`, LINQ y
+  `ExecuteUpdateAsync` con `Where` para escrituras condicionales. Sin Dapper ni ADO.NET
+  directo. Las invariantes de `architecture.md` siguen iguales (reserva de cupo
+  condicional y atómica en la base, dentro de la transacción).
+- **Entidades de persistencia** en `Infrastructure/Persistence/Entities/`, una por
+  archivo. No se mezclan con el modelo de dominio ni con los DTO.
+- **Configuración** con `IEntityTypeConfiguration<T>` en
+  `Infrastructure/Persistence/Configurations/`, una clase por archivo, aplicada con
+  `modelBuilder.ApplyConfigurationsFromAssembly(...)`. Sin `OnModelCreating` con
+  configuración en línea.
+- **Enums** en su propio archivo (`Domain/Enums/` o la carpeta del agregado).
+- **Mappers** en clases propias (`Mappers/`): entidad <-> dominio y dominio <-> DTO.
+  Prohibido mapear dentro de controladores, endpoints o repositorios.
+- **DTO** de request y response en `Api/Contracts/`, uno por archivo.
+- **Un tipo público por archivo**, y el archivo se llama como el tipo.
+- **Migraciones** generadas con `dotnet ef migrations add`. SQL crudo solo para lo que EF
+  no expresa (triggers de auditoría, índices parciales), con comentario `// shortcut:`
+  o justificación en el ADR.
+- No mezclar responsabilidades: el controlador no contiene reglas ni acceso a datos; el
+  dominio no conoce EF; la entidad de persistencia no tiene lógica de negocio.
+
 ## Angular 17+
+
+### Estructura y generación (obligatorio, verificable en revisión)
+
+- Componentes, servicios, guardas, interceptores y pipes se crean con Angular CLI:
+  `ng g c`, `ng g s`, `ng g guard`, `ng g interceptor`, `ng g pipe`.
+- **Prohibido `template:` y `styles:` en línea**. Cada componente usa `templateUrl` y
+  `styleUrl` con archivos `.html` y `.css` aparte.
+- Estructura de carpetas:
+  - `core/`: `api/` (tipos y cliente del contrato), `auth/`, `interceptors/`, `guards/`.
+  - `shared/`: `components/` y `pipes/` reutilizables.
+  - `features/<feature>/`: `pages/`, `components/`, `services/`.
+- Los componentes de presentación no usan `HttpClient`; reciben datos por `input()` o
+  `@Input` y emiten por `output()` o `@Output`. Solo servicios (y páginas contenedoras)
+  llaman a la API.
+- **Pipes para conversiones de presentación**: estado de negociación a texto en español,
+  motivo de no elegibilidad, porcentaje de tasa, fechas, cuenta regresiva. Solo
+  formatean; nunca calculan dinero.
 
 - Componentes standalone, `ChangeDetectionStrategy.OnPush`, señales o `async` pipe.
   TypeScript `strict: true`.

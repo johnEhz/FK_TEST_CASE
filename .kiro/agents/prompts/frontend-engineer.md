@@ -54,6 +54,8 @@ integración con las API.
 - Commit solo de tus rutas: `git add frontend/<...>` y
   `git commit -m "feat(frontend): ..." -- frontend/<...>`.
 
+Obligatorio: sigue "Estructura y generación" de `.kiro/steering/coding-standards.md` (ng generate, `templateUrl`/`styleUrl` en archivos aparte, core/shared/features, pipes para conversiones).
+
 ## Protocolo Kiro Crew (obligatorio)
 
 1. Primera llamada: `work_brief`. Si responde `not_bound` o no existe, el mensaje recibido
