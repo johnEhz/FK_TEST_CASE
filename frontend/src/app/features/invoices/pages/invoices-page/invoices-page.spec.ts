@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 
 import { CreditView, InvoiceList, Negotiation } from '../../../../core/api/models';
@@ -11,6 +11,7 @@ import { InvoicesPage } from './invoices-page';
 
 const invoices: InvoiceList = {
   valueDate: '2026-03-02',
+  page: 1, pageSize: 20, totalItems: 2, totalPages: 1,
   items: [
     { id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', termDays: 45, eligible: true, ineligibleReasons: [] },
     {
@@ -27,16 +28,18 @@ const credit: CreditView = {
 describe('InvoicesPage', () => {
   let simulate$: Subject<Negotiation>;
   let simulate: ReturnType<typeof vi.fn>;
+  let list: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     sessionStorage.clear();
     simulate$ = new Subject<Negotiation>();
     simulate = vi.fn(() => simulate$);
+    list = vi.fn((..._args: unknown[]) => of(invoices));
     TestBed.configureTestingModule({
       imports: [InvoicesPage],
       providers: [
         provideRouter([]),
-        { provide: InvoicesService, useValue: { list: () => of(invoices) } },
+        { provide: InvoicesService, useValue: { list } },
         { provide: CreditService, useValue: { get: () => of(credit) } },
         { provide: NegotiationsService, useValue: { simulate } },
       ],
@@ -46,12 +49,13 @@ describe('InvoicesPage', () => {
   it('Limite50_NoPermiteLaFactura51', async () => {
     const many: InvoiceList = {
       valueDate: '2026-03-02',
+      page: 1, pageSize: 100, totalItems: 51, totalPages: 1,
       items: Array.from({ length: 51 }, (_, i) => ({
         id: `INV-${String(i + 1).padStart(3, '0')}`, amount: '100.00', dueDate: '2026-04-16',
         status: 'AVAILABLE' as const, termDays: 45, eligible: true, ineligibleReasons: [],
       })),
     };
-    TestBed.overrideProvider(InvoicesService, { useValue: { list: () => of(many) } });
+    list.mockReturnValue(of(many));
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();
     const page = fixture.componentInstance;
@@ -102,5 +106,62 @@ describe('InvoicesPage', () => {
     fixture.componentInstance.toggle('INV-001');
     expect(fixture.componentInstance.isSelected('INV-001')).toBe(true);
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('$50,000.00');
+  });
+
+  it('Carga_SinParametrosEnUrl_PidePrimeraPaginaDe20', async () => {
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    expect(list).toHaveBeenCalledWith({ status: null, eligible: null, page: 1, pageSize: 20 });
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Página 1 de 1 · 2 facturas');
+  });
+
+  it('Filtros_CambiarEstadoYElegibles_VuelvenAPaginaUno', async () => {
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.go(3);
+    expect(list).toHaveBeenLastCalledWith({ status: null, eligible: null, page: 3, pageSize: 20 });
+    page.setStatus('AVAILABLE');
+    expect(list).toHaveBeenLastCalledWith({ status: 'AVAILABLE', eligible: null, page: 1, pageSize: 20 });
+    page.go(2);
+    page.setEligibleOnly(true);
+    expect(list).toHaveBeenLastCalledWith({ status: 'AVAILABLE', eligible: true, page: 1, pageSize: 20 });
+    page.setPageSize(50);
+    expect(list).toHaveBeenLastCalledWith({ status: 'AVAILABLE', eligible: true, page: 1, pageSize: 50 });
+  });
+
+  it('Url_ConFiltros_SeLeeAlCargarYSeEscribeAlCambiar', async () => {
+    const route = TestBed.inject(ActivatedRoute);
+    Object.defineProperty(route.snapshot, 'queryParamMap', { value: convertToParamMap({ status: 'RESERVED', eligible: 'true', page: '2', pageSize: '10' }) });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    expect(list).toHaveBeenCalledWith({ status: 'RESERVED', eligible: true, page: 2, pageSize: 10 });
+    fixture.componentInstance.go(3);
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+      queryParams: { status: 'RESERVED', eligible: 'true', page: 3, pageSize: 10 }, replaceUrl: true,
+    }));
+  });
+
+  it('VacioConFiltro_MuestraMensajeSegunElFiltro', async () => {
+    list.mockReturnValue(of({ ...invoices, items: [], totalItems: 0, totalPages: 0 }));
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    fixture.componentInstance.setEligibleOnly(true);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No hay facturas elegibles.');
+    fixture.componentInstance.setStatus('BLOCKED');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No hay facturas elegibles con ese estado.');
+  });
+
+  it('Seleccion_CambiarDePagina_ConservaLoElegido', async () => {
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.toggle('INV-001');
+    list.mockReturnValue(of({ ...invoices, page: 2, items: [{ ...invoices.items[0], id: 'INV-050' }] }));
+    page.go(2);
+    expect(page.isSelected('INV-001')).toBe(true);
   });
 });

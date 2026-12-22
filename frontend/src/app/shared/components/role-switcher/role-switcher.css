@@ -1,0 +1,5 @@
+.switcher { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 600; }
+.seg-group { display: inline-flex; padding: 3px; border: 1px solid var(--border-strong); border-radius: 999px; background: #f3f6f5; }
+.seg { padding: 4px 12px; font: inherit; font-weight: 700; color: var(--fg); background: transparent; border: 0; border-radius: 999px; cursor: pointer; }
+.seg.on { background: var(--primary); color: var(--primary-fg); }
+.seg:disabled { cursor: progress; opacity: 0.7; }

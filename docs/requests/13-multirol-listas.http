@@ -1,0 +1,158 @@
+### ProntoPago - 13 Multi-rol, ingreso y lista de facturas (AC-125..AC-128, ADR-021, ADR-022, ADR-023)
+### Reloj de referencia 2026-03-02T10:00:00-05:00. Requiere la API en Development con Dev:EnableHooks=true.
+### Estas rutas NO llevan Idempotency-Key: login y switch-role (SUP-11). Las demas escrituras si.
+
+@base = http://localhost:5080
+@seedPassword = {{$processEnv PRONTOPAGO_SEED_PASSWORD}}
+
+### --- AC-125: mixto elige rol al ingresar ---
+
+# Sin role: SUPPLIER por defecto (el de menor privilegio). Esperado 200, activeRole=SUPPLIER, roles=[SUPPLIER,OPERATOR], supplierId=S-001
+# @name loginMixto
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "mixto@demo.test", "password": "{{seedPassword}}" }
+
+###
+# Con role=OPERATOR: activeRole=OPERATOR y supplierId=null
+# @name loginMixtoOp
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "mixto@demo.test", "password": "{{seedPassword}}", "role": "OPERATOR" }
+
+###
+@tokenMixto = {{loginMixto.response.body.data.accessToken}}
+@tokenMixtoOp = {{loginMixtoOp.response.body.data.accessToken}}
+
+### --- AC-126: rol no asignado ---
+
+# proveedor1 pide OPERATOR: 403 ROLE_NOT_ASSIGNED, sin accessToken
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor1@demo.test", "password": "{{seedPassword}}", "role": "OPERATOR" }
+
+###
+# Clave incorrecta con un rol cualquiera: 401 UNAUTHENTICATED (no revela los roles)
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor1@demo.test", "password": "clave-incorrecta-qa", "role": "OPERATOR" }
+
+###
+# Rol desconocido: 400 VALIDATION_ERROR
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "mixto@demo.test", "password": "{{seedPassword}}", "role": "ADMIN" }
+
+###
+# switch-role de un usuario de un solo rol: 403 ROLE_NOT_ASSIGNED
+# @name loginS1
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor1@demo.test", "password": "{{seedPassword}}" }
+
+###
+POST {{base}}/api/v1/auth/switch-role
+Authorization: Bearer {{loginS1.response.body.data.accessToken}}
+Content-Type: application/json
+
+{ "role": "OPERATOR" }
+
+### --- AC-127: cambio de rol, token nuevo, sin Idempotency-Key ---
+
+# @name switchToOp
+POST {{base}}/api/v1/auth/switch-role
+Authorization: Bearer {{tokenMixto}}
+Content-Type: application/json
+
+{ "role": "OPERATOR" }
+
+###
+# El token nuevo es de operador: no ve facturas (403 FORBIDDEN)
+GET {{base}}/api/v1/invoices
+Authorization: Bearer {{switchToOp.response.body.data.accessToken}}
+
+###
+# El token anterior sigue siendo de proveedor: 200
+GET {{base}}/api/v1/invoices
+Authorization: Bearer {{tokenMixto}}
+
+### --- AC-128: alcance segun el rol activo ---
+
+# SUPPLIER: solo S-001 (11 facturas), ninguna de S-002
+GET {{base}}/api/v1/invoices?pageSize=100
+Authorization: Bearer {{tokenMixto}}
+
+###
+# OPERATOR: todas las negociaciones; las rutas de proveedor responden 403
+GET {{base}}/api/v1/negotiations?page=1&pageSize=20
+Authorization: Bearer {{tokenMixtoOp}}
+
+### --- ADR-022: filtros y paginacion de facturas (S-001, valor 2026-03-02) ---
+
+# eligible=true: totalItems=7
+GET {{base}}/api/v1/invoices?eligible=true
+Authorization: Bearer {{tokenMixto}}
+
+###
+# eligible=false: totalItems=4
+GET {{base}}/api/v1/invoices?eligible=false
+Authorization: Bearer {{tokenMixto}}
+
+###
+# status=AVAILABLE&eligible=false: INV-005 e INV-006
+GET {{base}}/api/v1/invoices?status=AVAILABLE&eligible=false
+Authorization: Bearer {{tokenMixto}}
+
+###
+# Pagina 2 de 3 (pageSize=5): INV-007 .. INV-006 en orden de vencimiento y luego id
+GET {{base}}/api/v1/invoices?pageSize=5&page=2
+Authorization: Bearer {{tokenMixto}}
+
+###
+# Parametros invalidos: 400 VALIDATION_ERROR con el campo (pageSize=101, eligible=si, status=x)
+GET {{base}}/api/v1/invoices?pageSize=101&eligible=si&status=x
+Authorization: Bearer {{tokenMixto}}
+
+### --- ADR-023: INVOICE_PAST_DUE ---
+# Operador fija el reloj al viernes 2026-03-13. INV-004 (vence 03-12) e INV-005 (03-06) salen con INVOICE_PAST_DUE y eligible=false.
+# Los tokens se emiten con el reloj fijo: ingrese de nuevo despues de moverlo, y deje el reloj en 2026-03-02 al terminar.
+
+# @name loginOpDev
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "operador@demo.test", "password": "{{seedPassword}}" }
+
+###
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{loginOpDev.response.body.data.accessToken}}
+Idempotency-Key: qa-13-clock-pastdue-0001
+Content-Type: application/json
+
+{ "mode": "Frozen", "instant": "2026-03-13T10:00:00-05:00" }
+
+###
+# @name loginS1Late
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor1@demo.test", "password": "{{seedPassword}}" }
+
+###
+GET {{base}}/api/v1/invoices?pageSize=100
+Authorization: Bearer {{loginS1Late.response.body.data.accessToken}}
+
+###
+# Simular la vencida: 422 INVOICES_NOT_ELIGIBLE con INVOICE_PAST_DUE
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{loginS1Late.response.body.data.accessToken}}
+Idempotency-Key: qa-13-sim-pastdue-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-004"] }

@@ -1,14 +1,21 @@
 <section class="card" aria-labelledby="negs-title" [attr.aria-busy]="loading()">
-  <div class="row-between">
+  <div class="row-between page-head">
     <h1 id="negs-title">{{ title() }}</h1>
-    <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Actualizar</button>
+    <button type="button" class="btn btn-secondary btn-inline" (click)="load()" [disabled]="loading()">
+      @if (loading()) {
+        <app-spinner />
+      }
+      Actualizar
+    </button>
   </div>
 
-  <app-negotiations-filter [statuses]="statuses" [status]="status()" (changed)="setStatus($event)" />
+  <div class="toolbar">
+    <app-negotiations-filter [statuses]="statuses" [status]="status()" (changed)="setStatus($event)" />
+  </div>
 
   <div aria-live="polite" class="live">
     @if (loading()) {
-      <p>Cargando negociaciones.</p>
+      <p class="visually-hidden">Cargando negociaciones.</p>
     } @else if (error(); as e) {
       <app-error-alert [error]="e" retryLabel="Reintentar" (retry)="load()" />
     } @else if (data(); as d) {
@@ -22,7 +29,13 @@
 
   @if (data(); as d) {
     @if (d.items.length > 0) {
-      <app-negotiations-table [data]="d" [isOperator]="isOperator()" [loading]="loading()" (pageChange)="go($event)" />
+      <div [class.dim]="loading()">
+        <app-negotiations-table [items]="d.items" [isOperator]="isOperator()" />
+      </div>
+      <app-paginator [page]="d.page" [pageSize]="d.pageSize" [totalItems]="d.totalItems" [totalPages]="d.totalPages"
+                     [loading]="loading()" noun="negociaciones" (pageChange)="go($event)" (pageSizeChange)="setPageSize($event)" />
     }
+  } @else if (loading()) {
+    <app-skeleton [rows]="5" [cols]="6" />
   }
 </section>

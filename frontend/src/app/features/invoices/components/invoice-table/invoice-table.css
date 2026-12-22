@@ -1,14 +1,23 @@
 :host { display: block; }
-.inv-list { list-style: none; margin: 12px 0 0; padding: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.inv-list { list-style: none; margin: 12px 0 0; padding: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.inv-row:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+.inv-row:last-child { border-radius: 0 0 var(--radius) var(--radius); }
 .inv-row {
-  display: grid; grid-template-columns: 32px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center;
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr); align-items: center;
   column-gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border);
 }
 .inv-row:last-child { border-bottom: 0; }
 .inv-id { display: flex; flex-direction: column; }
-.muted { color: var(--muted); font-size: 0.875rem; }
+.muted { color: var(--muted); }
+.small { font-size: 0.8rem; }
+.inv-due { display: flex; flex-direction: column; }
+.inv-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pill { display: inline-block; padding: 2px 12px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 700; background: #eef3f1; color: var(--fg); }
+.pill[data-tone='ok'] { background: var(--ok-bg); color: var(--ok-fg); }
+.pill[data-tone='warn'] { background: var(--warn-bg); color: var(--warn-fg); }
+.pill[data-tone='err'] { background: var(--err-bg); color: var(--err-fg); }
+.reasons { margin: 0; padding-left: 16px; }
 .inv-amount { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-.inv-why { grid-column: 2 / -1; margin-top: 6px; color: var(--err-fg); font-size: 0.9rem; }
 .row-disabled .inv-id strong, .row-disabled .inv-amount { color: var(--muted); }
 .row-selected { background: var(--primary-soft); }
 @media (max-width: 640px) {
@@ -18,7 +27,8 @@
     background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
   }
   .inv-row.row-selected { background: var(--primary-soft); border-color: var(--primary); }
-  .inv-check { grid-row: 1 / span 2; }
-  .inv-due { grid-column: 2; grid-row: 2; font-size: 0.875rem; }
-  .inv-amount { grid-column: 3; grid-row: 1 / span 2; }
+  .inv-check { grid-row: 1 / span 3; }
+  .inv-state { grid-column: 2; grid-row: 2; }
+  .inv-due { grid-column: 2; grid-row: 3; font-size: 0.875rem; }
+  .inv-amount { grid-column: 3; grid-row: 1 / span 3; }
 }

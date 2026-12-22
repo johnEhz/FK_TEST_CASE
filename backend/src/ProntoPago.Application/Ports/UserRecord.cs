@@ -1,3 +1,5 @@
 namespace ProntoPago.Application.Ports;
 
-public sealed record UserRecord(string Id, string Email, string PasswordHash, string Role, string? SupplierId);
+/// <summary>Usuario con 1..N roles (ADR-021), en el orden SUPPLIER, OPERATOR. SupplierId es nulo si no tiene el rol SUPPLIER.</summary>
+public sealed record UserRecord(
+    string Id, string Email, string DisplayName, string PasswordHash, IReadOnlyList<string> Roles, string? SupplierId);

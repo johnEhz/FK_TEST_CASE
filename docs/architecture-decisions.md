@@ -38,6 +38,9 @@
 | ADR-017 | Tesorería simulada |
 | ADR-018 | Actualización de estado en el frontend |
 | ADR-019 | PostgreSQL 16 en contenedor (reemplaza a ADR-001) |
+| ADR-020 | Sobre estándar de respuesta y paginación estándar |
+| ADR-021 | Usuarios con varios roles y rol activo en el token |
+| ADR-022 | Filtro por estado y paginación en GET /invoices |
 
 ---
 
@@ -100,6 +103,7 @@
   8. El JWT usa el reloj de negocio: `iat`, `exp` y la validación. Con el reloj fijado en 2026-03-02 el token vence pasados `Auth:TokenMinutes` (60). Para un token vencido (ES-11) se avanza el reloj con el gancho `/dev/clock`.
   9. Ningún código usa `DateTime.Now` ni `DateTime.UtcNow`.
   10. **Dónde vive el estado del gancho de reloj** (R-09): el modo y el instante fijados por `/dev/clock` se guardan en la tabla `dev_settings(key, value)` de la base (solo existe y se lee en Development) y `IClock` los lee en cada uso (con una caché de 500 ms como máximo). Así todas las instancias y el trabajador separado ven el mismo reloj. Fuera de Development la tabla no se consulta y rige la configuración.
+- **Nota (ADR-023).** La demo usa `Clock:Mode = Frozen` con `2026-03-02T10:00:00-05:00`: `.env.example` lo trae por defecto. El Anexo A está fechado en marzo de 2026 y con `System` casi ninguna factura es elegible (H-03). `System` sigue disponible.
 - **Consecuencias.** Cambiar el reloj por el gancho `/dev/clock` afecta a la vez cotizaciones, JWT y fecha valor, lo que reproduce ES-12 y ES-11 sin esperar. Las pruebas de integración inyectan un `FakeTimeProvider`.
 - **Reglas.** RN-02, RN-03, RN-10, ES-11, ES-12, SUP-03, SUP-15.
 
@@ -251,7 +255,7 @@
   1. **Versión**: prefijo `/api/v1`. Fuera del prefijo: `/health`, `/openapi/v1.json`, `/docs`.
   2. **Montos y tasas** como texto decimal (ADR-003). **Fechas de negocio** `YYYY-MM-DD`; **instantes** ISO 8601 con desfase (`2026-03-02T10:00:00-05:00`).
   3. **Cuerpos estrictos** (R-08): se activa `JsonUnmappedMemberHandling.Disallow` (o un validador equivalente) en todos los DTO de entrada. Un cuerpo con `amount`, `rate`, `status`, `role`, `supplierId` u otra propiedad desconocida da `VALIDATION_ERROR` por el manejador estable, no 201. Prueba exigida con esos cinco campos.
-  3b. **Errores**: `{ code, message, correlationId, fields?, invoices?, context? }` y los 11 tipos de `docs/api/errors.md`. Más `INTERNAL_ERROR` (500) para lo inesperado, sin traza ni detalle interno. Un único manejador global traduce las excepciones de dominio. Una factura con varios motivos genera **un elemento de `invoices` por motivo** (el mismo `invoiceId` repetido), en este orden de precedencia: `NOT_FOUND`, `INVOICE_NOT_AVAILABLE`, `IN_ACTIVE_NEGOTIATION`, `TERM_TOO_SHORT`, `TERM_TOO_LONG`, `AMOUNT_BELOW_MINIMUM`, `DUPLICATE_IN_BATCH` (R-04).
+  3b. **Errores**: `{ code, message, correlationId, fields?, invoices?, context? }` y los 11 tipos de `docs/api/errors.md`. Más `INTERNAL_ERROR` (500) para lo inesperado, sin traza ni detalle interno. Un único manejador global traduce las excepciones de dominio. Una factura con varios motivos genera **un elemento de `invoices` por motivo** (el mismo `invoiceId` repetido), en este orden de precedencia: `NOT_FOUND`, `INVOICE_NOT_AVAILABLE`, `IN_ACTIVE_NEGOTIATION`, `INVOICE_PAST_DUE`, `TERM_TOO_SHORT`, `TERM_TOO_LONG`, `AMOUNT_BELOW_MINIMUM`, `DUPLICATE_IN_BATCH` (R-04).
   4. **Cabeceras**: `Authorization`, `Idempotency-Key` (escrituras de negocio), `X-Correlation-Id` (opcional en la solicitud; siempre en la respuesta), `Idempotent-Replayed` (solo en repeticiones), `Retry-After` en `REQUEST_IN_PROGRESS`.
   5. **Paginación**: `page` (base 1, por defecto 1) y `pageSize` (1..100, por defecto 20). Orden fijo por creación descendente, desempate por id. Respuesta `{ items, page, pageSize, totalItems, totalPages }` (reemplazada por el sobre `PagedResponse` de ADR-020). Valores fuera de rango: `VALIDATION_ERROR` (SUP-06).
   6. **Rutas**:
@@ -378,3 +382,99 @@
   - Una prueba compara las formas de las 16 rutas con `openapi.yaml`.
 - **Consecuencias.** Cambian todas las respuestas de éxito: **cambio incompatible** para el frontend (leer `body.data` y `body.meta`) y para las pruebas de aceptación y la colección `docs/requests/`. Se implementa en dos ítems en paralelo (backend y frontend) contra este contrato. La documentación generada en tiempo de ejecución (RF-11) debe coincidir. Las respuestas guardadas por idempotencia antes del cambio no se migran: la vigencia es de 24 h y la base de desarrollo se recrea con `dev/reset`. Cada respuesta pesa unos 40 bytes más. // shortcut: sin `links` ni cursor; agregarlos solo si aparece una lista que supere las páginas por número.
 - **Reglas.** RN-18, `architecture.md` secciones 5 y 6, `coding-standards.md` (controlador sin reglas, DTO uno por archivo).
+
+---
+
+## ADR-021. Usuarios con varios roles y rol activo en el token
+
+- **Estado.** Aprobado por el usuario (pedido del 2026-12-22: "un usuario puede ser tanto proveedor como operador"). Cuenta como cambio de contrato aprobado. **Modifica** ADR-012 (puntos 1, 2 y 3: login, claims y autorización) y ADR-014 (punto 3: cuerpos estrictos, con la excepción de `role` en dos rutas). RN-19 y ES-11 no cambian.
+- **Contexto.** Hoy `users` tiene una columna `role`: un usuario es `SUPPLIER` u `OPERATOR`. El pedido exige que una misma persona pueda ser ambos. Riesgo: si el token llevara los dos roles a la vez, "un proveedor solo ve lo suyo" y "el operador ve todo" dejarían de ser reglas separables y ES-11 se volvería ambigua (¿esta lista es del proveedor o del operador?).
+- **Opciones.**
+  1. Token con lista de roles (`roles: [SUPPLIER, OPERATOR]`) y que cada ruta decida. La misma llamada daría resultados distintos según la ruta y el alcance de `GET /negotiations` y `GET /credit` quedaría ambiguo. Descartada.
+  2. Dos cuentas separadas para la misma persona. Sin cambio de código, pero no cumple el pedido (un usuario, ambos roles).
+  3. Un usuario con 1..N roles y **un solo rol activo por token**. El token sigue con un claim `role`, igual que hoy. Todo el código de autorización y de alcance (ADR-012) queda como está. Elegida.
+- **Decisión.** Opción 3.
+  1. **Modelo.** Un usuario tiene de 1 a N roles del conjunto `SUPPLIER`, `OPERATOR`. `users.supplier_id` es único por usuario (nulo si no es proveedor). Reglas de datos: con rol `SUPPLIER`, `supplier_id` no es nulo; sin ese rol, es nulo.
+  2. **Token.** Un solo `role` (el rol activo) y, solo si es `SUPPLIER`, `supplier_id` (el del usuario). El token **no** lleva la lista de roles. Con rol activo `OPERATOR` no lleva `supplier_id`: el alcance es el del operador (ve todo). Con rol activo `SUPPLIER` el alcance es el del proveedor, aunque el mismo usuario también sea operador (ES-11 intacta). Vigencia y claims restantes sin cambio.
+  3. **Login** (`POST /auth/login`, sin JWT, sin `Idempotency-Key`, SUP-11). Cuerpo: `email`, `password` y `role` opcional. Orden: credencial primero (`UNAUTHENTICATED`, mismo mensaje); después el rol.
+     - Con `role` y el usuario lo tiene: ese rol.
+     - Con `role` y el usuario no lo tiene: `ROLE_NOT_ASSIGNED`, 403. Se decide después de verificar la credencial, así que no filtra qué roles tiene una cuenta a quien no la conoce. Un valor fuera de `SUPPLIER`/`OPERATOR` es `VALIDATION_ERROR`.
+     - Sin `role` y un solo rol: ese rol.
+     - Sin `role` y varios roles: **`SUPPLIER`** (rol por defecto fijo). Se eligió sobre devolver un error por tres razones: es el rol de menor privilegio (el operador ve todo); el cliente que no conoce los roles múltiples (pruebas existentes, colección `docs/requests/`) sigue funcionando sin cambios; y la respuesta dice cuál quedó activo (`activeRole`) junto con la lista (`roles`), así que no es silencioso. Un error obligaría a todo cliente a manejar un caso que no pidió.
+     - Respuesta (`LoginResponse`): `accessToken`, `tokenType`, `expiresAt`, `activeRole`, `roles` (orden fijo SUPPLIER, OPERATOR), `userId`, `supplierId` (solo con `SUPPLIER` activo). **`role` se renombra a `activeRole`** (un término por concepto); es un cambio incompatible para quien lee `role`.
+  4. **Cambio de rol** (`POST /auth/switch-role`, cuerpo `{ role }`, exige JWT válido de cualquier rol). Lee los roles del usuario en la base (no del token), y emite un token **nuevo** con el rol pedido. Misma respuesta que el login. Rol no asignado: `ROLE_NOT_ASSIGNED` (403). Pedir el rol ya activo es válido. El token anterior vive hasta que vence (JWT sin estado; sin lista de revocación; vigencia 60 min). Cada token lleva `jti` propio.
+  5. **Idempotencia del cambio de rol: sin `Idempotency-Key`**, igual que el login. RN-18 pide la clave en escrituras y SUP-11 exime solo el login; este ADR pide al analista ampliar esa exención al cambio de rol. Razones: (a) no cambia ningún dato de negocio ni estado persistente: solo emite un token; (b) repetir la llamada no tiene efectos que duplicar, y no tiene sentido devolver el **mismo** token (cada emisión es válida e independiente); (c) la tabla de idempotencia guarda la respuesta completa durante 24 h y dejaría un JWT vigente en la base, lo que RN-19 y la regla de no registrar tokens desaconsejan. Queda registrado como excepción a la lectura literal de RN-18, igual que RF-X1 con RN-19. Si el usuario no acepta la excepción, la alternativa es exigir la clave y excluir el cuerpo guardado, a costa de un caso especial en el middleware.
+  6. **Cuentas de demostración** (`GET /auth/demo-users`). Sin JWT (SUP-11), solo con `ASPNETCORE_ENVIRONMENT=Development` y `Dev:EnableHooks=true` (fuera de eso la ruta no existe, 404). Lista `email`, `displayName`, `roles` y `supplierId` de cada usuario de la semilla, ordenada por correo, para que la pantalla de ingreso muestre las cuentas y sus roles. Nunca devuelve contraseñas ni hashes. No se agrega `GET /auth/me`: el cliente conserva la respuesta del login o del cambio de rol (YAGNI).
+  7. **Excepción a ADR-014 punto 3.** `role` se acepta en el cuerpo solo en `login` y `switch-role`. No es una autoridad que el cliente imponga: es una **selección** que el servidor valida contra los roles guardados en la base. El resto de las rutas sigue rechazando `role` y `supplierId` con `VALIDATION_ERROR`. RN-19 ("el cliente envía solo identificadores de facturas") habla del flujo de negociación; este ADR lo declara como excepción aprobada, como RF-X1.
+  8. **Datos.** El Anexo A no cambia. Se propone **un usuario de demostración nuevo**, `mixto@demo.test`, ligado al proveedor `S-001`, con los roles `SUPPLIER` y `OPERATOR` y la misma contraseña de la semilla (`PRONTOPAGO_SEED_PASSWORD`). Es un supuesto: el analista lo escribe en `docs/assumptions.md` (junto con la ampliación de SUP-11 a `switch-role` y `demo-users`). Los tres usuarios del Anexo A conservan su único rol.
+  9. **Auditoría y logs.** El cambio de rol no cambia el estado de una negociación ni mueve cupo, así que RN-20 no lo exige. Cada login y cada cambio de rol registra en logs `userId`, rol anterior, rol nuevo y `correlationId`, nunca el token. Cada fila de auditoría existente ya guarda el actor y su rol activo (ADR-013), así que lo que un usuario mixto hace como operador queda distinguible de lo que hace como proveedor.
+- **Qué cambia en el backend** (sin código).
+  1. Persistencia: nueva tabla `user_roles` (`user_id`, `role`; clave primaria compuesta; `CHECK` sobre los dos valores; FK a `users`). Se retira `users.role`. Migración EF que crea la tabla, copia el rol actual de cada usuario y elimina la columna. Entidad en `Infrastructure/Persistence/Entities/` y configuración propia (`coding-standards.md`).
+  2. Semilla: los tres usuarios del Anexo A con una fila de rol cada uno y `mixto@demo.test` con dos. La semilla sigue siendo idempotente.
+  3. Aplicación: el servicio de autenticación recibe `role` opcional, aplica la regla de rol por defecto y lanza `ROLE_NOT_ASSIGNED`; un caso de uso nuevo para `switch-role`. `ROLE_NOT_ASSIGNED` se agrega al enum de errores y al manejador global (403).
+  4. Emisión del JWT: igual que hoy (un `role`, `supplier_id` solo con `SUPPLIER`); solo cambia de dónde sale el rol.
+  5. API: rutas `switch-role` y `demo-users`; el middleware de idempotencia las exime junto con `login`; los DTO de login cambian (`role` en la solicitud; `activeRole` y `roles` en la respuesta). `demo-users` se registra solo con las condiciones de `/dev`.
+  6. Pruebas exigidas: (a) usuario con un solo rol sin `role`; (b) `mixto` sin `role` da `SUPPLIER`; (c) `mixto` con `role=OPERATOR` ve todo y con `SUPPLIER` ve solo `S-001`; (d) `proveedor1` con `role=OPERATOR` da 403 `ROLE_NOT_ASSIGNED`; (e) credencial incorrecta con `role` inválido da 401 igual que sin `role`; (f) `switch-role` sin token da 401; (g) tras cambiar a `SUPPLIER`, `PUT /suppliers/{id}/credit-limit` da 403, y a `OPERATOR` da 200; (h) ES-11 con `mixto` como proveedor de `S-001` sobre una negociación de `S-002` responde igual que una inexistente; (i) `demo-users` no existe fuera de Development y nunca incluye contraseñas.
+- **Qué cambia en el frontend** (sin código).
+  1. Tipos de `core/api/`: `LoginResponse` con `activeRole` y `roles`, `SwitchRoleRequest`, `DemoUser`. El código que leía `role` pasa a leer `activeRole`.
+  2. Sesión: guarda `activeRole`, `roles` y el token nuevo al cambiar de rol. Guardas y menú se basan en `activeRole` (comodidad visual; decide el backend).
+  3. Pantalla de ingreso: lista las cuentas de `demo-users` cuando la API las ofrece (si responde 404, se oculta la lista) y muestra el selector de rol solo si la cuenta tiene más de uno. Sin selector, no envía `role`.
+  4. Selector de rol en la cabecera para usuarios con más de un rol: llama a `switch-role`, reemplaza el token, descarta datos en memoria del rol anterior y redirige a la vista inicial del rol nuevo. Sin `Idempotency-Key` en esta llamada: el interceptor no la agrega a `/auth/login` ni a `/auth/switch-role`.
+  5. Estado de carga, error con `correlationId` y `aria-live` en el cambio de rol, y un pipe para mostrar el nombre del rol en español. El frontend sigue sin calcular dinero.
+- **Consecuencias.** Cambio incompatible solo en `LoginResponse` (`role` pasa a `activeRole`). Un usuario mixto que actúa como operador puede reintentar o cerrar negociaciones que él mismo creó como proveedor: la prueba no pide separación de funciones, pero queda anotado como riesgo residual; la auditoría muestra el actor y el rol de cada acción. El cambio de rol no revoca el token anterior: ambos valen hasta vencer (60 min). // shortcut: sin revocación de tokens ni lista de bloqueo por `jti`; agregarla solo si se exige cierre de sesión inmediato.
+- **Reglas.** RN-19, ES-11, RN-18 (excepción documentada), RN-20, SUP-04, SUP-10, SUP-11, ADR-012, ADR-014, ADR-020.
+
+---
+
+## ADR-022. Filtro por estado y paginación en GET /invoices
+
+- **Estado.** Aprobado por el usuario (pedido del 2026-12-22: filtro por estado y paginación en la vista Facturas, como Negociaciones). Cuenta como cambio aprobado del contrato de G2. **Modifica** ADR-014 (decisión de no paginar facturas) y la fila de `GET /invoices` de ADR-020.
+- **Contexto.** `GET /invoices` no recibe parámetros y devuelve todas las facturas del proveedor. La vista necesita filtrar por estado y paginar. `GET /negotiations` ya lo hace (ADR-020).
+- **Opciones.**
+  1. Filtrar y paginar en el cliente. Rompe la regla de no repetir lógica en el frontend y no escala; descartada.
+  2. Solo `status` y paginación. Falta ver "solo elegibles", que es lo que el proveedor necesita para elegir qué simular.
+  3. `status`, `eligible`, `page`, `pageSize`. Elegida.
+- **Decisión.** Opción 3, mismo estilo que `GET /negotiations`.
+
+  | Parámetro | Valores | Defecto |
+  |---|---|---|
+  | `status` | `AVAILABLE`, `RESERVED`, `NEGOTIATED`, `BLOCKED` (enum `InvoiceStatus`) | todos |
+  | `eligible` | `true` o `false` (minúsculas) | ambos |
+  | `page` | entero ≥ 1 | 1 |
+  | `pageSize` | entero 1 a 100 (`PaginationQuery` de ADR-020) | **20** |
+
+  Reglas:
+  1. Respuesta: `PagedResponse<Invoice>` (ADR-020): `meta` con `correlationId`, `page`, `pageSize`, `totalItems`, `totalPages`, y se conserva `meta.valueDate`. Esquema nuevo `InvoicePagedEnvelope`; `InvoiceListMeta` ahora amplía `PageMeta`.
+  2. Los filtros se combinan con Y y se aplican **antes** de paginar. `totalItems` cuenta las facturas filtradas, no todas.
+  3. Orden fijo: `dueDate` ascendente, desempate por `id` (determinista entre páginas).
+  4. Una página mayor que `totalPages` devuelve `data: []` con 200 (igual que negociaciones); `totalPages` es 0 si no hay filas.
+  5. Valor inválido (estado desconocido, `eligible` distinto de `true`/`false`, `page` o `pageSize` fuera de rango o no numérico) responde 400 `VALIDATION_ERROR` con el nombre del parámetro en `details`. No se corrige en silencio.
+  6. Alcance (RN-19, ES-11): el filtro de proveedor sale siempre del token y se aplica antes que cualquier otro. Un parámetro no puede ampliar el alcance. No hay parámetro `supplierId`.
+  7. `eligible` usa la misma regla de RN-08 con la fecha valor vigente: `status = AVAILABLE`, plazo de 10 a 120 días y valor ≥ 100,00; "en negociación activa" ya está reflejado en `RESERVED`. No existe una segunda definición de elegibilidad.
+  8. `pageSize` por defecto 20: igual que negociaciones, cubre las 13 facturas de la semilla en una página (el frontend actual no ve diferencia) y limita la respuesta. El máximo 100 evita lecturas enormes.
+- **Revisión de `GET /negotiations`.** Ya acepta `status`, `page` y `pageSize` (1 a 100, defecto 20), con orden fijo por creación descendente y desempate por id, y responde `PagedResponse`. No cambia. Faltantes posibles para una UI de filtro y paginación, sin cambiarlos aquí: no hay filtro por rango de fechas ni por proveedor para el operador; no hay orden elegible por el usuario; `status` admite un solo valor (no varios).
+- **Qué cambia en el backend** (sin código).
+  1. Consulta de facturas con filtro por proveedor del token, `status`, `eligible`, orden y salto/límite; `totalItems` con el mismo filtro. El cálculo de elegibilidad y de `eligible` queda en un solo lugar de aplicación/dominio, no en el controlador.
+  2. Un tipo de consulta con `status`, `eligible`, `page`, `pageSize` que reutiliza la validación de `PaginationQuery`. El controlador devuelve `PagedResponse` con `valueDate` en `meta`.
+  3. El enum de `status` se valida contra `InvoiceStatus`; un valor desconocido da `VALIDATION_ERROR`.
+  4. Pruebas: sin parámetros (13 filas, página 1 de 1); `status=AVAILABLE`; `eligible=true` y `false`; ambos combinados; `pageSize=5` da 3 páginas; página fuera de rango da `data` vacío; `pageSize=0`, `101`, `status=X`, `eligible=si` dan 400; un proveedor nunca ve facturas de otro con ningún filtro (ES-11); el orden no cambia entre páginas; los vectores del Anexo B no cambian.
+  5. Se actualiza la documentación generada en tiempo de ejecución (RF-11) para que coincida con `openapi.yaml`.
+- **Qué cambia en el frontend** (sin código).
+  1. Tipos de `core/api/`: `InvoiceList` pasa a página (`items` más `page`, `pageSize`, `totalItems`, `totalPages`, `valueDate`), construida por el servicio con la lectura del sobre (ADR-020). Los componentes de presentación reciben datos por `input()`.
+  2. Servicio de facturas: acepta `status`, `eligible`, `page`, `pageSize` y los envía como parámetros de consulta; no filtra ni ordena en el cliente.
+  3. Vista Facturas: selector de estado y de elegibilidad, y control de página igual al de Negociaciones (reutilizar el componente de paginación si existe). Cambiar un filtro vuelve a la página 1. Estados de carga, error con `correlationId` y vacío, y `aria-live` en el cambio de resultados.
+  4. La selección para simular guarda solo ids y puede abarcar páginas; al cambiar de página o filtro no se pierde. El límite de 50 facturas por negociación (RN-09) se sigue validando en el backend.
+  5. El frontend no calcula dinero ni elegibilidad: muestra `eligible` y `ineligibleReasons` del backend.
+- **Consecuencias.** Cambio compatible en la forma de los parámetros (todos opcionales) pero **incompatible en `meta`**: ahora trae campos de página, y un proveedor con más de 20 facturas ya no recibe todas sin pedirlas. Las pruebas de aceptación y `docs/requests/` deben pasar `pageSize` si esperan la lista completa. // shortcut: sin orden elegible, sin varios estados a la vez y sin búsqueda por texto; agregarlos solo si la vista lo exige.
+- **Reglas.** RN-08, RN-19, ES-11, RN-01 (el frontend no calcula), ADR-014, ADR-020.
+
+## ADR-023. Motivo INVOICE_PAST_DUE y reloj fijo en la demo
+
+- **Estado.** Aprobado por el usuario (2026-12-22). Cuenta como cambio aprobado del contrato de G2. Enmienda breve; no cambia RN-08.
+- **Contexto.** Con `CLOCK_MODE=System` la fecha valor es la de hoy y las facturas del Anexo A ya vencieron. La vista mostraba plazo negativo y el motivo "El plazo es menor a 10 días", que confunde. El estado `AVAILABLE` es el estado de la factura (condición de RN-08), distinto de "elegible".
+- **Decisión.**
+  1. Nuevo valor `INVOICE_PAST_DUE` en `InvoiceReasonCode` (`docs/api/openapi.yaml`), mensaje "La factura ya venció." Se informa cuando el vencimiento es anterior a la fecha valor, **en lugar de** `TERM_TOO_SHORT`. Un vencimiento igual a la fecha valor (plazo 0) sigue siendo `TERM_TOO_SHORT`.
+  2. Una factura vencida sigue sin ser elegible (RN-08, plazo de 10 a 120 días). Solo cambia el motivo informado. Precedencia: después de `IN_ACTIVE_NEGOTIATION` y antes de `TERM_TOO_SHORT`. Aplica a `invoices` de los errores y a `ineligibleReasons` de `GET /invoices`.
+  3. `.env.example` trae `CLOCK_MODE=Frozen` con `CLOCK_INSTANT=2026-03-02T10:00:00-05:00` (ver nota en ADR-004).
+- **Consecuencias.** Backend: nuevo motivo en el cálculo de elegibilidad (un solo lugar) y en la documentación generada (RF-11). Frontend: el pipe de motivos agrega el texto. Pruebas y `docs/requests/` que esperen `TERM_TOO_SHORT` para facturas vencidas deben esperar `INVOICE_PAST_DUE`.
+- **Reglas.** RN-02, RN-03, RN-08, ADR-004, ADR-022.

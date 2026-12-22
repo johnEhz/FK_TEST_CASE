@@ -115,7 +115,8 @@ public sealed partial class IdempotencyMiddleware(
         return context.GetEndpoint() is not null
             && (HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method))
             && path.StartsWithSegments("/api/v1")
-            && !path.StartsWithSegments("/api/v1/auth/login"); // SUP-11: el ingreso no lleva clave
+            && !path.StartsWithSegments("/api/v1/auth/login") // SUP-11: el ingreso no lleva clave
+            && !path.StartsWithSegments("/api/v1/auth/switch-role"); // ADR-021: solo emite un token
     }
 
     private static string ReadKey(HttpContext context)

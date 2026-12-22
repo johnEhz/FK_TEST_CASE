@@ -43,7 +43,7 @@ public sealed class PlatformTests : IDisposable
         var json = await response.ReadJsonAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("SUPPLIER", json.GetProperty("role").GetString());
+        Assert.Equal("SUPPLIER", json.GetProperty("activeRole").GetString());
         Assert.Equal("S-001", json.GetProperty("supplierId").GetString());
         Assert.Equal("Bearer", json.GetProperty("tokenType").GetString());
         Assert.StartsWith("2026-03-02T11:00:00", json.GetProperty("expiresAt").GetString());
@@ -71,7 +71,7 @@ public sealed class PlatformTests : IDisposable
         var client = await _app.ClientAsync();
 
         var response = await client.PostAsJsonAsync("/api/v1/auth/login",
-            new { email = "proveedor1@demo.test", password = TestApp.Password, role = "OPERATOR" });
+            new { email = "proveedor1@demo.test", password = TestApp.Password, supplierId = "S-002" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("VALIDATION_ERROR", await CodeOf(response));
@@ -205,7 +205,7 @@ public sealed class PlatformTests : IDisposable
 
         Assert.False(again);
         Assert.Equal(13, await db.Invoices.CountAsync());
-        Assert.Equal(3, await db.Users.CountAsync());
+        Assert.Equal(4, await db.Users.CountAsync());
         Assert.Equal(5_000_000L, (await db.Payers.SingleAsync()).LimitCents);
         Assert.Equal(2_500.50m, (await db.Invoices.SingleAsync(i => i.Id == "INV-002")).Amount);
         Assert.Equal("NEGOTIATED", (await db.Invoices.SingleAsync(i => i.Id == "INV-007")).Status);

@@ -14,10 +14,11 @@
 | SUP-04 | Privacidad total entre proveedores; factura ajena como "no encontrada" | **Aprobado y endurecido** |
 | SUP-05 | La simulación crea la negociación en `QUOTED`; `EXPIRED` por el sistema | **Aprobado** |
 | SUP-10 | Quién ve qué del cupo compartido | **Resuelto**: opción (b) de la recomendación, con límite, reservado y utilizado por proveedor (SUP-21) |
-| SUP-11 | Rutas sin JWT: salud, ingreso y documentación; el ingreso sin `Idempotency-Key` | **Aprobado** |
+| SUP-11 | Rutas sin JWT: salud, ingreso y documentación; el ingreso y el cambio de rol activo sin `Idempotency-Key` | **Aprobado** (ampliado por decisión del conductor, informada al usuario) |
 | SUP-13 | Cierre del operador bloqueado si el pago podría haberse ejecutado | **Aprobado** (pago aplicado: no se cierra) |
 | SUP-21 | Límite, reservado y utilizado por proveedor, asignable por el operador | **Aprobado** por el usuario ("Si procede, con tus recomendaciones"). Extensión fuera del enunciado, de prioridad menor |
 | SUP-22 | RF-X1: un `OPERATOR` envía el límite de cupo de un proveedor (excepción al texto literal de RN-19) | **Aprobado** por el usuario en G2 (2026-12-21) |
+| SUP-23 | Un usuario con varios roles actúa con un rol activo por sesión; usuario demo `mixto@demo.test` | **Aprobado** por el usuario (ADR-021) |
 
 ## 2. Supuestos
 
@@ -104,7 +105,7 @@
 
 ### SUP-11. Rutas sin JWT — **aprobado por el usuario**
 - Ambigüedad: RN-19 dice que toda ruta salvo la de salud exige JWT. RF-F1 exige ingreso, y sin JWT previo no se puede obtener uno. RF-11 pide documentar la API. RN-18 exige `Idempotency-Key` en "toda escritura".
-- Decisión propuesta: son públicas solo tres rutas: salud, ingreso (emite el JWT) y la documentación de la API (OpenAPI y su visor). Ingreso no lleva `Idempotency-Key` porque no cambia datos de negocio. Todo lo demás exige JWT, y toda escritura de negocio exige clave.
+- Decisión propuesta: son públicas solo tres rutas: salud, ingreso (emite el JWT) y la documentación de la API (OpenAPI y su visor). Ingreso no lleva `Idempotency-Key` porque no cambia datos de negocio. Lo mismo vale para el cambio de rol activo (`POST /auth/switch-role`, ADR-021): exige JWT vigente, no escribe datos de negocio y solo emite un token nuevo; guardar su respuesta en la tabla de claves de RN-18 guardaría un JWT. Todo lo demás exige JWT, y toda otra escritura (simular, confirmar, cancelar, reintentar, cerrar) sigue exigiendo `Idempotency-Key` (RN-18).
 - Razón: sin esta excepción RF-F1 no se puede cumplir. La alternativa de emitir tokens fuera de la API con un comando de desarrollo es peor para quien evalúa.
 - Regla: RN-19, RN-18, RF-F1, RF-11. Estado: aprobado.
 
@@ -180,6 +181,17 @@
   - No toca el cálculo (RN-01..RN-07), los estados (RN-13, RN-14) ni las negociaciones en curso.
 - Cómo se prueba: un `SUPPLIER` recibe 403 (`FORBIDDEN`) en esa ruta con cualquier cuerpo, antes de leerlo.
 - Regla: RN-19 (excepción registrada, texto intacto), RN-18, RN-20. Estado: aprobado.
+
+### SUP-23. Un usuario con varios roles y un rol activo por sesión - **aprobado por el usuario**
+- Origen: pedido del usuario: "un usuario puede ser tanto proveedor como operador". Decisión de diseño: ADR-021 (lo escribe `pp-solution-architect`).
+- Qué se asume:
+  - Un usuario tiene uno o más roles de `SUPPLIER` y `OPERATOR`.
+  - En cada sesión actúa con **un solo rol activo**. Lo elige al ingresar y puede cambiarlo después.
+  - Con rol activo `SUPPLIER` ve solo lo de su proveedor (RN-19, ES-11, SUP-04). Con `OPERATOR` ve todo.
+  - El rol activo sale del token, nunca del cuerpo. Pedir un rol que el usuario no tiene se rechaza. Cambiar de rol emite un token nuevo, sin `Idempotency-Key` (SUP-11).
+  - Las reglas de SUP-12 se aplican al rol activo: con `SUPPLIER` activo no se llaman rutas de operador, y con `OPERATOR` activo no se simula, confirma ni cancela.
+- Datos de demostración: el Anexo A no cambia. Se agrega el usuario ficticio `mixto@demo.test` con ambos roles, ligado al proveedor S-001. Es solo un dato de prueba; su contraseña de desarrollo va por variable de entorno, como las demás.
+- Regla: RN-19 (sin cambiar su texto), RN-20 (el rol activo queda como actor en la auditoría). RN-01..RN-20 no se reinterpretan. Estado: aprobado.
 ## 3. Decisiones de la sección 7 del enunciado
 
 Se deciden en `docs/architecture-decisions.md` por `pp-solution-architect`. Aquí queda la restricción funcional que deben cumplir.

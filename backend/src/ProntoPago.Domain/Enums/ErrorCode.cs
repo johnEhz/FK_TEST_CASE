@@ -6,6 +6,7 @@ public enum ErrorCode
     ValidationError,
     Unauthenticated,
     Forbidden,
+    RoleNotAssigned,
     NotFound,
     InvoicesNotEligible,
     InsufficientCredit,

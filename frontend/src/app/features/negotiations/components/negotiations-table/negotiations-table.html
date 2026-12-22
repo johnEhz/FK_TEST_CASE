@@ -15,7 +15,7 @@
       </tr>
     </thead>
     <tbody>
-      @for (n of data().items; track n.id) {
+      @for (n of items(); track n.id) {
         <tr [class.row-alert]="n.status === 'DISBURSEMENT_FAILED'">
           <td>{{ n.createdAt | businessDate: 'yyyy-MM-dd HH:mm' }}</td>
           <td>
@@ -40,9 +40,4 @@
       }
     </tbody>
   </table>
-</div>
-<div class="actions">
-  <button type="button" class="btn btn-secondary" (click)="pageChange.emit(data().page - 1)" [disabled]="loading() || data().page <= 1">Anterior</button>
-  <span>Página {{ data().page }} de {{ data().totalPages }}</span>
-  <button type="button" class="btn btn-secondary" (click)="pageChange.emit(data().page + 1)" [disabled]="loading() || data().page >= data().totalPages">Siguiente</button>
 </div>

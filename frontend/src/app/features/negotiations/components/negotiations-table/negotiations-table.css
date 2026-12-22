@@ -1,5 +1,4 @@
 .row-alert { background: var(--err-bg); }
-.actions { justify-content: space-between; }
 @media (max-width: 640px) {
   /* Móvil: cada fila pasa a tarjeta, con el rótulo de la columna antes del valor. */
   table { min-width: 0; }

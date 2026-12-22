@@ -32,6 +32,9 @@ public sealed class ContractShapeTests : DisbursementHarness
         await Expect(await anonymous.GetAsync("/health"), "GET", "/health", HttpStatusCode.OK);
         await Expect(await anonymous.PostAsJsonAsync("/api/v1/auth/login", new { email = "proveedor1@demo.test", password = TestApp.Password }),
             "POST", "/api/v1/auth/login", HttpStatusCode.OK);
+        await Expect(await anonymous.GetAsync("/api/v1/auth/demo-users"), "GET", "/api/v1/auth/demo-users", HttpStatusCode.OK);
+        await Expect(await supplier.PostAsJsonAsync("/api/v1/auth/switch-role", new { role = "SUPPLIER" }),
+            "POST", "/api/v1/auth/switch-role", HttpStatusCode.OK);
         await Expect(await supplier.GetAsync("/api/v1/invoices"), "GET", "/api/v1/invoices", HttpStatusCode.OK);
 
         var cancelled = DataId(await Expect(await Send(supplier, HttpMethod.Post, "/api/v1/negotiations/simulate", new { invoiceIds = new[] { "INV-002" } }),

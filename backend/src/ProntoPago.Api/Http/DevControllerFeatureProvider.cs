@@ -5,7 +5,7 @@ using ProntoPago.Api.Controllers;
 namespace ProntoPago.Api.Http;
 
 /// <summary>
-/// ADR-014 punto 10: las rutas /dev solo existen con Development y Dev:EnableHooks. Si no, el controlador no se registra:
+/// ADR-014 punto 10 y ADR-021 punto 6: las rutas /dev y /auth/demo-users solo existen con Development y Dev:EnableHooks. Si no, el controlador no se registra:
 /// responde 404 y no aparece en /openapi/v1.json.
 /// </summary>
 public sealed class DevControllerFeatureProvider(Func<bool> enabled) : IApplicationFeatureProvider<ControllerFeature>
@@ -17,7 +17,7 @@ public sealed class DevControllerFeatureProvider(Func<bool> enabled) : IApplicat
             return;
         }
 
-        foreach (var type in feature.Controllers.Where(t => t.AsType() == typeof(DevController)).ToList())
+        foreach (var type in feature.Controllers.Where(t => t.AsType() == typeof(DevController) || t.AsType() == typeof(DemoUsersController)).ToList())
         {
             feature.Controllers.Remove(type);
         }

@@ -10,7 +10,7 @@ public static class ErrorWriter
     {
         ErrorCode.ValidationError or ErrorCode.IdempotencyKeyRequired => StatusCodes.Status400BadRequest,
         ErrorCode.Unauthenticated => StatusCodes.Status401Unauthorized,
-        ErrorCode.Forbidden => StatusCodes.Status403Forbidden,
+        ErrorCode.Forbidden or ErrorCode.RoleNotAssigned => StatusCodes.Status403Forbidden,
         ErrorCode.NotFound => StatusCodes.Status404NotFound,
         ErrorCode.InvoicesNotEligible or ErrorCode.IdempotencyKeyReused => StatusCodes.Status422UnprocessableEntity,
         ErrorCode.InsufficientCredit or ErrorCode.QuoteExpired or ErrorCode.TransitionNotAllowed

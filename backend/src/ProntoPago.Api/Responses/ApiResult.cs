@@ -31,7 +31,7 @@ public sealed class ApiResult : IActionResult
     public static ApiResult Accepted<T>(T data) => new(StatusCodes.Status202Accepted, correlationId => ApiResponse.Ok(data, correlationId));
 
     public static ApiResult Invoices(InvoiceListDto list) =>
-        new(StatusCodes.Status200OK, correlationId => ApiResponse.OkList(list.Items, list.ValueDate, correlationId));
+        new(StatusCodes.Status200OK, correlationId => ApiResponse.OkInvoices(list, correlationId));
 
     public static ApiResult Page<T>(PageView<T> page) =>
         new(StatusCodes.Status200OK, correlationId => PagedResponse.From(page, correlationId));
