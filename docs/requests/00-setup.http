@@ -1,4 +1,4 @@
-﻿### ProntoPago - 00 Preparación y consultas comunes
+### ProntoPago - 00 Preparación y consultas comunes
 ### Cliente: extensión "REST Client" de VS Code / Kiro, o HTTP Client de JetBrains (los `{{var}}` y `# @name` son de REST Client).
 ### Prerrequisitos: API en Development con Dev:EnableHooks=true y Worker:Enabled=true.
 ### Secretos: la contraseña de la semilla se lee del entorno (PRONTOPAGO_SEED_PASSWORD). No se escribe aquí.
@@ -90,8 +90,9 @@ Authorization: Bearer {{tokenOp}}
 
 ### --- Consultas ---
 
-# RF-01: facturas de S-001 (AC-013: elegibles INV-001,002,003,004,008,009,012)
-GET {{base}}/api/v1/invoices
+# RF-01 y ADR-022: facturas de S-001, primera pagina (AC-013: elegibles INV-001,002,003,004,008,009,012)
+# La respuesta trae data[] y meta {page,pageSize,totalItems,totalPages,valueDate}. Filtros: status, eligible, page, pageSize (1..100).
+GET {{base}}/api/v1/invoices?page=1&pageSize=20
 Authorization: Bearer {{tokenS1}}
 
 ###
