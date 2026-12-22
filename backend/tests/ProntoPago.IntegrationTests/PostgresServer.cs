@@ -13,6 +13,8 @@ public static class PostgresServer
     {
         var container = new PostgreSqlBuilder().WithImage("postgres:16-alpine").WithCleanUp(true).Build();
         container.StartAsync().GetAwaiter().GetResult();
+        // xUnit 2 no tiene fixture de ensamblado: se libera al terminar el proceso de pruebas (M-01).
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => container.DisposeAsync().AsTask().GetAwaiter().GetResult();
         return container;
     });
 
