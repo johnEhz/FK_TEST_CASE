@@ -168,7 +168,7 @@ Lista paginada (`GET /api/v1/negotiations?page=1&pageSize=20`):
 }
 ```
 
-Lista sin paginar (`GET /api/v1/invoices`): `{ "data": [ <Invoice>, ... ], "meta": { "correlationId": "...", "valueDate": "2026-03-02" } }`.
+Lista paginada de facturas (`GET /api/v1/invoices?status=&eligible=&page=&pageSize=`, ADR-022): `{ "data": [ <Invoice>, ... ], "meta": { "correlationId": "...", "page": 1, "pageSize": 20, "totalItems": 13, "totalPages": 1, "valueDate": "2026-03-02" } }`.
 
 Repetición idempotente (RN-18): el cuerpo guardado es el sobre completo y se devuelve igual, con `Idempotent-Replayed: true`. Su `meta.correlationId` es el de la solicitud original.
 

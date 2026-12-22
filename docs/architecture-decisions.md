@@ -40,6 +40,7 @@
 | ADR-019 | PostgreSQL 16 en contenedor (reemplaza a ADR-001) |
 | ADR-020 | Sobre estándar de respuesta y paginación estándar |
 | ADR-021 | Usuarios con varios roles y rol activo en el token |
+| ADR-022 | Filtro por estado y paginación en GET /invoices |
 
 ---
 
@@ -421,3 +422,47 @@
   5. Estado de carga, error con `correlationId` y `aria-live` en el cambio de rol, y un pipe para mostrar el nombre del rol en español. El frontend sigue sin calcular dinero.
 - **Consecuencias.** Cambio incompatible solo en `LoginResponse` (`role` pasa a `activeRole`). Un usuario mixto que actúa como operador puede reintentar o cerrar negociaciones que él mismo creó como proveedor: la prueba no pide separación de funciones, pero queda anotado como riesgo residual; la auditoría muestra el actor y el rol de cada acción. El cambio de rol no revoca el token anterior: ambos valen hasta vencer (60 min). // shortcut: sin revocación de tokens ni lista de bloqueo por `jti`; agregarla solo si se exige cierre de sesión inmediato.
 - **Reglas.** RN-19, ES-11, RN-18 (excepción documentada), RN-20, SUP-04, SUP-10, SUP-11, ADR-012, ADR-014, ADR-020.
+
+---
+
+## ADR-022. Filtro por estado y paginación en GET /invoices
+
+- **Estado.** Aprobado por el usuario (pedido del 2026-12-22: filtro por estado y paginación en la vista Facturas, como Negociaciones). Cuenta como cambio aprobado del contrato de G2. **Modifica** ADR-014 (decisión de no paginar facturas) y la fila de `GET /invoices` de ADR-020.
+- **Contexto.** `GET /invoices` no recibe parámetros y devuelve todas las facturas del proveedor. La vista necesita filtrar por estado y paginar. `GET /negotiations` ya lo hace (ADR-020).
+- **Opciones.**
+  1. Filtrar y paginar en el cliente. Rompe la regla de no repetir lógica en el frontend y no escala; descartada.
+  2. Solo `status` y paginación. Falta ver "solo elegibles", que es lo que el proveedor necesita para elegir qué simular.
+  3. `status`, `eligible`, `page`, `pageSize`. Elegida.
+- **Decisión.** Opción 3, mismo estilo que `GET /negotiations`.
+
+  | Parámetro | Valores | Defecto |
+  |---|---|---|
+  | `status` | `AVAILABLE`, `RESERVED`, `NEGOTIATED`, `BLOCKED` (enum `InvoiceStatus`) | todos |
+  | `eligible` | `true` o `false` (minúsculas) | ambos |
+  | `page` | entero ≥ 1 | 1 |
+  | `pageSize` | entero 1 a 100 (`PaginationQuery` de ADR-020) | **20** |
+
+  Reglas:
+  1. Respuesta: `PagedResponse<Invoice>` (ADR-020): `meta` con `correlationId`, `page`, `pageSize`, `totalItems`, `totalPages`, y se conserva `meta.valueDate`. Esquema nuevo `InvoicePagedEnvelope`; `InvoiceListMeta` ahora amplía `PageMeta`.
+  2. Los filtros se combinan con Y y se aplican **antes** de paginar. `totalItems` cuenta las facturas filtradas, no todas.
+  3. Orden fijo: `dueDate` ascendente, desempate por `id` (determinista entre páginas).
+  4. Una página mayor que `totalPages` devuelve `data: []` con 200 (igual que negociaciones); `totalPages` es 0 si no hay filas.
+  5. Valor inválido (estado desconocido, `eligible` distinto de `true`/`false`, `page` o `pageSize` fuera de rango o no numérico) responde 400 `VALIDATION_ERROR` con el nombre del parámetro en `details`. No se corrige en silencio.
+  6. Alcance (RN-19, ES-11): el filtro de proveedor sale siempre del token y se aplica antes que cualquier otro. Un parámetro no puede ampliar el alcance. No hay parámetro `supplierId`.
+  7. `eligible` usa la misma regla de RN-08 con la fecha valor vigente: `status = AVAILABLE`, plazo de 10 a 120 días y valor ≥ 100,00; "en negociación activa" ya está reflejado en `RESERVED`. No existe una segunda definición de elegibilidad.
+  8. `pageSize` por defecto 20: igual que negociaciones, cubre las 13 facturas de la semilla en una página (el frontend actual no ve diferencia) y limita la respuesta. El máximo 100 evita lecturas enormes.
+- **Revisión de `GET /negotiations`.** Ya acepta `status`, `page` y `pageSize` (1 a 100, defecto 20), con orden fijo por creación descendente y desempate por id, y responde `PagedResponse`. No cambia. Faltantes posibles para una UI de filtro y paginación, sin cambiarlos aquí: no hay filtro por rango de fechas ni por proveedor para el operador; no hay orden elegible por el usuario; `status` admite un solo valor (no varios).
+- **Qué cambia en el backend** (sin código).
+  1. Consulta de facturas con filtro por proveedor del token, `status`, `eligible`, orden y salto/límite; `totalItems` con el mismo filtro. El cálculo de elegibilidad y de `eligible` queda en un solo lugar de aplicación/dominio, no en el controlador.
+  2. Un tipo de consulta con `status`, `eligible`, `page`, `pageSize` que reutiliza la validación de `PaginationQuery`. El controlador devuelve `PagedResponse` con `valueDate` en `meta`.
+  3. El enum de `status` se valida contra `InvoiceStatus`; un valor desconocido da `VALIDATION_ERROR`.
+  4. Pruebas: sin parámetros (13 filas, página 1 de 1); `status=AVAILABLE`; `eligible=true` y `false`; ambos combinados; `pageSize=5` da 3 páginas; página fuera de rango da `data` vacío; `pageSize=0`, `101`, `status=X`, `eligible=si` dan 400; un proveedor nunca ve facturas de otro con ningún filtro (ES-11); el orden no cambia entre páginas; los vectores del Anexo B no cambian.
+  5. Se actualiza la documentación generada en tiempo de ejecución (RF-11) para que coincida con `openapi.yaml`.
+- **Qué cambia en el frontend** (sin código).
+  1. Tipos de `core/api/`: `InvoiceList` pasa a página (`items` más `page`, `pageSize`, `totalItems`, `totalPages`, `valueDate`), construida por el servicio con la lectura del sobre (ADR-020). Los componentes de presentación reciben datos por `input()`.
+  2. Servicio de facturas: acepta `status`, `eligible`, `page`, `pageSize` y los envía como parámetros de consulta; no filtra ni ordena en el cliente.
+  3. Vista Facturas: selector de estado y de elegibilidad, y control de página igual al de Negociaciones (reutilizar el componente de paginación si existe). Cambiar un filtro vuelve a la página 1. Estados de carga, error con `correlationId` y vacío, y `aria-live` en el cambio de resultados.
+  4. La selección para simular guarda solo ids y puede abarcar páginas; al cambiar de página o filtro no se pierde. El límite de 50 facturas por negociación (RN-09) se sigue validando en el backend.
+  5. El frontend no calcula dinero ni elegibilidad: muestra `eligible` y `ineligibleReasons` del backend.
+- **Consecuencias.** Cambio compatible en la forma de los parámetros (todos opcionales) pero **incompatible en `meta`**: ahora trae campos de página, y un proveedor con más de 20 facturas ya no recibe todas sin pedirlas. Las pruebas de aceptación y `docs/requests/` deben pasar `pageSize` si esperan la lista completa. // shortcut: sin orden elegible, sin varios estados a la vez y sin búsqueda por texto; agregarlos solo si la vista lo exige.
+- **Reglas.** RN-08, RN-19, ES-11, RN-01 (el frontend no calcula), ADR-014, ADR-020.
