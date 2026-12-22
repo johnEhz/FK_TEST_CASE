@@ -49,6 +49,8 @@ input[type='checkbox'] { min-height: auto; width: 20px; height: 20px; }
 .notice { color: var(--err-fg); font-weight: 600; }
 .meta { color: var(--muted); }
 .table-wrap { overflow-x: auto; }
+main:focus { outline: none; }
+.page-head { margin-bottom: 12px; }
 table { border-collapse: collapse; width: 100%; min-width: 640px; }
 caption { text-align: left; font-weight: 600; padding: 4px 0; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -58,6 +60,13 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .reasons { margin: 0; padding-left: 18px; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.85rem; }
 .badge-ok { background: var(--ok-bg); color: var(--ok-fg); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+.countdown { margin: 0; font-variant-numeric: tabular-nums; }
+.countdown.expired { color: var(--err-fg); font-weight: 700; }
+.success { color: var(--ok-fg); font-weight: 600; }
+tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); }
+.strong { font-weight: 700; }
 .credit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
 .credit-grid dt { color: var(--muted); font-size: 0.9rem; }
 .credit-grid dd { margin: 0; font-variant-numeric: tabular-nums; }

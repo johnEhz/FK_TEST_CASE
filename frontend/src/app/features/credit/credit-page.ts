@@ -12,22 +12,26 @@ import { ErrorAlert } from '../../shared/error-alert';
   imports: [CreditPanel, ErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="card" aria-labelledby="credit-title" aria-busy="{{ loading() }}">
+    <section class="card" aria-labelledby="credit-title" [attr.aria-busy]="loading()">
       <div class="row-between">
         <h1 id="credit-title">Cupo</h1>
         <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Actualizar</button>
       </div>
-      <div aria-live="polite">
-        @if (loading() && !credit()) {
+      <!-- Solo una línea de estado y el error se anuncian; la tabla queda fuera (B-05). -->
+      <div aria-live="polite" class="live">
+        @if (loading()) {
           <p>Cargando cupo…</p>
         } @else if (error(); as e) {
           <app-error-alert [error]="e" retryLabel="Reintentar" (retry)="load()" />
-        } @else if (credit(); as c) {
-          <app-credit-panel [credit]="c" />
+        } @else if (credit()) {
+          <p class="visually-hidden">Cupo actualizado.</p>
         } @else {
           <p>No hay datos de cupo.</p>
         }
       </div>
+      @if (credit(); as c) {
+        <app-credit-panel [credit]="c" />
+      }
     </section>
   `,
 })

@@ -25,7 +25,7 @@ import { CreditView } from '../core/api/models';
         }
       </dl>
     } @else {
-      <h3 class="subhead">{{ c.payer.name }} ({{ c.payer.id }})</h3>
+      <p class="subhead">Pagador: {{ c.payer.name }} ({{ c.payer.id }})</p>
       <dl class="credit-grid">
         <div><dt>Límite</dt><dd>{{ c.payer.limit | currency: 'USD' }}</dd></div>
         <div><dt>Reservado</dt><dd>{{ c.payer.reserved | currency: 'USD' }}</dd></div>
@@ -35,7 +35,7 @@ import { CreditView } from '../core/api/models';
       @if (c.suppliers.length === 0) {
         <p>No hay proveedores.</p>
       } @else {
-        <div class="table-wrap">
+        <div class="table-wrap" role="region" tabindex="0" aria-label="Cupo por proveedor (desplazable)">
           <table>
             <caption>Cupo por proveedor</caption>
             <thead>
