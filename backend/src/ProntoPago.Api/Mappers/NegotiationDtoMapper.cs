@@ -21,10 +21,11 @@ public static class NegotiationDtoMapper
             n.PaymentUnconfirmed, d.Timeline.Select(ToEvent).ToList());
     }
 
-    public static NegotiationPageDto ToPage(PageView<NegotiationSummary> p) => new(
-        p.Items.Select(n => new NegotiationSummaryDto(n.Id.ToString("D"), n.Status, n.SupplierId, Fmt.Date(n.ValueDate),
-            n.CreatedAt, n.ExpiresAt, n.InvoiceCount, ToTotals(n.Totals), n.PaymentUnconfirmed)).ToList(),
-        p.Page, p.PageSize, p.TotalItems, p.TotalPages);
+    public static PagedResponse<NegotiationSummaryDto> ToPage(PageView<NegotiationSummary> p) =>
+        PagedResponseMapper.ToPaged(p, ToSummary);
+
+    private static NegotiationSummaryDto ToSummary(NegotiationSummary n) => new(n.Id.ToString("D"), n.Status, n.SupplierId,
+        Fmt.Date(n.ValueDate), n.CreatedAt, n.ExpiresAt, n.InvoiceCount, ToTotals(n.Totals), n.PaymentUnconfirmed);
 
     private static TimelineEventDto ToEvent(TimelineEvent e) => new(
         e.Sequence, e.OccurredAt, e.Type, e.FromStatus, e.ToStatus, e.Actor, e.CorrelationId, e.Note, e.CreditScope,
