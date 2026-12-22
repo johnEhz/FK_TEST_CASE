@@ -185,20 +185,54 @@ paths:
       summary: Facturas del proveedor con elegibilidad y motivo (RF-01)
       description: |
         Solo las facturas del proveedor del token. El plazo se calcula con la fecha valor vigente.
-        Sin paginacion (la semilla tiene 13 facturas; ADR-014). Lista en `data`; `meta.valueDate` lleva la fecha valor.
+        Paginada (ADR-022). Filtros opcionales `status` y `eligible`, combinables (Y). El filtro se aplica antes de paginar.
+        Orden fijo: vencimiento ascendente, desempate por id. `meta.valueDate` lleva la fecha valor.
+        Sin parametros devuelve la primera pagina de 20. Una pagina mas alla de la ultima da `data` vacio (200), no error.
+        Un valor invalido en cualquier parametro da 400 `VALIDATION_ERROR` con el campo en `details`.
       x-roles: [SUPPLIER]
       parameters:
+        - name: status
+          in: query
+          required: false
+          description: Estado de la factura. Si se omite, todos.
+          schema:
+            $ref: '#/components/schemas/InvoiceStatus'
+        - name: eligible
+          in: query
+          required: false
+          description: |
+            `true`: solo elegibles con la fecha valor vigente (RN-08). `false`: solo no elegibles. Si se omite, ambas.
+            Solo acepta `true` o `false` en minusculas.
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
         - $ref: '#/components/parameters/CorrelationId'
       responses:
         '200':
-          description: Facturas del proveedor.
+          description: Pagina de facturas del proveedor.
           headers:
             X-Correlation-Id:
               $ref: '#/components/headers/CorrelationId'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InvoiceListEnvelope'
+                $ref: '#/components/schemas/InvoicePagedEnvelope'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -1439,9 +1473,9 @@ components:
               type: integer
               minimum: 0
     InvoiceListMeta:
-      description: Metadatos de la lista de facturas (sin paginar). Agrega la fecha valor.
+      description: Metadatos de la pagina de facturas (ADR-022). Agrega la fecha valor a PageMeta.
       allOf:
-        - $ref: '#/components/schemas/ResponseMeta'
+        - $ref: '#/components/schemas/PageMeta'
         - type: object
           required: [valueDate]
           properties:
@@ -1579,8 +1613,8 @@ components:
           $ref: '#/components/schemas/RepublishResult'
         meta:
           $ref: '#/components/schemas/ResponseMeta'
-    InvoiceListEnvelope:
-      description: 'Lista sin paginar. { data: Invoice[], meta con valueDate }.'
+    InvoicePagedEnvelope:
+      description: 'PagedResponse<Invoice>. { data: Invoice[], meta con paginacion y valueDate }.'
       type: object
       required: [data, meta]
       properties:
