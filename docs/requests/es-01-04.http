@@ -1,0 +1,280 @@
+### ProntoPago - ES-01 a ES-04 (secuenciales)
+### Ejecute los bloques en orden dentro de cada escenario. Reloj de referencia 2026-03-02T10:00:00-05:00.
+### Cada escenario empieza con su bloque "Preparación" (reset + reloj + tesorería + ingreso).
+### ES-03 también necesita el script paralelo: docs/requests/parallel.ps1.
+
+@base = http://localhost:5080
+@seedPassword = {{$processEnv PRONTOPAGO_SEED_PASSWORD}}
+@refClock = 2026-03-02T10:00:00-05:00
+
+#############################################################################
+### ES-01: lote válido, tesorería OK -> DISBURSED, cupo utilizado, un pago
+### AC-101. Datos: INV-001 + INV-002 + INV-004 (S-001). Valor 12700.50, neto 12485.50.
+#############################################################################
+
+# Preparación: ingreso del operador (para los ganchos)
+# @name loginOp
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "operador@demo.test", "password": "{{seedPassword}}" }
+
+###
+@tokenOp = {{loginOp.response.body.accessToken}}
+
+# Preparación: semilla limpia
+POST {{base}}/api/v1/dev/reset
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es01-reset-0001
+
+###
+# Preparación: nuevo ingreso del operador (el reset recrea la base)
+# @name loginOp2
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "operador@demo.test", "password": "{{seedPassword}}" }
+
+###
+@tokenOp = {{loginOp2.response.body.accessToken}}
+
+# Preparación: reloj fijo
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es01-clock-0001
+Content-Type: application/json
+
+{ "mode": "Frozen", "instant": "{{refClock}}" }
+
+###
+# Preparación: tesorería OK
+PUT {{base}}/api/v1/dev/treasury
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es01-treasury-0001
+Content-Type: application/json
+
+{ "mode": "OK" }
+
+###
+# Preparación: ingreso de S-001
+# @name loginS1
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor1@demo.test", "password": "{{seedPassword}}" }
+
+###
+@tokenS1 = {{loginS1.response.body.accessToken}}
+
+# ES-01 paso 1: simular (RF-02). Esperado 201 QUOTED. Anexo B: neto 9818.75 / 2469.25 / 197.50.
+# @name es01Sim
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es01-sim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-001", "INV-002", "INV-004"] }
+
+###
+@es01Neg = {{es01Sim.response.body.id}}
+
+# ES-01 paso 2: confirmar (RF-03). Esperado 200 CONFIRMED sin esperar el desembolso.
+POST {{base}}/api/v1/negotiations/{{es01Neg}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es01-confirm-0001
+
+###
+# ES-01 paso 3: consultar hasta DISBURSED (repita este bloque; el trabajador paga de forma asíncrona).
+GET {{base}}/api/v1/negotiations/{{es01Neg}}
+Authorization: Bearer {{tokenS1}}
+
+###
+# ES-01 verificación: reservado 0.00, utilizado 12700.50, disponible 37299.50
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenOp}}
+
+###
+# ES-01 verificación: una sola fila de pago por 12485.50
+GET {{base}}/api/v1/dev/treasury/payments
+Authorization: Bearer {{tokenOp}}
+
+###
+# ES-01 verificación: INV-001, INV-002 e INV-004 ya no aparecen como elegibles (NEGOTIATED)
+GET {{base}}/api/v1/invoices
+Authorization: Bearer {{tokenS1}}
+
+#############################################################################
+### ES-02: rechazo total con un motivo por factura. Nada se reserva.
+### AC-102. Datos: INV-005 (plazo 4), INV-010 (de S-002), INV-013 (BLOCKED). Cupo sin cambios.
+### Continúa con la base de ES-01 o ejecute antes el reset de ES-01 y los ingresos.
+#############################################################################
+
+# Estado del cupo antes
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenOp}}
+
+###
+# ES-02 paso 1: simular. Esperado 422 INVOICES_NOT_ELIGIBLE con TERM_TOO_SHORT, NOT_FOUND e INVOICE_NOT_AVAILABLE.
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es02-sim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-005", "INV-010", "INV-013"] }
+
+###
+# ES-02 verificación: el cupo no cambió y no hay negociaciones nuevas
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenOp}}
+
+###
+GET {{base}}/api/v1/negotiations?page=1&pageSize=20
+Authorization: Bearer {{tokenS1}}
+
+###
+# Extra de la revisión: cuerpo con campos de dinero o estado. Esperado 400 VALIDATION_ERROR (campos no permitidos).
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es02-extra-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-003"], "amount": "1.00", "rate": "0.0100", "status": "CONFIRMED", "role": "OPERATOR", "supplierId": "S-002" }
+
+###
+# Extra: lote vacío (400) y lote con id repetido (422 DUPLICATE_IN_BATCH)
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es02-empty-0001
+Content-Type: application/json
+
+{ "invoiceIds": [] }
+
+###
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es02-dup-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-003", "INV-003"] }
+
+###
+# Extra: sin Idempotency-Key. Esperado 400 IDEMPOTENCY_KEY_REQUIRED
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-003"] }
+
+#############################################################################
+### ES-03: misma confirmación, misma clave: dos veces en secuencia (aquí) y 20 en paralelo (parallel.ps1)
+### AC-103. Datos: INV-001 (10000.00). Esperado: una sola negociación, reservado 10000.00.
+### Antes: reset + ingresos + reloj + tesorería como en ES-01.
+#############################################################################
+
+# @name es03Sim
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es03-sim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-001"] }
+
+###
+@es03Neg = {{es03Sim.response.body.id}}
+
+# ES-03 envío 1: 200 CONFIRMED
+POST {{base}}/api/v1/negotiations/{{es03Neg}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es03-confirm-0001
+
+###
+# ES-03 envío 2, misma clave: misma respuesta con la cabecera Idempotent-Replayed: true, sin efectos nuevos
+POST {{base}}/api/v1/negotiations/{{es03Neg}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es03-confirm-0001
+
+###
+# ES-03 verificación: una sola negociación
+GET {{base}}/api/v1/negotiations?page=1&pageSize=20
+Authorization: Bearer {{tokenS1}}
+
+###
+# ES-03 verificación: reservado 10000.00 (o utilizado 10000.00 si ya se pagó)
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenOp}}
+
+#############################################################################
+### ES-04: misma clave con contenido distinto -> IDEMPOTENCY_KEY_REUSED sin efectos
+### AC-104. Antes: reset + ingresos + reloj + tesorería como en ES-01.
+#############################################################################
+
+# @name es04SimA
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es04-simA-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-002"] }
+
+###
+# @name es04SimB
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es04-simB-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-003"] }
+
+###
+@es04NegA = {{es04SimA.response.body.id}}
+@es04NegB = {{es04SimB.response.body.id}}
+
+# ES-04 envío 1: confirma A con la clave K. Esperado 200.
+POST {{base}}/api/v1/negotiations/{{es04NegA}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es04-K-0001
+
+###
+# ES-04 envío 2: confirma B con la misma clave K. Esperado 422 IDEMPOTENCY_KEY_REUSED.
+POST {{base}}/api/v1/negotiations/{{es04NegB}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es04-K-0001
+
+###
+# ES-04 verificación: B sigue en QUOTED y no reservó nada
+GET {{base}}/api/v1/negotiations/{{es04NegB}}
+Authorization: Bearer {{tokenS1}}
+
+###
+# Extra de la revisión: dos QUOTED sobre la misma factura (INV-008) coexisten; solo una se confirma.
+# @name dupQuoteA
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-dupq-A-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-008"] }
+
+###
+# @name dupQuoteB
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-dupq-B-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-008"] }
+
+###
+@dupNegA = {{dupQuoteA.response.body.id}}
+@dupNegB = {{dupQuoteB.response.body.id}}
+
+# Confirma A: 200
+POST {{base}}/api/v1/negotiations/{{dupNegA}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-dupq-confirmA-0001
+
+###
+# Confirma B: 422 INVOICES_NOT_ELIGIBLE (IN_ACTIVE_NEGOTIATION). Sin efectos.
+POST {{base}}/api/v1/negotiations/{{dupNegB}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-dupq-confirmB-0001

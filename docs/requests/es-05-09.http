@@ -1,0 +1,273 @@
+### ProntoPago - ES-05 a ES-09
+### Reloj de referencia 2026-03-02T10:00:00-05:00. Cada escenario empieza con la preparación del bloque siguiente
+### (reset, ingresos, reloj). El modo de tesorería se fija dentro de cada escenario.
+### ES-05 necesita docs/requests/parallel.ps1 para la confirmación simultánea.
+
+@base = http://localhost:5080
+@seedPassword = {{$processEnv PRONTOPAGO_SEED_PASSWORD}}
+@refClock = 2026-03-02T10:00:00-05:00
+
+### Preparación común (ejecute en orden antes de cada escenario)
+# @name loginOp0
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "operador@demo.test", "password": "{{seedPassword}}" }
+
+###
+POST {{base}}/api/v1/dev/reset
+Authorization: Bearer {{loginOp0.response.body.accessToken}}
+Idempotency-Key: qa-es05-reset-0001
+
+###
+# @name loginOp
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "operador@demo.test", "password": "{{seedPassword}}" }
+
+###
+# @name loginS1
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor1@demo.test", "password": "{{seedPassword}}" }
+
+###
+# @name loginS2
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor2@demo.test", "password": "{{seedPassword}}" }
+
+###
+@tokenOp = {{loginOp.response.body.accessToken}}
+@tokenS1 = {{loginS1.response.body.accessToken}}
+@tokenS2 = {{loginS2.response.body.accessToken}}
+
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es05-clock-0001
+Content-Type: application/json
+
+{ "mode": "Frozen", "instant": "{{refClock}}" }
+
+#############################################################################
+### ES-05: dos proveedores confirman a la vez lotes que superan el cupo
+### AC-105. INV-012 (S-001) e INV-011 (S-002), 30000.00 cada una; suman 60000.00 > 50000.00.
+### Esperado: una 200 y una 409 INSUFFICIENT_CREDIT (scope PAYER). Reservado 30000.00, disponible 20000.00.
+#############################################################################
+
+# @name es05SimS1
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es05-sim-s1-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-012"] }
+
+###
+# @name es05SimS2
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS2}}
+Idempotency-Key: qa-es05-sim-s2-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-011"] }
+
+###
+### Confirmación simultánea: ejecute parallel.ps1 -Scenario ES05 con estos ids.
+### (Un .http envía una solicitud a la vez; no ejercita la concurrencia.)
+### Lectura posterior:
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenOp}}
+
+###
+GET {{base}}/api/v1/negotiations?page=1&pageSize=20
+Authorization: Bearer {{tokenOp}}
+
+#############################################################################
+### ES-06: TRANSIENT_ERROR con 2 fallas -> DISBURSED al tercer intento, un pago
+### AC-106. Preparación: reset + ingresos + reloj. Lote: INV-002 (S-001).
+#############################################################################
+
+PUT {{base}}/api/v1/dev/treasury
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es06-treasury-0001
+Content-Type: application/json
+
+{ "mode": "TRANSIENT_ERROR", "transientFailures": 2 }
+
+###
+# @name es06Sim
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es06-sim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-002"] }
+
+###
+@es06Neg = {{es06Sim.response.body.id}}
+
+POST {{base}}/api/v1/negotiations/{{es06Neg}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es06-confirm-0001
+
+###
+# Repita hasta DISBURSED. La línea de tiempo muestra 2 intentos fallidos y el pago al tercero.
+GET {{base}}/api/v1/negotiations/{{es06Neg}}
+Authorization: Bearer {{tokenS1}}
+
+###
+# Una sola fila de pago (una referencia)
+GET {{base}}/api/v1/dev/treasury/payments
+Authorization: Bearer {{tokenOp}}
+
+#############################################################################
+### ES-07: TIMEOUT_AFTER_SUCCESS -> sin pago doble, DISBURSED, ambigüedad en la línea de tiempo
+### AC-107. Preparación: reset + ingresos + reloj. Lote: INV-002 (S-001).
+#############################################################################
+
+PUT {{base}}/api/v1/dev/treasury
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es07-treasury-0001
+Content-Type: application/json
+
+{ "mode": "TIMEOUT_AFTER_SUCCESS" }
+
+###
+# @name es07Sim
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es07-sim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-002"] }
+
+###
+@es07Neg = {{es07Sim.response.body.id}}
+
+POST {{base}}/api/v1/negotiations/{{es07Neg}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es07-confirm-0001
+
+###
+# Repita hasta DISBURSED. Línea de tiempo con AMBIGUITY_DETECTED y AMBIGUITY_RESOLVED.
+GET {{base}}/api/v1/negotiations/{{es07Neg}}
+Authorization: Bearer {{tokenS1}}
+
+###
+# Una sola fila de pago
+GET {{base}}/api/v1/dev/treasury/payments
+Authorization: Bearer {{tokenOp}}
+
+#############################################################################
+### ES-08: PERMANENT_REJECTION -> DISBURSEMENT_FAILED con cupo reservado; el operador cierra y se libera
+### AC-108. Preparación: reset + ingresos + reloj. Lote: INV-001 (10000.00).
+#############################################################################
+
+PUT {{base}}/api/v1/dev/treasury
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es08-treasury-0001
+Content-Type: application/json
+
+{ "mode": "PERMANENT_REJECTION" }
+
+###
+# @name es08Sim
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es08-sim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-001"] }
+
+###
+@es08Neg = {{es08Sim.response.body.id}}
+
+POST {{base}}/api/v1/negotiations/{{es08Neg}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es08-confirm-0001
+
+###
+# Repita hasta DISBURSEMENT_FAILED (un solo intento, sin reintentos)
+GET {{base}}/api/v1/negotiations/{{es08Neg}}
+Authorization: Bearer {{tokenOp}}
+
+###
+# Cupo reservado 10000.00 mientras está fallida
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenOp}}
+
+###
+# El operador cierra. Esperado 200 CLOSED.
+POST {{base}}/api/v1/negotiations/{{es08Neg}}/close
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es08-close-0001
+
+###
+# Cupo liberado (reservado 0.00), INV-001 vuelve a AVAILABLE, cero pagos
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenOp}}
+
+###
+GET {{base}}/api/v1/dev/treasury/payments
+Authorization: Bearer {{tokenOp}}
+
+###
+# Extra: reintento del operador sobre la fallida. Úselo en lugar del cierre para probar RF-09 (retry).
+# Con la tesorería aún en PERMANENT_REJECTION vuelve a DISBURSEMENT_FAILED (nuevo ciclo, misma referencia).
+POST {{base}}/api/v1/negotiations/{{es08Neg}}/retry
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es08-retry-0001
+
+#############################################################################
+### ES-09: el mismo mensaje de desembolso llega dos veces -> sin segundo pago ni cambio de estado
+### AC-109. Preparación: reset + ingresos + reloj + tesorería OK. Lote: INV-002.
+### Para ver el duplicado antes del pago, use Worker:InitialDelaySeconds de unos segundos.
+#############################################################################
+
+PUT {{base}}/api/v1/dev/treasury
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es09-treasury-0001
+Content-Type: application/json
+
+{ "mode": "OK" }
+
+###
+# @name es09Sim
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es09-sim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-002"] }
+
+###
+@es09Neg = {{es09Sim.response.body.id}}
+
+POST {{base}}/api/v1/negotiations/{{es09Neg}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es09-confirm-0001
+
+###
+# Publica de nuevo el mensaje. Esperado 202 con messageId.
+POST {{base}}/api/v1/dev/negotiations/{{es09Neg}}/republish-disbursement
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es09-republish-0001
+
+###
+# Segundo duplicado, con otra clave (publica otro mensaje)
+POST {{base}}/api/v1/dev/negotiations/{{es09Neg}}/republish-disbursement
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es09-republish-0002
+
+###
+# Estado final DISBURSED, un solo pago, sin eventos duplicados en la línea de tiempo
+GET {{base}}/api/v1/negotiations/{{es09Neg}}
+Authorization: Bearer {{tokenOp}}
+
+###
+GET {{base}}/api/v1/dev/treasury/payments
+Authorization: Bearer {{tokenOp}}
