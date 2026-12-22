@@ -11,6 +11,7 @@ import { Session } from './session';
 import { sessionDeadline } from './session-deadline';
 
 const STORAGE_KEY = 'pp.session';
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /** Sesión en sessionStorage (no localStorage). El rol viene de la respuesta del backend. */
 @Injectable({ providedIn: 'root' })
@@ -79,6 +80,12 @@ export class AuthService {
     this.quotes.clear();
   }
 
+  /** setTimeout dispara de inmediato con más de ~24,8 días: se limita el plazo y se rearma si aún no venció. */
+  private armExpiry(deadlineMs: number): void {
+    const delay = Math.min(Math.max(0, deadlineMs - Date.now()), MAX_TIMEOUT_MS);
+    this.expiryTimer = setTimeout(() => (deadlineMs <= Date.now() ? this.logout() : this.armExpiry(deadlineMs)), delay);
+  }
+
   private set(session: Session | null): void {
     if (this.expiryTimer) clearTimeout(this.expiryTimer);
     this.expiryTimer = null;
@@ -86,7 +93,7 @@ export class AuthService {
     if (session) {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       // Al vencer, se cierra la sesión sin esperar a un 401 del backend (M-02).
-      this.expiryTimer = setTimeout(() => this.logout(), Math.max(0, session.deadlineMs - Date.now()));
+      this.armExpiry(session.deadlineMs);
     } else {
       sessionStorage.removeItem(STORAGE_KEY);
     }

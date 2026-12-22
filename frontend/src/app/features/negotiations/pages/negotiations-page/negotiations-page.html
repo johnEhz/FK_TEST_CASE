@@ -6,7 +6,7 @@
 
   <div class="field">
     <label for="status-filter">Filtrar por estado</label>
-    <select id="status-filter" [value]="status() ?? ''" (change)="setStatus($any($event.target).value)">
+    <select #statusSelect id="status-filter" [value]="status() ?? ''" (change)="setStatus(statusSelect.value)">
       <option value="">Todos</option>
       @for (s of statuses; track s) {
         <option [value]="s">{{ s | negotiationStatus }}</option>
