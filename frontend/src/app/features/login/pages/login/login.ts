@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { Icon } from '../../../../shared/components/icon/icon';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
 import { LoginCredentials, LoginForm } from '../../components/login-form/login-form';
 import { LoginUser } from '../../components/login-form/login-user';
@@ -10,7 +11,7 @@ import { LoginUser } from '../../components/login-form/login-user';
 /** Ingreso de desarrollo con un usuario de cada rol (RF-F1). Las contraseñas no se guardan en el código. */
 @Component({
   selector: 'app-login',
-  imports: [LoginForm, ErrorAlert],
+  imports: [LoginForm, ErrorAlert, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.html',
   styleUrl: './login.css',

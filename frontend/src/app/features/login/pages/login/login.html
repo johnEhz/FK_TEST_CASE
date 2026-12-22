@@ -1,9 +1,33 @@
-<section class="card narrow" aria-labelledby="login-title">
-  <h1 id="login-title">Ingresar</h1>
-  <app-login-form [users]="users" [loading]="loading()" (submitted)="submit($event)" />
-  <div aria-live="polite">
-    @if (error(); as e) {
-      <app-error-alert [error]="e" />
-    }
-  </div>
-</section>
+<div class="split">
+  <aside class="hero">
+    <p class="hero-brand"><span class="hero-mark"><app-icon name="logo" /></span>Pronto pago</p>
+    <p class="hero-title" aria-hidden="true">Bienvenido de nuevo</p>
+    <p class="hero-sub">Cobre sus facturas aprobadas antes del vencimiento.</p>
+    <ul class="benefits">
+      <li>
+        <span class="benefit-icon"><app-icon name="bolt" /></span>
+        <span><strong>Adelante sus facturas</strong>Reciba el dinero hoy, sin esperar la fecha de vencimiento.</span>
+      </li>
+      <li>
+        <span class="benefit-icon"><app-icon name="gauge" /></span>
+        <span><strong>Cupo del pagador en tiempo real</strong>Vea cuánto queda disponible antes de simular.</span>
+      </li>
+      <li>
+        <span class="benefit-icon"><app-icon name="shield" /></span>
+        <span><strong>Desembolso seguro</strong>Cada pago se hace una sola vez y queda registrado.</span>
+      </li>
+    </ul>
+  </aside>
+  <section class="panel" aria-labelledby="login-title">
+    <div class="panel-box">
+      <h1 id="login-title">Ingresar a Pronto pago</h1>
+      <p class="meta">Elija su usuario de demostración e ingrese la contraseña.</p>
+      <app-login-form [users]="users" [loading]="loading()" (submitted)="submit($event)" />
+      <div aria-live="polite">
+        @if (error(); as e) {
+          <app-error-alert [error]="e" />
+        }
+      </div>
+    </div>
+  </section>
+</div>
