@@ -3,13 +3,16 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, skip } from 'rxjs';
 
+import { DisplayError, toDisplayError } from './core/api/api-error';
+import { Role } from './core/api/models';
 import { AuthService } from './core/auth/auth.service';
+import { RoleSwitcher } from './shared/components/role-switcher/role-switcher';
 import { Icon } from './shared/components/icon/icon';
 import { RouteTitlePipe } from './shared/pipes/route-title-pipe';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, RouteTitlePipe],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, RouteTitlePipe, RoleSwitcher],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -19,6 +22,26 @@ export class App {
   private readonly router = inject(Router);
   /** URL actual, para la miga de pan. */
   protected readonly url = signal(this.router.url);
+
+  protected readonly switching = signal(false);
+  protected readonly switchError = signal<DisplayError | null>(null);
+
+  /** Cambia el rol activo (ADR-021) y va a la ruta inicial del rol nuevo. El backend decide si se permite. */
+  protected switchRole(role: Role): void {
+    if (this.switching()) return;
+    this.switching.set(true);
+    this.switchError.set(null);
+    this.auth.switchRole(role).subscribe({
+      next: (r) => {
+        this.switching.set(false);
+        void this.router.navigateByUrl(this.auth.homeFor(r.activeRole));
+      },
+      error: (err: unknown) => {
+        this.switching.set(false);
+        this.switchError.set(toDisplayError(err));
+      },
+    });
+  }
 
   constructor() {
     this.router.events

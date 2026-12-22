@@ -12,3 +12,5 @@ export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', {
 });
 
 export const LOGIN_PATH = '/api/v1/auth/login';
+export const SWITCH_ROLE_PATH = '/api/v1/auth/switch-role';
+export const DEMO_USERS_PATH = '/api/v1/auth/demo-users';

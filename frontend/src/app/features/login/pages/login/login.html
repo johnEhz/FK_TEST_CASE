@@ -1,33 +1,39 @@
-<div class="split">
-  <aside class="hero">
-    <p class="hero-brand"><span class="hero-mark"><app-icon name="logo" /></span>Pronto pago</p>
-    <p class="hero-title" aria-hidden="true">Bienvenido de nuevo</p>
-    <p class="hero-sub">Cobre sus facturas aprobadas antes del vencimiento.</p>
-    <ul class="benefits">
-      <li>
-        <span class="benefit-icon"><app-icon name="bolt" /></span>
-        <span><strong>Adelante sus facturas</strong>Reciba el dinero antes del vencimiento.</span>
-      </li>
-      <li>
-        <span class="benefit-icon"><app-icon name="gauge" /></span>
-        <span><strong>Cupo disponible a la vista</strong>Vea cuánto queda disponible antes de simular.</span>
-      </li>
-      <li>
-        <span class="benefit-icon"><app-icon name="shield" /></span>
-        <span><strong>Desembolso seguro</strong>Cada pago se hace una sola vez y queda registrado.</span>
-      </li>
-    </ul>
-  </aside>
-  <section class="panel" aria-labelledby="login-title">
-    <div class="panel-box">
-      <h1 id="login-title">Ingresar a Pronto pago</h1>
-      <p class="meta">Elija su usuario de demostración e ingrese la contraseña.</p>
-      <app-login-form [users]="users" [loading]="loading()" (submitted)="submit($event)" />
-      <div aria-live="polite">
-        @if (error(); as e) {
-          <app-error-alert [error]="e" />
+<div class="stage">
+  <div class="split">
+    <aside class="hero">
+      <p class="hero-brand"><span class="hero-mark"><app-icon name="logo" /></span>Pronto pago</p>
+      <p class="hero-title" aria-hidden="true">Bienvenido de nuevo</p>
+      <p class="hero-sub">Cobre sus facturas aprobadas antes del vencimiento.</p>
+      <ul class="benefits">
+        <li>
+          <span class="benefit-icon"><app-icon name="bolt" /></span>
+          <span><strong>Adelante sus facturas</strong>Reciba el dinero antes del vencimiento.</span>
+        </li>
+        <li>
+          <span class="benefit-icon"><app-icon name="gauge" /></span>
+          <span><strong>Cupo disponible a la vista</strong>Vea cuánto queda disponible antes de simular.</span>
+        </li>
+        <li>
+          <span class="benefit-icon"><app-icon name="shield" /></span>
+          <span><strong>Desembolso seguro</strong>Cada pago se hace una sola vez y queda registrado.</span>
+        </li>
+      </ul>
+    </aside>
+    <section class="panel" aria-labelledby="login-title">
+      <div class="panel-box">
+        <h1 id="login-title">Ingresar a Pronto pago</h1>
+        <p class="meta">Elija su usuario de demostración e ingrese la contraseña.</p>
+        @if (users(); as u) {
+          <app-login-form [users]="u" [loading]="loading()" (submitted)="submit($event)" />
+        } @else {
+          <p class="meta" role="status">Cargando cuentas…</p>
         }
+        <div aria-live="polite">
+          @if (error(); as e) {
+            <app-error-alert [error]="e" />
+          }
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </div>
 </div>

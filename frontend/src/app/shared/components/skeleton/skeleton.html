@@ -1,0 +1,9 @@
+<div class="sk" aria-hidden="true">
+  @for (r of rowList(); track r) {
+    <div class="sk-row">
+      @for (c of colList(); track c) {
+        <span class="sk-bar" [class.wide]="c === 0"></span>
+      }
+    </div>
+  }
+</div>

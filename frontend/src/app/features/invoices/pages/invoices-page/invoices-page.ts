@@ -1,21 +1,27 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
-import { CreditView, InvoiceList } from '../../../../core/api/models';
+import { CreditView, InvoiceList, InvoiceStatus } from '../../../../core/api/models';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
 import { CreditStrip } from '../../../../shared/components/credit-strip/credit-strip';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
+import { Paginator } from '../../../../shared/components/paginator/paginator';
+import { Skeleton } from '../../../../shared/components/skeleton/skeleton';
+import { Spinner } from '../../../../shared/components/spinner/spinner';
 import { Steps } from '../../../../shared/components/steps/steps';
+import { enumParam, intParam, listQuery } from '../../../../shared/utils/list-query';
 import { CreditService } from '../../../credit/services/credit.service';
 import { NegotiationsService } from '../../../negotiations/services/negotiations.service';
+import { INVOICE_STATUSES, InvoicesFilter } from '../../components/invoices-filter/invoices-filter';
 import { InvoiceTable } from '../../components/invoice-table/invoice-table';
 import { InvoicesService } from '../../services/invoices.service';
 import { MAX_SELECTION } from './max-selection';
+
+export const PAGE_SIZE = 20;
 
 /**
  * Facturas del proveedor con elegibilidad del backend (RF-F2) y cupo visible (RF-F6).
@@ -23,7 +29,7 @@ import { MAX_SELECTION } from './max-selection';
  */
 @Component({
   selector: 'app-invoices-page',
-  imports: [CreditPanel, CreditStrip, ErrorAlert, InvoiceTable, Steps],
+  imports: [CreditPanel, CreditStrip, ErrorAlert, InvoicesFilter, InvoiceTable, Paginator, Skeleton, Spinner, Steps],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './invoices-page.html',
   styleUrl: './invoices-page.css',
@@ -35,6 +41,7 @@ export class InvoicesPage implements OnInit {
   private readonly keys = inject(IdempotencyKeyStore);
   private readonly quotes = inject(QuoteStore);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly simulating = signal(false);
   readonly simError = signal<DisplayError | null>(null);
   readonly max = MAX_SELECTION;
@@ -42,25 +49,84 @@ export class InvoicesPage implements OnInit {
   readonly credit = signal<CreditView | null>(null);
   readonly loading = signal(false);
   readonly error = signal<DisplayError | null>(null);
+  readonly status = signal<InvoiceStatus | null>(null);
+  readonly eligibleOnly = signal(false);
+  readonly page = signal(1);
+  readonly pageSize = signal(PAGE_SIZE);
+  readonly emptyText = computed(() => {
+    if (this.eligibleOnly() && this.status()) return 'No hay facturas elegibles con ese estado.';
+    if (this.eligibleOnly()) return 'No hay facturas elegibles.';
+    if (this.status()) return 'No hay facturas con ese estado.';
+    return 'No tiene facturas.';
+  });
   readonly selected = signal<ReadonlySet<string>>(new Set());
   readonly selectedCount = computed(() => this.selected().size);
   readonly limitReached = computed(() => this.selected().size >= MAX_SELECTION);
   readonly simulateLabel = computed(() => (this.simulating() ? 'Simulando…' : 'Simular'));
 
   ngOnInit(): void {
+    const q = this.route.snapshot.queryParamMap;
+    this.status.set(enumParam(q, 'status', INVOICE_STATUSES));
+    this.eligibleOnly.set(q.get('eligible') === 'true');
+    this.page.set(intParam(q, 'page', 1, 1, 100000));
+    this.pageSize.set(intParam(q, 'pageSize', PAGE_SIZE, 1, 100));
     this.load();
   }
 
+  /** Recarga la lista y el cupo (Actualizar, reintento). */
   load(): void {
+    this.loadCredit();
+    this.loadInvoices();
+  }
+
+  setStatus(value: string): void {
+    this.status.set(value ? (value as InvoiceStatus) : null);
+    this.page.set(1);
+    this.loadInvoices();
+  }
+
+  setEligibleOnly(value: boolean): void {
+    this.eligibleOnly.set(value);
+    this.page.set(1);
+    this.loadInvoices();
+  }
+
+  go(page: number): void {
+    if (page < 1) return;
+    this.page.set(page);
+    this.loadInvoices();
+  }
+
+  setPageSize(size: number): void {
+    this.pageSize.set(size);
+    this.page.set(1);
+    this.loadInvoices();
+  }
+
+  private loadCredit(): void {
+    this.credits.get().subscribe({
+      next: (credit) => this.credit.set(credit),
+      error: (err: unknown) => this.error.set(toDisplayError(err)),
+    });
+  }
+
+  private loadInvoices(): void {
     this.loading.set(true);
     this.error.set(null);
-    forkJoin({ invoices: this.invoicesApi.list(), credit: this.credits.get() }).subscribe({
-      next: ({ invoices, credit }) => {
+    this.syncUrl();
+    const query = { status: this.status(), eligible: this.eligibleOnly() ? true : null, page: this.page(), pageSize: this.pageSize() };
+    this.invoicesApi.list(query).subscribe({
+      next: (invoices) => {
+        // Página más allá de la última (p. ej. URL vieja): se vuelve a la última que existe.
+        if (invoices.items.length === 0 && invoices.totalPages > 0 && this.page() > invoices.totalPages) {
+          this.page.set(invoices.totalPages);
+          this.loadInvoices();
+          return;
+        }
         this.invoices.set(invoices);
-        this.credit.set(credit);
-        // Conserva solo la selección que sigue siendo elegible según el backend.
-        const eligible = new Set(invoices.items.filter((i) => i.eligible).map((i) => i.id));
-        this.selected.update((s) => new Set([...s].filter((id) => eligible.has(id))));
+        // La selección sobrevive al cambio de página. Solo se quita lo visible que dejó de ser elegible.
+        const ineligibleHere = new Set(invoices.items.filter((i) => !i.eligible).map((i) => i.id));
+        this.selected.update((s) => new Set([...s].filter((id) => !ineligibleHere.has(id))));
         this.loading.set(false);
       },
       error: (err: unknown) => {
@@ -70,6 +136,13 @@ export class InvoicesPage implements OnInit {
     });
   }
 
+  private syncUrl(): void {
+    const queryParams = listQuery(
+      { status: this.status(), page: this.page(), pageSize: this.pageSize(), eligibleOnly: this.eligibleOnly() },
+      PAGE_SIZE,
+    );
+    void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+  }
   isSelected(id: string): boolean {
     return this.selected().has(id);
   }

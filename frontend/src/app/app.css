@@ -27,7 +27,7 @@
 }
 .logout:hover { background: var(--err-bg); color: var(--err-fg); }
 .content { min-width: 0; display: flex; flex-direction: column; }
-.topbar { display: flex; align-items: center; gap: 12px; padding: 22px 32px 6px; }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 22px 32px 6px; width: 100%; max-width: var(--content-max); margin-inline: auto; }
 .heading { flex: 1; min-width: 0; }
 .crumbs { margin: 0; font-size: 0.85rem; color: var(--muted); }
 .hello { margin: 2px 0 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
@@ -53,4 +53,13 @@
     color: var(--muted); font-size: 0.75rem; font-weight: 700; text-decoration: none;
   }
   .tabs a.active { color: var(--deep); background: var(--primary-soft); }
+}
+/* ADR-021: cambio de rol. En escritorio va en el menu lateral; en movil, bajo la cabecera. */
+.role-mobile { display: none; }
+.side-foot app-role-switcher { padding: 0 4px; }
+.switch-error { margin: 0 32px 8px; padding: 10px 14px; border-radius: 12px; background: var(--err-bg); color: var(--err-fg); font-weight: 600; }
+@media (max-width: 860px) {
+  .role-mobile { display: block; padding: 0 16px 8px; }
+  .side-foot app-role-switcher { display: none; }
+  .switch-error { margin: 0 16px 8px; }
 }

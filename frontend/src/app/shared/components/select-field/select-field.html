@@ -1,0 +1,29 @@
+<span class="lbl" [id]="uid + '-lbl'">{{ label() }}</span>
+<div class="wrap">
+  <button type="button" class="trigger" role="combobox" [id]="uid + '-btn'"
+          aria-haspopup="listbox" [attr.aria-expanded]="open()" [attr.aria-controls]="uid + '-list'"
+          [attr.aria-activedescendant]="activeId()" [attr.aria-labelledby]="uid + '-lbl ' + uid + '-val'"
+          (click)="toggle()" (keydown)="onKeydown($event)">
+    @if (selected(); as s) {
+      @if (s.tone) {
+        <span class="dot" [attr.data-tone]="s.tone" aria-hidden="true"></span>
+      }
+      <span class="val" [id]="uid + '-val'">{{ s.label }}</span>
+    }
+    <svg class="chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" /></svg>
+  </button>
+  @if (open()) {
+    <ul class="menu" role="listbox" [id]="uid + '-list'" [attr.aria-labelledby]="uid + '-lbl'" tabindex="-1">
+      @for (o of options(); track o.value; let i = $index) {
+        <li class="opt" role="option" [id]="uid + '-o' + i" [attr.aria-selected]="o.value === value()"
+            [class.active]="i === activeIndex()" [class.chosen]="o.value === value()"
+            (mousedown)="$event.preventDefault()" (click)="choose(i)" (mousemove)="activeIndex.set(i)">
+          @if (o.tone) {
+            <span class="dot" [attr.data-tone]="o.tone" aria-hidden="true"></span>
+          }
+          <span>{{ o.label }}</span>
+        </li>
+      }
+    </ul>
+  }
+</div>

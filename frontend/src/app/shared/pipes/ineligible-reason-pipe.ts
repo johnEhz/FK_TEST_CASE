@@ -9,6 +9,7 @@ const LABELS: Record<InvoiceReasonCode, string> = {
   TERM_TOO_SHORT: 'El plazo es menor a 10 días.',
   TERM_TOO_LONG: 'El plazo es mayor a 120 días.',
   AMOUNT_BELOW_MINIMUM: 'El valor es menor a 100,00.',
+  INVOICE_PAST_DUE: 'La factura ya venció.',
   DUPLICATE_IN_BATCH: 'La factura está repetida en la selección.',
 };
 

@@ -49,4 +49,34 @@ describe('InvoiceTable', () => {
   it('label_Casilla_TieneEtiquetaAsociada', () => {
     expect(el().querySelector('label[for="sel-INV-001"]')?.textContent).toContain('Seleccionar INV-001');
   });
+
+  it('render_Insignia_ElegibleVerdeYNoElegibleAmbar', () => {
+    const pills = Array.from(el().querySelectorAll<HTMLElement>('.pill'));
+    expect(pills.map((p) => p.textContent?.trim())).toEqual(['Elegible', 'No elegible']);
+    expect(pills[0].dataset['tone']).toBe('ok');
+    expect(pills[1].dataset['tone']).toBe('warn');
+  });
+
+  it('render_Vencida_MuestraInsigniaVencidaYPlazoSinSignoMenos', () => {
+    fixture.componentRef.setInput('invoices', [
+      { id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', termDays: -250, eligible: false,
+        ineligibleReasons: [{ code: 'INVOICE_PAST_DUE', message: 'La factura ya venció.' }] },
+    ]);
+    fixture.detectChanges();
+    expect(el().querySelector('.pill')!.textContent).toContain('Vencida');
+    expect(el().textContent).toContain('Venció hace 250 días');
+    expect(el().textContent).not.toContain('-250');
+    expect(el().querySelector('[role="tooltip"]')!.textContent).toContain('La factura ya venció.');
+  });
+
+  it('render_Motivos_VanEnTooltipNoDebajoDeLaFila', () => {
+    expect(el().querySelectorAll('app-tooltip').length).toBe(1);
+    expect(el().querySelector('app-tooltip [role="tooltip"]')!.textContent).toContain('El plazo es menor a 10 días.');
+    expect(el().querySelector('.inv-why')).toBeNull();
+  });
+
+  it('render_Elegible_NoTieneTooltipNiMotivos', () => {
+    const first = el().querySelector('.inv-row')!;
+    expect(first.querySelector('app-tooltip')).toBeNull();
+  });
 });

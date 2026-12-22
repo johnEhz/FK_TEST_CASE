@@ -21,19 +21,34 @@
 <section class="card list-card" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
   <div class="row-between page-head">
     <h1 id="inv-title">Sus facturas</h1>
-    <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Actualizar</button>
+    <button type="button" class="btn btn-secondary btn-inline" (click)="load()" [disabled]="loading()">
+      @if (loading()) {
+        <app-spinner />
+      }
+      Actualizar
+    </button>
+  </div>
+  <div class="toolbar">
+    <app-invoices-filter [status]="status()" [eligibleOnly]="eligibleOnly()" (statusChange)="setStatus($event)"
+                         (eligibleChange)="setEligibleOnly($event)" />
   </div>
   @if (invoices(); as list) {
     @if (list.items.length === 0) {
-      <p>No tiene facturas.</p>
+      <p>{{ emptyText() }}</p>
     } @else {
       <p class="meta">
-        Fecha valor: {{ list.valueDate }}. {{ list.items.length }} facturas cargadas. Elegidas: {{ selectedCount() }} de
+        Fecha valor: {{ list.valueDate }}. {{ list.totalItems }} facturas. Elegidas: {{ selectedCount() }} de
         {{ max }} como máximo.
       </p>
-      <app-invoice-table [invoices]="list.items" [selected]="selected()" [limitReached]="limitReached()"
-                         (toggled)="toggle($event)" />
+      <div [class.dim]="loading()">
+        <app-invoice-table [invoices]="list.items" [selected]="selected()" [limitReached]="limitReached()"
+                           (toggled)="toggle($event)" />
+      </div>
+      <app-paginator [page]="list.page" [pageSize]="list.pageSize" [totalItems]="list.totalItems" [totalPages]="list.totalPages"
+                     [loading]="loading()" noun="facturas" (pageChange)="go($event)" (pageSizeChange)="setPageSize($event)" />
     }
+  } @else if (loading()) {
+    <app-skeleton [rows]="6" [cols]="5" />
   }
   <div aria-live="polite" class="live">
     @if (simError(); as e) {
@@ -41,7 +56,6 @@
     }
   </div>
 </section>
-
 @if (credit(); as c) {
   <details class="card credit-details">
     <summary>Ver detalle del cupo</summary>

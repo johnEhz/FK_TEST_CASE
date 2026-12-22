@@ -1,0 +1,10 @@
+<nav class="pager" aria-label="Paginación">
+  <p class="summary">Página {{ page() }} de {{ totalPages() }} · {{ totalItems() }} {{ noun() }}</p>
+  <div class="controls">
+    <app-select-field label="Por página" [options]="sizeOptions()" [value]="pageSize().toString()" (valueChange)="onSize($event)" />
+    <div class="btns">
+      <button type="button" class="btn btn-secondary" (click)="pageChange.emit(page() - 1)" [disabled]="loading() || page() <= 1">Anterior</button>
+      <button type="button" class="btn btn-secondary" (click)="pageChange.emit(page() + 1)" [disabled]="loading() || page() >= totalPages()">Siguiente</button>
+    </div>
+  </div>
+</nav>

@@ -1,1 +1,2 @@
 :host { display: block; }
+.dim { opacity: 0.55; transition: opacity 0.15s; }

@@ -1,5 +1,4 @@
+import { AccountOption } from '../../../../shared/components/account-picker/account-picker';
+
 /** Usuario de desarrollo que se ofrece en la lista. */
-export interface LoginUser {
-  email: string;
-  label: string;
-}
+export type LoginUser = AccountOption;

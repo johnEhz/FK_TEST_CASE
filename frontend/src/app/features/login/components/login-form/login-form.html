@@ -1,11 +1,7 @@
 <form (ngSubmit)="submit()" #f="ngForm">
   <div class="field">
-    <label for="email">Usuario</label>
-    <select id="email" name="email" [(ngModel)]="email" required>
-      @for (u of users(); track u.email) {
-        <option [value]="u.email">{{ u.email }} ({{ u.label }})</option>
-      }
-    </select>
+    <span id="account-label">Usuario</span>
+    <app-account-picker [accounts]="users()" [(email)]="email" [(role)]="role" />
   </div>
   <div class="field">
     <label for="password">Contraseña</label>

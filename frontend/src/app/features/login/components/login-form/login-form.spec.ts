@@ -10,35 +10,49 @@ describe('LoginForm', () => {
     await TestBed.configureTestingModule({ imports: [LoginForm] }).compileComponents();
     fixture = TestBed.createComponent(LoginForm);
     fixture.componentRef.setInput('users', [
-      { email: 'a@demo.test', label: 'Proveedor' },
-      { email: 'b@demo.test', label: 'Operador' },
+      { email: 'a@demo.test', roles: ['SUPPLIER'] },
+      { email: 'b@demo.test', roles: ['OPERATOR'] },
     ]);
     fixture.detectChanges();
     await fixture.whenStable();
   });
 
-  it('submit_ConClave_EmiteUsuarioInicialYClave', async () => {
-    const sent: LoginCredentials[] = [];
-    fixture.componentInstance.submitted.subscribe((c) => sent.push(c));
+  async function typePassword(value: string) {
     const pwd = el().querySelector<HTMLInputElement>('#password')!;
-    pwd.value = 'x';
+    pwd.value = value;
     pwd.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     await fixture.whenStable();
+  }
+
+  it('submit_ConClave_EmiteUsuarioInicialRolYClave', async () => {
+    const sent: LoginCredentials[] = [];
+    fixture.componentInstance.submitted.subscribe((c) => sent.push(c));
+    await typePassword('x');
     el().querySelector('form')!.dispatchEvent(new Event('submit'));
-    expect(sent).toEqual([{ email: 'a@demo.test', password: 'x' }]);
+    expect(sent).toEqual([{ email: 'a@demo.test', password: 'x', role: 'SUPPLIER' }]);
+  });
+
+  it('submit_OtraCuentaElegida_EmiteEsaCuenta', async () => {
+    const sent: LoginCredentials[] = [];
+    fixture.componentInstance.submitted.subscribe((c) => sent.push(c));
+    el().querySelectorAll<HTMLElement>('.acct')[1].click();
+    await typePassword('y');
+    el().querySelector('form')!.dispatchEvent(new Event('submit'));
+    expect(sent).toEqual([{ email: 'b@demo.test', password: 'y', role: 'OPERATOR' }]);
   });
 
   it('submitLabel_Cargando_MuestraIngresando', () => {
-    expect(el().querySelector('button')!.textContent).toContain('Ingresar');
+    const btn = () => el().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(btn().textContent).toContain('Ingresar');
     fixture.componentRef.setInput('loading', true);
     fixture.detectChanges();
-    expect(el().querySelector('button')!.textContent).toContain('Ingresando…');
-    expect(el().querySelector('button')!.disabled).toBe(true);
+    expect(btn().textContent).toContain('Ingresando…');
+    expect(btn().disabled).toBe(true);
   });
 
   it('label_Controles_QuedanAsociados', () => {
-    expect(el().querySelector('label[for="email"]')).not.toBeNull();
+    expect(el().querySelector('[role="radiogroup"][aria-label]')).not.toBeNull();
     expect(el().querySelector('label[for="password"]')).not.toBeNull();
   });
 });

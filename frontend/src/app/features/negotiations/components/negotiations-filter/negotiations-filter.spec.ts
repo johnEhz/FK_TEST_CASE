@@ -4,6 +4,7 @@ import { NegotiationsFilter } from './negotiations-filter';
 
 describe('NegotiationsFilter', () => {
   let fixture: ComponentFixture<NegotiationsFilter>;
+  const el = () => fixture.nativeElement as HTMLElement;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({ imports: [NegotiationsFilter] }).compileComponents();
@@ -12,19 +13,22 @@ describe('NegotiationsFilter', () => {
     fixture.detectChanges();
   });
 
-  it('change_EstadoElegido_EmiteElValor', () => {
+  it('click_EstadoElegido_EmiteElValor', () => {
     const values: string[] = [];
     fixture.componentInstance.changed.subscribe((v) => values.push(v));
-    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('#status-filter')!;
-    select.value = 'CONFIRMED';
-    select.dispatchEvent(new Event('change'));
+    el().querySelector<HTMLButtonElement>('.trigger')!.click();
+    fixture.detectChanges();
+    const options = Array.from(el().querySelectorAll<HTMLElement>('[role="option"]'));
+    options.find((o) => o.textContent?.includes('Confirmada'))!.click();
     expect(values).toEqual(['CONFIRMED']);
   });
 
   it('render_Opciones_TraduceEstadosYTieneEtiqueta', () => {
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('label[for="status-filter"]')).not.toBeNull();
-    expect(el.textContent).toContain('Cotizada');
-    expect(el.textContent).toContain('Confirmada');
+    el().querySelector<HTMLButtonElement>('.trigger')!.click();
+    fixture.detectChanges();
+    expect(el().querySelector('.lbl')!.textContent).toContain('Filtrar por estado');
+    expect(el().querySelector('select')).toBeNull();
+    expect(el().textContent).toContain('Cotizada');
+    expect(el().textContent).toContain('Confirmada');
   });
 });

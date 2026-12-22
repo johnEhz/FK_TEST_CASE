@@ -1,0 +1,11 @@
+@if (roles().length > 1) {
+  <div class="switcher" role="group" aria-label="Rol activo">
+    <span class="lbl" aria-hidden="true">Rol:</span>
+    <div class="seg-group">
+      @for (r of roles(); track r) {
+        <button type="button" class="seg" [class.on]="r === active()" [attr.aria-pressed]="r === active()"
+                [disabled]="busy()" (click)="pick(r)">{{ r | role }}</button>
+      }
+    </div>
+  </div>
+}

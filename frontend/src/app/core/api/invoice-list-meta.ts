@@ -1,6 +1,6 @@
-import { ResponseMeta } from './response-meta';
+import { PageMeta } from './page-meta';
 
-/** Metadatos de GET /invoices (sin paginar): agrega la fecha valor. */
-export interface InvoiceListMeta extends ResponseMeta {
+/** Metadatos de GET /invoices (paginada, ADR-022): agrega la fecha valor. */
+export interface InvoiceListMeta extends PageMeta {
   valueDate: string;
 }

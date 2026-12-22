@@ -14,6 +14,7 @@
         }
       </nav>
       <div class="side-foot">
+        <app-role-switcher [roles]="s.roles" [active]="s.role" [busy]="switching()" (changed)="switchRole($event)" />
         <p class="user"><span class="user-role">{{ s.role === 'SUPPLIER' ? 'Proveedor' : 'Operador' }}</span>{{ s.email }}</p>
         <button type="button" class="logout" (click)="auth.logout()"><app-icon name="logout" />Cerrar sesión</button>
       </div>
@@ -30,6 +31,14 @@
           <app-icon name="logout" />
         </button>
       </header>
+      <div class="role-mobile">
+        <app-role-switcher [roles]="s.roles" [active]="s.role" [busy]="switching()" (changed)="switchRole($event)" />
+      </div>
+      <div aria-live="polite">
+        @if (switchError(); as e) {
+          <p class="switch-error" role="alert">{{ e.message }} @if (e.correlationId) {<span class="meta">({{ e.correlationId }})</span>}</p>
+        }
+      </div>
       <main id="main" tabindex="-1">
         <router-outlet />
       </main>
