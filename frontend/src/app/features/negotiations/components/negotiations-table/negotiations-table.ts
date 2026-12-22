@@ -1,14 +1,14 @@
 import { CurrencyPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { NegotiationPage } from '../../../../core/api/models';
+import { NegotiationSummary } from '../../../../core/api/models';
 import { BusinessDatePipe } from '../../../../shared/pipes/business-date-pipe';
 import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-status-pipe';
 
 /**
- * Tabla de negociaciones con paginación (RF-05, RF-08). Componente de presentación: muestra los
- * valores del backend y emite el número de página pedido.
+ * Tabla de negociaciones (RF-05, RF-08). Componente de presentación: muestra los valores del backend.
+ * La paginación vive en `app-paginator`, en la página.
  */
 @Component({
   selector: 'app-negotiations-table',
@@ -18,8 +18,6 @@ import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-stat
   styleUrl: './negotiations-table.css',
 })
 export class NegotiationsTable {
-  readonly data = input.required<NegotiationPage>();
+  readonly items = input.required<NegotiationSummary[]>();
   readonly isOperator = input(false);
-  readonly loading = input(false);
-  readonly pageChange = output<number>();
 }

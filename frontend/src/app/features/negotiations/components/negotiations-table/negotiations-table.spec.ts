@@ -18,7 +18,7 @@ describe('NegotiationsTable', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({ imports: [NegotiationsTable], providers: [provideRouter([])] }).compileComponents();
     fixture = TestBed.createComponent(NegotiationsTable);
-    fixture.componentRef.setInput('data', data);
+    fixture.componentRef.setInput('items', data.items);
   });
 
   it('render_Operador_MuestraProveedorYAvisoDeAtencion', () => {
@@ -33,15 +33,5 @@ describe('NegotiationsTable', () => {
     fixture.detectChanges();
     expect(el().textContent).not.toContain('S-002');
     expect(el().textContent).not.toContain('Requiere atención');
-  });
-
-  it('click_Paginacion_EmitePaginaAnteriorYSiguiente', () => {
-    fixture.detectChanges();
-    const pages: number[] = [];
-    fixture.componentInstance.pageChange.subscribe((p) => pages.push(p));
-    const [prev, next] = Array.from(el().querySelectorAll<HTMLButtonElement>('.actions button'));
-    prev.click();
-    next.click();
-    expect(pages).toEqual([1, 3]);
   });
 });
