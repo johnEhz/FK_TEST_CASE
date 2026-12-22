@@ -1,0 +1,17 @@
+[1280] login select: proveedor2@demo.test
+[1280] submit: ok
+[1280] url: http://localhost:14200/invoices
+[1280] fuente cargada Manrope: true | faces: Manrope:loaded
+[1280] overflow-x lista: 0
+[1280] fin de lista: {"scrollY":0,"vh":900,"fixedBars":[],"lowestContentBottom":663,"bodyPadBottom":"0px"}
+[1280] marca INV-010: ok
+[1280] marca INV-011: ok
+[1280] simular: ok
+[1280] url: http://localhost:14200/quote
+[1280] overflow-x cotizacion: 0
+[1280] tabla: {"display":"table-row","theadClip":"static","tableW":702,"wrapScroll":0,"cells":["INV-010|","$7,500.00|Valor","49|Plazo (días)","10.50%|Tasa anual","$107.19|Descuento","$37.50|Comisión","$7,355.31|Neto"],"thValueClass":"num"}
+[1280] numeros en la cotizacion: Saltar al contenido Pronto pago Facturas Negociaciones proveedor2@demo.test · Proveedor Cerrar sesión Paso 1 Elegir facturas Paso 2 Revisar cotización Paso 3 Confirmar Cotización Esta cotización vence en 14:57 Fecha valor: 2026-03-02. Estado: Cotizada. Desglose por factura Factura Valor Plazo (días) Tasa anual Descuento Comisión Neto INV-010 $7,500.00 49 10.50% $107.19 $37.50 $7,355.31 INV-011 $30,000.00 44 10.50% $385.00 $150.00 $29,465.00 Total de la cotización Valor de las facturas $37,500.00 Descuento $492.19 Comisión $187.50 Recibes $36,820.31 Confirmar negociación Volver a facturas Cupo 
+[1280] fin de cotizacion: {"scrollY":0,"vh":900,"fixedBars":[],"lowestContentBottom":750,"bodyPadBottom":"0px"}
+[1280] estado lector (lecturas de "Estado:") en cotizacion: 1 / oculto: 2
+[1280] texto oculto: Desglose por factura || Total de la cotización
+[1280] fuentes de red: ["200 font/woff2 http://localhost:14200/media/Manrope-VariableFont_wght-ETLV5QWN.woff2"]

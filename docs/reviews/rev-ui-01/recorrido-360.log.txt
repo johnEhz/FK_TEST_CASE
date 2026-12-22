@@ -1,0 +1,17 @@
+[360] login select: proveedor2@demo.test
+[360] submit: ok
+[360] url: http://localhost:14200/invoices
+[360] fuente cargada Manrope: true | faces: Manrope:loaded
+[360] overflow-x lista: 0
+[360] fin de lista: {"scrollY":153,"vh":740,"fixedBars":[{"c":"mobile-bar","top":675,"h":65}],"lowestContentBottom":871,"bodyPadBottom":"120px"}
+[360] marca INV-010: ok
+[360] marca INV-011: ok
+[360] simular: ok
+[360] url: http://localhost:14200/quote
+[360] overflow-x cotizacion: 0
+[360] tabla: {"display":"block","theadClip":"absolute","tableW":334,"wrapScroll":0,"cells":["INV-010|","$7,500.00|Valor","49|Plazo (días)","10.50%|Tasa anual","$107.19|Descuento","$37.50|Comisión","$7,355.31|Neto"],"thValueClass":"num"}
+[360] numeros en la cotizacion: Saltar al contenido Pronto pago Menú Paso 2 de 3: Revisar cotización Cotización Esta cotización vence en 14:57 Fecha valor: 2026-03-02. Estado: Cotizada. Desglose por factura Factura Valor Plazo (días) Tasa anual Descuento Comisión Neto INV-010 $7,500.00 49 10.50% $107.19 $37.50 $7,355.31 INV-011 $30,000.00 44 10.50% $385.00 $150.00 $29,465.00 Total de la cotización Valor de las facturas $37,500.00 Descuento $492.19 Comisión $187.50 Recibes $36,820.31 Confirmar negociación Volver a facturas Cupo Cupo del pagador $50,000.00 Disponible del pagador $50,000.00 Su límite Sin límite propio Su reserv
+[360] fin de cotizacion: {"scrollY":976,"vh":740,"fixedBars":[{"c":"actions","top":623,"h":117}],"lowestContentBottom":730,"bodyPadBottom":"120px"}
+[360] estado lector (lecturas de "Estado:") en cotizacion: 1 / oculto: 2
+[360] texto oculto: Desglose por factura || Total de la cotización
+[360] fuentes de red: ["200 font/woff2 http://localhost:14200/media/Manrope-VariableFont_wght-ETLV5QWN.woff2"]
