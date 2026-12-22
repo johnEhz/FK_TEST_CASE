@@ -1,0 +1,9 @@
+:host { display: block; }
+.totals { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 20px; }
+dl { margin: 0; }
+dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+dt { color: var(--muted); }
+dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.receive { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--border); align-items: baseline; }
+.receive dt { color: var(--fg); font-weight: 700; }
+.receive dd { color: var(--primary); font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }

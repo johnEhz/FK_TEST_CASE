@@ -18,10 +18,12 @@ import { QuoteStore } from '../../../../core/services/quote.store';
 import { StoredQuote } from '../../../../core/services/stored-quote';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
+import { Steps } from '../../../../shared/components/steps/steps';
 import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-status-pipe';
 import { CreditService } from '../../../credit/services/credit.service';
 import { QuoteActions } from '../../components/quote-actions/quote-actions';
 import { QuoteHeader } from '../../components/quote-header/quote-header';
+import { QuoteTotals } from '../../components/quote-totals/quote-totals';
 import { ItemsTable } from '../../components/items-table/items-table';
 import { NegotiationsService } from '../../services/negotiations.service';
 import { confirmIntent } from './confirm-intent';
@@ -35,7 +37,7 @@ const RESIMULATE_CODES = new Set(['QUOTE_EXPIRED', 'INVOICES_NOT_ELIGIBLE', 'NOT
  */
 @Component({
   selector: 'app-quote-page',
-  imports: [RouterLink, CreditPanel, ErrorAlert, ItemsTable, QuoteActions, QuoteHeader, NegotiationStatusPipe],
+  imports: [RouterLink, CreditPanel, ErrorAlert, ItemsTable, QuoteActions, QuoteHeader, QuoteTotals, Steps, NegotiationStatusPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quote-page.html',
   styleUrl: './quote-page.css',
