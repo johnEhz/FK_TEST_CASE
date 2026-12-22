@@ -7,18 +7,18 @@ public static class NegotiationDtoMapper
 {
     public static NegotiationDto ToDto(NegotiationView n) => new(
         n.Id.ToString("D"), n.Status, n.SupplierId, Fmt.Date(n.ValueDate), n.CreatedAt, n.ExpiresAt, n.ConfirmedAt,
-        n.Items.Select(ToItem).ToList(), ToTotals(n.Totals), n.PaymentReference, n.DisbursementCycle, n.PaymentUnconfirmed);
+        n.Items.Select(ToItem).ToList(), ToTotals(n.Totals), n.PaymentReference, n.DisbursementCycle, n.PaymentUnconfirmed, ToImpact(n.CreditImpact));
 
     public static NegotiationDto ToDto(Quote q) => new(
         q.Id.ToString("D"), "QUOTED", q.SupplierId, Fmt.Date(q.ValueDate), q.CreatedAt, q.ExpiresAt, null,
-        q.Items.Select(ToItem).ToList(), ToTotals(q.Totals), null, 0, false);
+        q.Items.Select(ToItem).ToList(), ToTotals(q.Totals), null, 0, false, ToImpact(q.CreditImpact));
 
     public static NegotiationDetailDto ToDetail(NegotiationDetailView d)
     {
         var n = d.Negotiation;
         return new NegotiationDetailDto(n.Id.ToString("D"), n.Status, n.SupplierId, Fmt.Date(n.ValueDate), n.CreatedAt, n.ExpiresAt,
             n.ConfirmedAt, n.Items.Select(ToItem).ToList(), ToTotals(n.Totals), n.PaymentReference, n.DisbursementCycle,
-            n.PaymentUnconfirmed, d.Timeline.Select(ToEvent).ToList());
+            n.PaymentUnconfirmed, ToImpact(n.CreditImpact), d.Timeline.Select(ToEvent).ToList());
     }
 
     public static PageView<NegotiationSummaryDto> ToPage(PageView<NegotiationSummary> p) =>
@@ -26,6 +26,12 @@ public static class NegotiationDtoMapper
 
     private static NegotiationSummaryDto ToSummary(NegotiationSummary n) => new(n.Id.ToString("D"), n.Status, n.SupplierId,
         Fmt.Date(n.ValueDate), n.CreatedAt, n.ExpiresAt, n.InvoiceCount, ToTotals(n.Totals), n.PaymentUnconfirmed);
+
+    private static CreditImpactDto? ToImpact(CreditImpact? c) => c is null ? null : new(
+        c.AsOf, Fmt.Money(c.ToReserve), ToProjection(c.Payer), c.Supplier is null ? null : ToProjection(c.Supplier), c.Sufficient);
+
+    private static CreditProjectionDto ToProjection(CreditProjectionData p) =>
+        new(p.Limit is null ? null : Fmt.Money(p.Limit.Value), Fmt.Money(p.AvailableBefore), Fmt.Money(p.AvailableAfter));
 
     private static TimelineEventDto ToEvent(TimelineEvent e) => new(
         e.Sequence, e.OccurredAt, e.Type, e.FromStatus, e.ToStatus, e.Actor, e.CorrelationId, e.Note, e.CreditScope,

@@ -9,7 +9,7 @@ namespace ProntoPago.Application.Negotiations;
 /// <summary>RF-03 confirmar, RF-06 cancelar, RF-04 consultar, RF-05 y RF-08 listar.</summary>
 public sealed class NegotiationService(
     INegotiationOperations negotiations, IIdempotencyScope idempotency, IClock clock, TimeProvider systemClock, BusinessCalendar calendar,
-    ICorrelationContext correlation, IStoredResponseRenderer renderer)
+    ICorrelationContext correlation, IStoredResponseRenderer renderer, CreditImpactService creditImpact)
 {
     public async Task<NegotiationView> ConfirmAsync(
         string supplierId, string id, CancellationToken ct)
@@ -38,9 +38,20 @@ public sealed class NegotiationService(
     private OperatorCommand Operator(string operatorId, string id) =>
         new(ParseId(id), operatorId, clock.Now, systemClock.GetUtcNow(), correlation.Id);
 
-    public async Task<NegotiationDetailView> GetAsync(string role, string? supplierId, string id, CancellationToken ct) =>
-        await negotiations.GetAsync(Scope(role, supplierId), ParseId(id), clock.Now, correlation.Id, ct)
+    public async Task<NegotiationDetailView> GetAsync(string role, string? supplierId, string id, CancellationToken ct)
+    {
+        var detail = await negotiations.GetAsync(Scope(role, supplierId), ParseId(id), clock.Now, correlation.Id, ct)
             ?? throw NegotiationErrors.NotFound();
+        var n = detail.Negotiation;
+        if (n.Status != NegotiationStatuses.Quoted)
+        {
+            return detail;
+        }
+
+        // ADR-024: solo en QUOTED, calculado en cada lectura con los saldos de la base.
+        var impact = await creditImpact.ForAsync(n.SupplierId, n.Totals.Amount, ct);
+        return detail with { Negotiation = n with { CreditImpact = impact } };
+    }
 
     public async Task<PageView<NegotiationSummary>> ListAsync(
         string role, string? supplierId, string? status, int page, int pageSize, CancellationToken ct)
