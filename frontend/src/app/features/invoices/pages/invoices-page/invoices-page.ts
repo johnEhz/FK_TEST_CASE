@@ -1,4 +1,3 @@
-import { CurrencyPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
@@ -10,10 +9,9 @@ import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.s
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
-import { IneligibleReasonPipe } from '../../../../shared/pipes/ineligible-reason-pipe';
-import { InvoiceStatusPipe } from '../../../../shared/pipes/invoice-status-pipe';
 import { CreditService } from '../../../credit/services/credit.service';
 import { NegotiationsService } from '../../../negotiations/services/negotiations.service';
+import { InvoiceTable } from '../../components/invoice-table/invoice-table';
 import { InvoicesService } from '../../services/invoices.service';
 import { MAX_SELECTION } from './max-selection';
 
@@ -23,7 +21,7 @@ import { MAX_SELECTION } from './max-selection';
  */
 @Component({
   selector: 'app-invoices-page',
-  imports: [CurrencyPipe, CreditPanel, ErrorAlert, IneligibleReasonPipe, InvoiceStatusPipe],
+  imports: [CreditPanel, ErrorAlert, InvoiceTable],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './invoices-page.html',
   styleUrl: './invoices-page.css',
@@ -45,6 +43,7 @@ export class InvoicesPage implements OnInit {
   readonly selected = signal<ReadonlySet<string>>(new Set());
   readonly selectedCount = computed(() => this.selected().size);
   readonly limitReached = computed(() => this.selected().size >= MAX_SELECTION);
+  readonly simulateLabel = computed(() => (this.simulating() ? 'Simulando…' : 'Simular'));
 
   ngOnInit(): void {
     this.load();
