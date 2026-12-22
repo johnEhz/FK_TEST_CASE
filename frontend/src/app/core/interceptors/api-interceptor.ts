@@ -32,6 +32,10 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.headers.has('X-Correlation-Id')) headers['X-Correlation-Id'] = crypto.randomUUID();
 
   const token = auth.token();
+  // Sin sesión (p. ej. al cerrar sesión) no se envía nada sin token: evita un 401 inútil (R-06).
+  if (!token && !isLogin) {
+    return throwError(() => new HttpErrorResponse({ status: 401, url: req.url, statusText: 'Sin sesión' }));
+  }
   if (token && !isLogin) headers['Authorization'] = `Bearer ${token}`;
 
   // El ingreso no lleva clave (SUP-11). Toda otra escritura debe declarar su intento lógico:

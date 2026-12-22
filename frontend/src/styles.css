@@ -37,7 +37,8 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; line-height: 1.5; background: var(--bg); }
-:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* R-04: anillo de dos tonos. Naranja (4,4:1 o más sobre claro) con aro blanco interior: sobre el verde, el blanco contrasta 8:1 con el fondo y el naranja 4,7:1 con el blanco. */
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
 .skip-link { position: absolute; left: -9999px; }
 .skip-link:focus { left: 8px; top: 8px; background: var(--card); padding: 8px; z-index: 30; }
 main { padding: 12px 32px 40px; max-width: 1180px; width: 100%; }

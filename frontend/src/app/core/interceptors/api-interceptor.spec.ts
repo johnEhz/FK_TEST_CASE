@@ -45,6 +45,15 @@ describe('apiInterceptor', () => {
     req.flush({});
   });
 
+  it('Get_SinSesion_NoEnviaLaPeticion', () => {
+    token = null;
+    let status = 0;
+    http.get(`${BASE}/api/v1/negotiations`).subscribe({ error: (e) => (status = e.status) });
+    ctrl.expectNone(`${BASE}/api/v1/negotiations`);
+    expect(status).toBe(401);
+    expect(logout).not.toHaveBeenCalled();
+  });
+
   it('Post_SinIntento_FallaSinEnviarNiInventarClave', () => {
     let error: unknown;
     http.post(`${BASE}/api/v1/negotiations/simulate`, {}).subscribe({ error: (e) => (error = e) });
@@ -107,11 +116,4 @@ describe('apiInterceptor', () => {
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
-  it('SinSesion_NoAgregaAuthorization', () => {
-    token = null;
-    http.get(`${BASE}/api/v1/invoices`).subscribe();
-    const req = ctrl.expectOne(`${BASE}/api/v1/invoices`);
-    expect(req.request.headers.has('Authorization')).toBe(false);
-    req.flush({});
-  });
 });

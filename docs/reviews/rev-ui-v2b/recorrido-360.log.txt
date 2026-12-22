@@ -1,0 +1,64 @@
+[360] login: overflow-x=0
+[360] login texto: Saltar al contenido Pronto pago Bienvenido de nuevo Cobre sus facturas aprobadas antes del vencimiento. Ingresar a Pronto pago Elija su usuario de demostración e ingrese la contraseña. Usuario proveedor1@demo.test (Proveedor) proveedor2@demo.test (Proveedor) operador@demo.test (Operador) Contraseña Ingresar
+[360] fuente: true
+[360] login foco con Tab:
+  A.skip-link "Saltar al contenido" outline=solid 3px rgb(179, 92, 0)
+  SELECT.ng-untouched ng-pristine ng-valid "proveedor1@demo.test" outline=solid 3px rgb(179, 92, 0)
+  INPUT.ng-untouched ng-pristine ng-invalid "" outline=solid 3px rgb(179, 92, 0)
+  BODY. "Saltar al contenidoP" outline=none 3px rgb(18, 38, 31)
+  A.skip-link "Saltar al contenido" outline=solid 3px rgb(179, 92, 0)
+  SELECT.ng-pristine ng-valid ng-touched "proveedor1@demo.test" outline=solid 3px rgb(179, 92, 0)
+[360] usuario: proveedor1@demo.test
+[360] submit: ok
+[360] url: http://localhost:14200/invoices
+[360] facturas: overflow-x=0
+[360] facturas texto: Saltar al contenido Pronto pago Paso 1 de 3: Elegir facturas DISPONIBLE PARA ADELANTAR $12,500.00 0 elegidas Simular Sus facturas Actualizar Fecha valor: 2026-03-02. 11 facturas cargadas. Elegidas: 0 de 50 como máximo. Seleccionar INV-001 INV-001 45 días · Disponible Vence 2026-04-16 $10,000.00 Seleccionar INV-002 INV-002 30 días · Disponible Vence 2026-04-01 $2,500.50 Seleccionar INV-003 INV-003 30 días · Disponible Vence 2026-04-01 $1,006.00 Seleccionar INV-004 INV-004 10 días · Disponible Vence 2026-03-12 $200.00 Seleccionar INV-005 INV-005 4 días · Disponible Vence 2026-03-06 $8,000.00 El plazo es menor a 10 días. Seleccionar INV-006 INV-006 212 días · Disponible Vence 2026-09-30 $5,000.00 El plazo es mayor a 120 días. Seleccionar INV-007 INV-007 74 días · Negociada Vence 2026-05-15 $3,000.00 La factura no está disponible. Seleccionar INV-008 INV-008 88 días · Disponible Vence 2026-0
+[360] facturas barras fijas / contenido: {"vh":780,"fixed":[{"c":"mobile-bar","top":644,"h":68},{"c":"tabs","top":715,"h":65}],"lowestContent":1017}
+[360] facturas foco con Tab:
+  BUTTON.btn btn-secondary "Actualizar" outline=solid 3px rgb(179, 92, 0)
+  INPUT. "" outline=solid 3px rgb(179, 92, 0)
+  INPUT. "" outline=solid 3px rgb(179, 92, 0)
+  INPUT. "" outline=solid 3px rgb(179, 92, 0)
+  INPUT. "" outline=solid 3px rgb(179, 92, 0)
+  INPUT. "" outline=solid 3px rgb(179, 92, 0)
+[360] facturas elegidas: ["sel-INV-001","sel-INV-002"]
+[360] marca sel-INV-001: ok
+[360] marca sel-INV-002: ok
+[360] simular: ok
+[360] url: http://localhost:14200/quote
+[360] cotizacion: overflow-x=0
+[360] cotizacion texto: Saltar al contenido Pronto pago Paso 2 de 3: Revisar cotización Cotización Esta cotización vence en 14:58 Fecha valor: 2026-03-02. Estado: Cotizada. Desglose por factura FACTURA VALOR PLAZO (DÍAS) TASA ANUAL DESCUENTO COMISIÓN NETO INV-001 $10,000.00 45 10.50% $131.25 $50.00 $9,818.75 INV-002 $2,500.50 30 9.00% $18.75 $12.50 $2,469.25 Total de la cotización Valor de las facturas $12,500.50 Descuento $150.00 Comisión $62.50 Recibes $12,288.00 Confirmar negociación Volver a facturas Cupo CUPO DEL PAGADOR $50,000.00 DISPONIBLE DEL PAGADOR $12,500.00 SU LÍMITE Sin límite propio SU RESERVADO $0.00 SU UTILIZADO $0.00 Facturas Negociaciones
+[360] R-01 tabla: {"wrapScroll":334,"wrapClient":334,"tableW":334,"th":["Factura:14","Valor:14","Plazo (días):14","Tasa anual:14","Descuento:14","Comisión:14","Neto:14","INV-001:335","INV-002:335"],"netoRightVsVw":["335/360"],"thead":"block"}
+[360] R-02 tfoot: []
+[360] cotizacion barras fijas / contenido: {"vh":780,"fixed":[{"c":"actions","top":590,"h":122},{"c":"tabs","top":715,"h":65}],"lowestContent":701}
+[360] confirmar: ok
+[360] url tras confirmar: http://localhost:14200/quote
+[360] ver negociacion: no Ver negociaci
+[360] url: http://localhost:14200/quote
+[360] detalle: overflow-x=0
+[360] detalle texto: Saltar al contenido Pronto pago Paso 2 de 3: Revisar cotización Cotización Esta cotización vence en 14:50 Fecha valor: 2026-03-02. Estado: Cotizada. Desglose por factura FACTURA VALOR PLAZO (DÍAS) TASA ANUAL DESCUENTO COMISIÓN NETO INV-001 $10,000.00 45 10.50% $131.25 $50.00 $9,818.75 INV-002 $2,500.50 30 9.00% $18.75 $12.50 $2,469.25 Total de la cotización Valor de las facturas $12,500.50 Descuento $150.00 Comisión $62.50 Recibes $12,288.00 Confirmar negociación Volver a facturas El cupo disponible no alcanza para confirmar esta negociación. Identificador de correlación: 7742d9f8-e00b-47e2-821e-6b9628c527de Cupo CUPO DEL PAGADOR $50,000.00 DISPONIBLE DEL PAGADOR $12,500.00 SU LÍMITE Sin límite propio SU RESERVADO $0.00 SU UTILIZADO $0.00 Facturas Negociaciones
+[360] negociaciones: overflow-x=0
+[360] negociaciones texto: Saltar al contenido Pronto pago Mis negociaciones Actualizar Filtrar por estado Todos Cotizada Confirmada Desembolsando Desembolsada Desembolso fallido Cancelada Vencida Cerrada Página 1 de 1, 1 negociaciones. Negociaciones CREADA ESTADO FACTURAS VALOR NETO DETALLE 2026-03-02 10:00 Cotizada 2 $12,500.50 $12,288.00 Ver Anterior Página 1 de 1 Siguiente Facturas Negociaciones
+[360] negociaciones (menu y pesta├▒as) foco con Tab:
+  A.skip-link "Saltar al contenido" outline=solid 3px rgb(179, 92, 0)
+  BUTTON.logout logout-mobile "" outline=solid 3px rgb(179, 92, 0)
+  BUTTON.btn btn-secondary "Actualizar" outline=solid 3px rgb(179, 92, 0)
+  SELECT. "TodosCotizadaConfirm" outline=solid 3px rgb(179, 92, 0)
+  DIV.table-wrap "NegociacionesCreadaE" outline=solid 3px rgb(179, 92, 0)
+  A. "Ver" outline=solid 3px rgb(179, 92, 0)
+[360] antes de salir, consola: 3
+[360] salir: ok
+[360] url tras salir: http://localhost:14200/login
+[360] submit operador: ok
+[360] url operador: http://localhost:14200/credit
+[360] operador-negociaciones: overflow-x=0
+[360] operador-negociaciones texto: Saltar al contenido Pronto pago Todas las negociaciones Actualizar Filtrar por estado Todos Cotizada Confirmada Desembolsando Desembolsada Desembolso fallido Cancelada Vencida Cerrada Página 1 de 1, 2 negociaciones. Negociaciones CREADA ESTADO PROVEEDOR FACTURAS VALOR NETO DETALLE 2026-03-02 10:00 Cotizada S-001 2 $12,500.50 $12,288.00 Ver 2026-03-02 10:00 Desembolsada S-002 2 $37,500.00 $36,820.31 Ver Anterior Página 1 de 1 Siguiente Negociaciones Cupo
+[360] ver detalle (operador): ok
+[360] url: http://localhost:14200/negotiations/4a9c916a-3195-440e-ae4e-11613875ef37
+[360] operador-detalle: overflow-x=0
+[360] operador-detalle texto: Saltar al contenido Pronto pago Negociación Volver a negociaciones Estado: Cotizada. Proveedor: S-001. Fecha valor: 2026-03-02. Esta vista se actualiza sola cada 5 s. Facturas de la negociación FACTURA VALOR PLAZO (DÍAS) TASA ANUAL DESCUENTO COMISIÓN NETO INV-001 $10,000.00 45 10.50% $131.25 $50.00 $9,818.75 INV-002 $2,500.50 30 9.00% $18.75 $12.50 $2,469.25 Totales $12,500.50 $150.00 $62.50 $12,288.00 Línea de tiempo Cambio de estado: — → Cotizada · 2026-03-02 10:00:00 (UTC-5) Cotización creada Actor: SUPPLIER:S-001 Negociaciones Cupo
+[360] operador-cupo: overflow-x=0
+[360] operador-cupo texto: Saltar al contenido Pronto pago Cupo Actualizar Cupo actualizado. Pagador: Corporación Ancla Demo S.A. (P-001) LÍMITE $50,000.00 RESERVADO $0.00 UTILIZADO $37,500.00 DISPONIBLE $12,500.00 Cupo por proveedor PROVEEDOR LÍMITE RESERVADO UTILIZADO DISPONIBLE Proveedor Andino Demo S.A. Sin límite $0.00 $0.00 - Distribuciones Litoral Demo Cía. Ltda. Sin límite $0.00 $37,500.00 - Negociaciones Cupo
+[360] operador en /invoices -> /credit
+[360] origenes de red: ["http://localhost:14200","http://localhost:15080"]
+[360] consola: ["{\"entry\":{\"source\":\"recommendation\",\"level\":\"verbose\",\"text\":\"[DOM] Password forms should have (optionally hidden) username fields for accessibility: (More info: https://goo.gl/9p2vKq) %o\",\"timestamp\":1797916155629.742,\"url\":\"http://localhost:14200/login\",\"args\":[{\"type\":\"object\",\"subtype\":\"node\",\"c","HTTP 409 http://localhost:15080/api/v1/negotiations/4a9c916a-3195-440e-ae4e-11613875ef37/confirm","{\"entry\":{\"source\":\"network\",\"level\":\"error\",\"text\":\"Failed to load resource: the server responded with a status of 409 (Conflict)\",\"timestamp\":1797916168194.616,\"url\":\"http://localhost:15080/api/v1/negotiations/4a9c916a-3195-440e-ae4e-11613875ef37/confirm\",\"networkRequestId\":\"35584.34\"}}","{\"entry\":{\"source\":\"recommendation\",\"level\":\"verbose\",\"text\":\"[DOM] Password forms should have (optionally hidden) username fields for accessibility: (More info: https://goo.gl/9p2vKq) %o\",\"timestamp\":1797916178882.854,\"url\":\"http://localhost:14200/login\",\"args\":[{\"type\":\"object\",\"subtype\":\"node\",\"c","{\"entry\":{\"source\":\"recommendation\",\"level\":\"verbose\",\"text\":\"[DOM] Password forms should have (optionally hidden) username fields for accessibility: (More info: https://goo.gl/9p2vKq) %o\",\"timestamp\":1797916180408.776,\"url\":\"http://localhost:14200/login\",\"args\":[{\"type\":\"object\",\"subtype\":\"node\",\"c"]

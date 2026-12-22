@@ -29,12 +29,12 @@
     <tfoot>
       <tr>
         <th scope="row">Totales</th>
-        <td class="num">{{ totals().amount | currency: 'USD' }}</td>
+        <td class="num" data-label="Valor">{{ totals().amount | currency: 'USD' }}</td>
         <td></td>
         <td></td>
-        <td class="num">{{ totals().discount | currency: 'USD' }}</td>
-        <td class="num">{{ totals().commission | currency: 'USD' }}</td>
-        <td class="num strong">{{ totals().net | currency: 'USD' }}</td>
+        <td class="num" data-label="Descuento">{{ totals().discount | currency: 'USD' }}</td>
+        <td class="num" data-label="Comisión">{{ totals().commission | currency: 'USD' }}</td>
+        <td class="num strong" data-label="Neto">{{ totals().net | currency: 'USD' }}</td>
       </tr>
     </tfoot>
     }
