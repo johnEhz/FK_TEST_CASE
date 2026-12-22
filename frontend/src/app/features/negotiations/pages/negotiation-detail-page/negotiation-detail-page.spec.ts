@@ -30,7 +30,7 @@ function detail(status: NegotiationStatus, extra: Partial<NegotiationDetail> = {
     totals: { amount: '200.00', discount: '0.50', commission: '2.00', net: '197.50' },
     paymentReference: 'PAY-x',
     disbursementCycle: 1,
-    paymentUnconfirmed: false,
+    paymentUnconfirmed: false, creditImpact: null,
     timeline: [
       { sequence: 1, occurredAt: '2026-03-02T10:01:00-05:00', type: 'STATE_CHANGE', fromStatus: 'QUOTED', toStatus: 'CONFIRMED', actor: 'SUPPLIER:u1', correlationId: 'c1', note: 'Confirmada' },
     ],

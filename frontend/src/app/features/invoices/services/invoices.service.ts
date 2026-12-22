@@ -6,13 +6,11 @@ import { API_BASE_URL } from '../../../core/api/api-config';
 import { toInvoiceList } from '../../../core/api/api-envelope';
 import { ApiResponse } from '../../../core/api/api-response';
 import { InvoiceListMeta } from '../../../core/api/invoice-list-meta';
-import { Invoice, InvoiceList, InvoiceStatus } from '../../../core/api/models';
+import { Invoice, InvoiceDisplayStatus, InvoiceList } from '../../../core/api/models';
 
 /** Filtros y página de GET /invoices (ADR-022). Todo es opcional; el backend aplica los valores por defecto. */
 export interface InvoiceQuery {
-  status?: InvoiceStatus | null;
-  /** `true` solo elegibles; omitido, todas. */
-  eligible?: boolean | null;
+  status?: InvoiceDisplayStatus | null;
   page?: number;
   pageSize?: number;
 }
@@ -26,7 +24,6 @@ export class InvoicesService {
   list(q: InvoiceQuery = {}): Observable<InvoiceList> {
     let params = new HttpParams();
     if (q.status) params = params.set('status', q.status);
-    if (q.eligible !== null && q.eligible !== undefined) params = params.set('eligible', q.eligible);
     if (q.page) params = params.set('page', q.page);
     if (q.pageSize) params = params.set('pageSize', q.pageSize);
     return this.http

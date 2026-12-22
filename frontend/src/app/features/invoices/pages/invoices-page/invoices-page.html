@@ -29,8 +29,7 @@
     </button>
   </div>
   <div class="toolbar">
-    <app-invoices-filter [status]="status()" [eligibleOnly]="eligibleOnly()" (statusChange)="setStatus($event)"
-                         (eligibleChange)="setEligibleOnly($event)" />
+    <app-invoices-filter [status]="status()" (statusChange)="setStatus($event)" />
   </div>
   @if (invoices(); as list) {
     @if (list.items.length === 0) {

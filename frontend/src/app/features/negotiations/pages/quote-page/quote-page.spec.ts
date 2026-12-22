@@ -31,7 +31,7 @@ const quote: Negotiation = {
   totals: { amount: '12700.50', discount: '150.50', commission: '64.50', net: '12485.50' },
   paymentReference: null,
   disbursementCycle: 0,
-  paymentUnconfirmed: false,
+  paymentUnconfirmed: false, creditImpact: null,
 };
 
 const env = <T>(data: T) => ({ data, meta: { correlationId: 'corr-ok' } });

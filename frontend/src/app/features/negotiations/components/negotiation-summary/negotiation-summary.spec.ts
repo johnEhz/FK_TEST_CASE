@@ -5,7 +5,7 @@ import { NegotiationSummary } from './negotiation-summary';
 
 const detail = {
   id: 'n-1', status: 'DISBURSING', supplierId: 'S-001', valueDate: '2026-03-02',
-  paymentReference: 'PAY-n-1', paymentUnconfirmed: true,
+  paymentReference: 'PAY-n-1', paymentUnconfirmed: true, creditImpact: null,
 } as NegotiationDetail;
 
 describe('NegotiationSummary', () => {
