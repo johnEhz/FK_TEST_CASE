@@ -7,6 +7,7 @@ import { API_BASE_URL, LOGIN_PATH, SWITCH_ROLE_PATH } from '../api/api-config';
 import { ApiResponse } from '../api/api-response';
 import { unwrap } from '../api/api-envelope';
 import { LoginResponse, Role } from '../api/models';
+import { RememberedEmailStore } from './remembered-email.store';
 import { IdempotencyKeyStore } from '../services/idempotency-key.store';
 import { QuoteStore } from '../services/quote.store';
 import { Session } from './session';
@@ -23,6 +24,7 @@ export class AuthService {
   private readonly router = inject(Router);
   private readonly keys = inject(IdempotencyKeyStore);
   private readonly quotes = inject(QuoteStore);
+  private readonly emails = inject(RememberedEmailStore);
   private readonly state = signal<Session | null>(null);
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -89,6 +91,8 @@ export class AuthService {
     this.set(null);
     this.keys.clearAll();
     this.quotes.clear();
+    // El correo recordado no sobrevive al cierre de sesión (ADR-024, SEC-EMAIL).
+    this.emails.clear();
   }
 
   /** setTimeout dispara de inmediato con más de ~24,8 días: se limita el plazo y se rearma si aún no venció. */

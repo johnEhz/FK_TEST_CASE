@@ -1,47 +1,57 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { Role } from '../../../../core/api/models';
-import { AccountPicker } from '../../../../shared/components/account-picker/account-picker';
-import { LoginUser } from './login-user';
-
-/** Credenciales que el formulario entrega a la página. `role` es el rol elegido (hoy cada cuenta tiene uno). */
+/** Lo que el formulario entrega a la página. El rol no se elige aquí: si hay varios, la página abre la ventana de elección (ADR-024). */
 export interface LoginCredentials {
   email: string;
   password: string;
-  role?: Role;
+  remember: boolean;
 }
 
 /**
- * Formulario de ingreso (RF-F1). Componente de presentación: no llama a la API, emite las credenciales.
+ * Formulario de ingreso por correo y contraseña (RF-F1). Componente de presentación: no llama a la API
+ * ni toca el almacenamiento; emite las credenciales y el cambio de la casilla "Recordar mi correo".
  */
 @Component({
   selector: 'app-login-form',
-  imports: [FormsModule, AccountPicker],
+  imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login-form.html',
   styleUrl: './login-form.css',
 })
 export class LoginForm implements OnInit {
-  readonly users = input.required<LoginUser[]>();
+  /** Correo recordado, si lo hay; también marca la casilla. */
+  readonly initialEmail = input<string | null>(null);
   readonly loading = input(false);
+  /** Segundos que faltan para poder reintentar tras un 429. Con valor mayor que 0 el botón queda deshabilitado. */
+  readonly waitSeconds = input(0);
   readonly submitted = output<LoginCredentials>();
+  readonly rememberChange = output<boolean>();
 
-  readonly submitLabel = computed(() => (this.loading() ? 'Ingresando…' : 'Ingresar'));
+  readonly submitLabel = computed(() => {
+    if (this.loading()) return 'Ingresando…';
+    return this.waitSeconds() > 0 ? `Espere ${this.waitSeconds()} s` : 'Ingresar';
+  });
 
-  readonly email = signal('');
-  readonly role = signal<Role | null>(null);
+  email = '';
   password = '';
+  readonly remember = signal(false);
 
   ngOnInit(): void {
-    const first = this.users()[0];
-    this.email.set(first?.email ?? '');
-    this.role.set(first?.roles[0] ?? null);
+    const saved = this.initialEmail();
+    if (saved) {
+      this.email = saved;
+      this.remember.set(true);
+    }
+  }
+
+  onRemember(checked: boolean): void {
+    this.remember.set(checked);
+    this.rememberChange.emit(checked);
   }
 
   submit(): void {
-    if (this.loading()) return;
-    const role = this.role();
-    this.submitted.emit({ email: this.email(), password: this.password, ...(role ? { role } : {}) });
+    if (this.loading() || this.waitSeconds() > 0) return;
+    this.submitted.emit({ email: this.email.trim(), password: this.password, remember: this.remember() });
   }
 }
