@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
+using Npgsql;
 using Microsoft.Extensions.DependencyInjection;
 using ProntoPago.Application.Ports;
 
@@ -111,8 +111,8 @@ public sealed class BusinessTests : IDisposable
         // RN-10: sin reserva. Facturas disponibles, cupo igual, ítems inactivos, una fila de auditoría.
         Assert.Equal(0, Scalar("SELECT COUNT(*) FROM invoices WHERE status = 'RESERVED'"));
         Assert.Equal(0, Scalar("SELECT SUM(reserved_cents) FROM payers"));
-        Assert.Equal(3, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 0"));
-        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(3, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE NOT is_active"));
+        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active"));
         Assert.Equal(1, Scalar("SELECT COUNT(*) FROM audit_log WHERE kind = 'STATE_CHANGE' AND to_status = 'QUOTED' AND actor = 'SUPPLIER:S-001'"));
         var creditAfter = await Json(await client.GetAsync("/api/v1/credit"));
         Assert.Equal(creditBefore.ToString(), creditAfter.ToString());

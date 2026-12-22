@@ -69,11 +69,11 @@ public sealed class NegotiationTests : IDisposable
         Assert.Equal("2026-03-02T10:00:00-05:00", json.GetProperty("confirmedAt").GetString());
         Assert.Equal("12485.50", json.GetProperty("totals").GetProperty("net").GetString());
         Assert.Equal(3, Scalar("SELECT COUNT(*) FROM invoices WHERE status = 'RESERVED' AND negotiation_id = '" + id + "'"));
-        Assert.Equal(3, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(3, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active"));
         Assert.Equal(1270050, Scalar("SELECT reserved_cents FROM payers")); // RN-12: suma del valor, no del neto
         Assert.Equal(1270050, Scalar("SELECT reserved_cents FROM suppliers WHERE id = 'S-001'"));
         Assert.Equal(1, Scalar("SELECT COUNT(*) FROM outbox WHERE negotiation_id = '" + id + "' AND status = 'PENDING' AND cycle = 1 AND type = 'DISBURSE'"));
-        Assert.Equal(2, Scalar("SELECT COUNT(*) FROM audit_log WHERE kind = 'CREDIT_MOVEMENT' AND credit_movement = 'RESERVE' AND amount_cents = 1270050"));
+        Assert.Equal(1, Scalar("SELECT COUNT(*) FROM audit_log WHERE kind = 'CREDIT_MOVEMENT' AND credit_movement = 'RESERVE' AND amount_cents = 1270050")); // B-05: sin límite propio solo se audita el pagador
 
         var credit = await Json(await client.GetAsync("/api/v1/credit"));
         Assert.Equal("37299.50", credit.GetProperty("payerAvailable").GetString());
@@ -246,7 +246,7 @@ public sealed class NegotiationTests : IDisposable
         Assert.Equal(1000000, Scalar("SELECT reserved_cents FROM payers")); // solo la primera
         Assert.Equal(1, Scalar("SELECT COUNT(*) FROM invoices WHERE id = 'INV-002' AND status = 'AVAILABLE'")); // todo o nada
         Assert.Equal(1, Scalar("SELECT COUNT(*) FROM negotiations WHERE id = '" + b + "' AND status = 'QUOTED'"));
-        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE negotiation_id = '" + b + "' AND is_active = 1"));
+        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE negotiation_id = '" + b + "' AND is_active"));
     }
 
     [Fact]
@@ -318,9 +318,9 @@ public sealed class NegotiationTests : IDisposable
         Assert.Equal(0, Scalar("SELECT reserved_cents FROM payers"));
         Assert.Equal(0, Scalar("SELECT reserved_cents FROM suppliers WHERE id = 'S-001'"));
         Assert.Equal(0, Scalar("SELECT COUNT(*) FROM invoices WHERE status = 'RESERVED'"));
-        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active"));
         Assert.Equal(1, Scalar("SELECT COUNT(*) FROM outbox WHERE status = 'DONE'"));
-        Assert.Equal(2, Scalar("SELECT COUNT(*) FROM audit_log WHERE credit_movement = 'RELEASE'"));
+        Assert.Equal(1, Scalar("SELECT COUNT(*) FROM audit_log WHERE credit_movement = 'RELEASE'")); // B-05
 
         // Las facturas vuelven a poder negociarse.
         var again = await SimulateAsync(client, "INV-001");
@@ -358,7 +358,7 @@ public sealed class NegotiationTests : IDisposable
 
         Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
         Assert.Equal(0, Scalar("SELECT reserved_cents FROM payers"));
-        Assert.Equal(2, Scalar("SELECT COUNT(*) FROM audit_log WHERE credit_movement = 'RELEASE'"));
+        Assert.Equal(1, Scalar("SELECT COUNT(*) FROM audit_log WHERE credit_movement = 'RELEASE'")); // B-05
     }
 
     [Fact]
@@ -375,7 +375,7 @@ public sealed class NegotiationTests : IDisposable
         Assert.Equal("INTERNAL_ERROR", CodeOf(await Json(response)));
         Assert.Equal(1, Scalar("SELECT COUNT(*) FROM negotiations WHERE id = '" + id + "' AND status = 'CONFIRMED'"));
         Assert.Equal(1, Scalar("SELECT COUNT(*) FROM invoices WHERE id = 'INV-001' AND status = 'RESERVED'"));
-        Assert.Equal(1, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(1, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active"));
         Assert.Equal(0, Scalar("SELECT COUNT(*) FROM audit_log WHERE to_status = 'CANCELLED'"));
     }
 
@@ -392,8 +392,8 @@ public sealed class NegotiationTests : IDisposable
         var timeline = json.GetProperty("timeline").EnumerateArray().ToList();
 
         Assert.Equal("CONFIRMED", json.GetProperty("status").GetString());
-        Assert.Equal([1, 2, 3, 4], timeline.Select(e => e.GetProperty("sequence").GetInt32()).ToArray());
-        Assert.Equal(["STATE_CHANGE", "STATE_CHANGE", "CREDIT_MOVEMENT", "CREDIT_MOVEMENT"], timeline.Select(e => e.GetProperty("type").GetString()!).ToArray());
+        Assert.Equal([1, 2, 3], timeline.Select(e => e.GetProperty("sequence").GetInt32()).ToArray());
+        Assert.Equal(["STATE_CHANGE", "STATE_CHANGE", "CREDIT_MOVEMENT"], timeline.Select(e => e.GetProperty("type").GetString()!).ToArray());
         Assert.Equal("QUOTED", timeline[0].GetProperty("toStatus").GetString());
         Assert.Equal("SUPPLIER:S-001", timeline[1].GetProperty("actor").GetString());
         Assert.Equal("10000.00", timeline[2].GetProperty("amount").GetString());

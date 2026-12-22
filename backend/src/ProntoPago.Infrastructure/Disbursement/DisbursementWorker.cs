@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ProntoPago.Application.Ports;
 using ProntoPago.Infrastructure.Options;
+using ProntoPago.Infrastructure.Persistence;
 
 namespace ProntoPago.Infrastructure.Disbursement;
 
@@ -42,6 +43,7 @@ public sealed class DisbursementWorker(
                         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
                         await scope.ServiceProvider.GetRequiredService<INegotiationOperations>()
                             .SweepExpiredAsync(clock.Now, "worker-" + Guid.NewGuid().ToString("N"), stop);
+                        await scope.ServiceProvider.GetRequiredService<EfIdempotencyStore>().PurgeExpiredAsync(system.GetUtcNow(), stop);
                     }
                 }
                 finally

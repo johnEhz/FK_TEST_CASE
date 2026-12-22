@@ -41,8 +41,7 @@ public static class DependencyInjection
             .Configure<IConfiguration>((o, cfg) => o.Password ??= cfg["PRONTOPAGO_SEED_PASSWORD"]);
 
         services.AddDbContext<AppDbContext>((sp, o) => o
-            .UseSqlite(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default"))
-            .AddInterceptors(new SqlitePragmaInterceptor()));
+            .UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
 
         services.AddOptions<QuoteOptions>().BindConfiguration("Quote").ValidateDataAnnotations();
         services.AddSingleton(sp =>

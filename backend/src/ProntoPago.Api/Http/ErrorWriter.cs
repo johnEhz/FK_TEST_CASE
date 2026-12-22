@@ -36,11 +36,11 @@ public static class ErrorWriter
 
     public static Task WriteAsync(HttpContext http, ErrorCode code, string message,
         IReadOnlyList<FieldError>? fields = null, IReadOnlyList<InvoiceError>? invoices = null,
-        IReadOnlyDictionary<string, string>? context = null)
+        IReadOnlyDictionary<string, string>? context = null, int? status = null)
     {
         var response = http.Response;
         response.Clear();
-        response.StatusCode = StatusOf(code);
+        response.StatusCode = status ?? StatusOf(code);
         response.ContentType = "application/json; charset=utf-8";
         if (code == ErrorCode.Unauthenticated)
         {

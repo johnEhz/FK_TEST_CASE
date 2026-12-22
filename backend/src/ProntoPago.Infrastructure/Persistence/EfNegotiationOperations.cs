@@ -1,30 +1,34 @@
-using System.Globalization;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using ProntoPago.Application.Ports;
 using ProntoPago.Domain.Calendar;
 using ProntoPago.Domain.Errors;
 using ProntoPago.Domain.Invoices;
 using ProntoPago.Domain.Negotiations;
 using ProntoPago.Infrastructure.Persistence.Entities;
+using ProntoPago.Infrastructure.Persistence.Mappers;
 
 namespace ProntoPago.Infrastructure.Persistence;
 
 /// <summary>
-/// Escrituras de negociaciones (ADR-005, ADR-008, ADR-011). Cada operación es una transacción que empieza con una
-/// escritura condicional (nunca leer, comparar y escribir) y comprueba las filas afectadas de cada UPDATE.
+/// Escrituras de negociaciones (ADR-005, ADR-008, ADR-011, ADR-019). Cada operación es una transacción que empieza con una
+/// escritura condicional (<c>ExecuteUpdateAsync</c> con <c>Where</c>, nunca leer, comparar y escribir) y comprueba las filas afectadas.
 /// </summary>
 public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITreasuryGateway treasury) : INegotiationOperations
 {
     private const int MaxAttempts = 3;
     private const string Payer = "PAYER";
     private const string SupplierScope = "SUPPLIER";
+    private const string UniqueViolation = "23505";
 
-    private static long Cents(decimal v) => decimal.ToInt64(v * 100m);
+    private static bool IsTransient(Exception ex) =>
+        Postgres(ex)?.SqlState is "40001" or "40P01"; // serialization_failure o deadlock_detected (ADR-019)
 
-    private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static bool IsUniqueViolation(Exception ex) => Postgres(ex)?.SqlState == UniqueViolation;
 
-    // ADR-001 regla 1: SQLITE_BUSY (5) o SQLITE_LOCKED (6) se reintenta como máximo 3 veces.
+    private static PostgresException? Postgres(Exception ex) => ex as PostgresException ?? ex.InnerException as PostgresException;
+
+    // ADR-019: reintento ante 40001 y 40P01, máximo 3 veces. Agotado, B-01: 503 con Retry-After para repetir con la misma clave.
     private static async Task<T> Retry<T>(Func<Task<T>> operation, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
@@ -33,8 +37,13 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
             {
                 return await operation();
             }
-            catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6 && attempt < MaxAttempts)
+            catch (Exception ex) when (IsTransient(ex))
             {
+                if (attempt >= MaxAttempts)
+                {
+                    throw new ServiceBusyException("Contención en la base de datos. Reintente con la misma clave.", ex);
+                }
+
                 await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt), ct);
             }
         }
@@ -52,41 +61,40 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         var t = NegotiationStateMachine.For(NegotiationActions.Confirm);
         var id = c.Id.ToString("D");
         var nowMs = c.Now.ToUnixTimeMilliseconds();
-        var valueDate = Iso(c.ValueDate);
         var actor = $"SUPPLIER:{c.SupplierId}";
+        db.ChangeTracker.Clear();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         // 1. Primera escritura: transición condicional sobre el estado, la vigencia y la fecha valor de la cotización.
-        var changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE negotiations
-            SET status = {t.To}, version = version + 1, confirmed_at = {nowMs},
-                payment_reference = {c.PaymentReference}, disbursement_cycle = 1
-            WHERE id = {id} AND supplier_id = {c.SupplierId} AND status = {t.From}
-              AND expires_at > {nowMs} AND value_date = {valueDate}
-            """, ct);
+        var changed = await db.Negotiations
+            .Where(n => n.Id == id && n.SupplierId == c.SupplierId && n.Status == t.From && n.ExpiresAt > nowMs && n.ValueDate == c.ValueDate)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(n => n.Status, t.To).SetProperty(n => n.Version, n => n.Version + 1)
+                .SetProperty(n => n.ConfirmedAt, (long?)nowMs).SetProperty(n => n.PaymentReference, c.PaymentReference)
+                .SetProperty(n => n.DisbursementCycle, 1), ct);
         if (changed == 0)
         {
             await tx.RollbackAsync(ct);
             throw await DiagnoseConfirmAsync(c, ct);
         }
 
-        var items = await db.NegotiationItems.AsNoTracking().Where(i => i.NegotiationId == id).OrderBy(i => i.InvoiceId).ToListAsync(ct);
-        var total = Cents(items.Sum(i => i.Amount)); // RN-12: suma del valor de las facturas, no del neto
+        var items = await db.NegotiationItems.AsNoTracking().Where(i => i.NegotiationId == id).ToListAsync(ct);
+        var total = items.Sum(i => i.Amount); // RN-12: suma del valor de las facturas, no del neto
+        var totalCents = ToCents(total);
 
         // 2. Facturas: reserva condicional con el valor cotizado (RN-08). Todo o nada (RN-09).
         var failed = new List<string>();
-        foreach (var item in items)
+        foreach (var item in items.OrderBy(i => i.InvoiceId, StringComparer.Ordinal))
         {
-            var amountCents = Cents(item.Amount);
-            var reserved = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE invoices SET status = {InvoiceStatuses.Reserved}, negotiation_id = {id}
-                WHERE id = {item.InvoiceId} AND supplier_id = {c.SupplierId}
-                  AND status = {InvoiceStatuses.Available} AND amount_cents = {amountCents}
-                """, ct);
+            var amount = item.Amount;
+            var invoiceId = item.InvoiceId;
+            var reserved = await db.Invoices
+                .Where(i => i.Id == invoiceId && i.SupplierId == c.SupplierId && i.Status == InvoiceStatuses.Available && i.Amount == amount)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.Status, InvoiceStatuses.Reserved).SetProperty(i => i.NegotiationId, id), ct);
             if (reserved != 1)
             {
-                failed.Add(item.InvoiceId);
+                failed.Add(invoiceId);
             }
         }
 
@@ -95,22 +103,20 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
             throw await NotEligibleAsync(failed, c.SupplierId, c.ValueDate, ct); // la transacción se revierte al salir
         }
 
-        // 3. Cupo del pagador: escritura condicional atómica, sin leer antes.
-        var payer = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE payers SET reserved_cents = reserved_cents + {total}
-            WHERE id = (SELECT payer_id FROM suppliers WHERE id = {c.SupplierId})
-              AND limit_cents - reserved_cents - used_cents >= {total}
-            """, ct);
+        // 3. Cupo del pagador: escritura condicional atómica, sin leer antes el disponible.
+        var payerId = await db.Suppliers.AsNoTracking().Where(s => s.Id == c.SupplierId).Select(s => s.PayerId).FirstAsync(ct);
+        var payer = await db.Payers
+            .Where(p => p.Id == payerId && p.LimitCents - p.ReservedCents - p.UsedCents >= totalCents)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.ReservedCents, p => p.ReservedCents + totalCents), ct);
         if (payer != 1)
         {
             throw NegotiationErrors.InsufficientCredit(Payer);
         }
 
         // 4. Límite propio del proveedor (SUP-21), opcional.
-        var supplier = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE suppliers SET reserved_cents = reserved_cents + {total}
-            WHERE id = {c.SupplierId} AND (limit_cents IS NULL OR limit_cents - reserved_cents - used_cents >= {total})
-            """, ct);
+        var supplier = await db.Suppliers
+            .Where(s => s.Id == c.SupplierId && (s.LimitCents == null || s.LimitCents - s.ReservedCents - s.UsedCents >= totalCents))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReservedCents, x => x.ReservedCents + totalCents), ct);
         if (supplier != 1)
         {
             throw NegotiationErrors.InsufficientCredit(SupplierScope);
@@ -119,14 +125,14 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         // 5. Ítems activos: el índice único parcial es la segunda barrera de RN-08.
         try
         {
-            var active = await db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE negotiation_items SET is_active = 1 WHERE negotiation_id = {id}", ct);
+            var active = await db.NegotiationItems.Where(i => i.NegotiationId == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsActive, true), ct);
             if (active != items.Count)
             {
                 throw new InvalidOperationException($"Se esperaban {items.Count} ítems activos y fueron {active}.");
             }
         }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+        catch (Exception ex) when (IsUniqueViolation(ex))
         {
             throw new ProntoPagoException(ErrorCode.InvoicesNotEligible,
                 "Una o más facturas no son elegibles. No se creó ninguna negociación.",
@@ -135,19 +141,21 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         }
 
         // 6. Auditoría (RN-20) y mensaje de desembolso (ADR-007), en la misma transacción.
-        await AuditAsync(id, c.SupplierId, "STATE_CHANGE", t.From, t.To, actor, nowMs, null, null, null, "Confirmada", c.CorrelationId, ct);
-        await AuditAsync(id, c.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, Payer, "RESERVE", total, "Cupo del pagador reservado", c.CorrelationId, ct);
-        await AuditAsync(id, c.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, SupplierScope, "RESERVE", total, "Cupo del proveedor reservado", c.CorrelationId, ct);
-        var sysMs = c.SystemNow.ToUnixTimeMilliseconds();
-        var messageId = Guid.NewGuid().ToString("N");
-        var outbox = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO outbox (message_id, type, negotiation_id, cycle, attempt, status, available_at, correlation_id, created_at)
-            VALUES ({messageId}, 'DISBURSE', {id}, 1, 0, 'PENDING', {sysMs}, {c.CorrelationId}, {sysMs})
-            """, ct);
-        if (outbox != 1)
+        var hasLimit = await SupplierHasLimitAsync(c.SupplierId, ct);
+        AddAudit(id, c.SupplierId, "STATE_CHANGE", t.From, t.To, actor, nowMs, null, null, null, "Confirmada", c.CorrelationId);
+        AddAudit(id, c.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, Payer, "RESERVE", total, "Cupo del pagador reservado", c.CorrelationId);
+        if (hasLimit) // B-05: sin límite propio el movimiento del proveedor es ruido
         {
-            throw new InvalidOperationException("No se pudo escribir el mensaje de desembolso.");
+            AddAudit(id, c.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, SupplierScope, "RESERVE", total, "Cupo del proveedor reservado", c.CorrelationId);
         }
+
+        var sysMs = c.SystemNow.ToUnixTimeMilliseconds();
+        db.Outbox.Add(new OutboxMessageEntity
+        {
+            MessageId = Guid.NewGuid().ToString("N"), Type = "DISBURSE", NegotiationId = id, Cycle = 1, Attempt = 0,
+            Status = "PENDING", AvailableAt = sysMs, CorrelationId = c.CorrelationId, CreatedAt = sysMs,
+        });
+        await SaveAsync(ct);
 
         var view = await ReadViewAsync(id, ct);
         await beforeCommit(view, ct); // respuesta idempotente en la misma transacción
@@ -171,7 +179,14 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
             // ES-12: siempre QUOTE_EXPIRED. Si aún estaba QUOTED, se pasa a EXPIRED (no toca cupo ni facturas).
             if (row.Status == NegotiationStatuses.Quoted)
             {
-                await ExpireAsync([(id, c.SupplierId)], nowMs, force: true, c.CorrelationId, ct);
+                try
+                {
+                    await ExpireAsync([(id, c.SupplierId)], nowMs, force: true, c.CorrelationId, ct);
+                }
+                catch (ServiceBusyException)
+                {
+                    // B-02: el estado se corregirá en la próxima consulta; el cliente recibe QUOTE_EXPIRED igualmente.
+                }
             }
 
             return NegotiationErrors.QuoteExpired();
@@ -220,12 +235,11 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         var id = c.Id.ToString("D");
         var nowMs = c.Now.ToUnixTimeMilliseconds();
         var actor = $"SUPPLIER:{c.SupplierId}";
+        db.ChangeTracker.Clear();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE negotiations SET status = {t.To}, version = version + 1
-            WHERE id = {id} AND supplier_id = {c.SupplierId} AND status = {t.From}
-            """, ct);
+        var changed = await db.Negotiations.Where(n => n.Id == id && n.SupplierId == c.SupplierId && n.Status == t.From)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.Status, t.To).SetProperty(n => n.Version, n => n.Version + 1), ct);
         if (changed == 0)
         {
             await tx.RollbackAsync(ct);
@@ -233,15 +247,12 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
             throw row is null ? NegotiationErrors.NotFound() : NegotiationErrors.TransitionNotAllowed(NegotiationActions.Cancel, row.Status);
         }
 
-        var items = await db.NegotiationItems.AsNoTracking().Where(i => i.NegotiationId == id).ToListAsync(ct);
-        var total = Cents(items.Sum(i => i.Amount));
-        await ReleaseReservationAsync(id, c.SupplierId, items.Count, total, ct);
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE outbox SET status = 'DONE' WHERE negotiation_id = {id} AND status = 'PENDING'", ct);
+        var total = await ReleaseReservationAsync(id, c.SupplierId, ct);
+        await MarkOutboxDoneAsync(id, ct);
 
-        await AuditAsync(id, c.SupplierId, "STATE_CHANGE", t.From, t.To, actor, nowMs, null, null, null, "Cancelada por el proveedor", c.CorrelationId, ct);
-        await AuditAsync(id, c.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, Payer, "RELEASE", total, "Cupo del pagador liberado", c.CorrelationId, ct);
-        await AuditAsync(id, c.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, SupplierScope, "RELEASE", total, "Cupo del proveedor liberado", c.CorrelationId, ct);
+        AddAudit(id, c.SupplierId, "STATE_CHANGE", t.From, t.To, actor, nowMs, null, null, null, "Cancelada por el proveedor", c.CorrelationId);
+        await AddReleaseAuditAsync(id, c.SupplierId, actor, nowMs, total, c.CorrelationId, ct);
+        await SaveAsync(ct);
 
         var view = await ReadViewAsync(id, ct);
         await beforeCommit(view, ct);
@@ -251,28 +262,39 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
 
     /// <summary>
     /// Libera facturas, ítems y cupo (RN-14). Cada UPDATE debe afectar las filas esperadas: un 0 aborta la transacción
-    /// (ADR-005, conteo de filas obligatorio).
+    /// (ADR-005, conteo de filas obligatorio). Devuelve el valor liberado.
     /// </summary>
-    private async Task ReleaseReservationAsync(string negotiationId, string supplierId, int itemCount, long total, CancellationToken ct)
+    private async Task<decimal> ReleaseReservationAsync(string negotiationId, string supplierId, CancellationToken ct)
     {
-        var invoices = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE invoices SET status = {InvoiceStatuses.Available}, negotiation_id = NULL
-            WHERE negotiation_id = {negotiationId} AND status = {InvoiceStatuses.Reserved}
-            """, ct);
-        Expect(invoices, itemCount, "facturas");
-        var items = await db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE negotiation_items SET is_active = 0 WHERE negotiation_id = {negotiationId}", ct);
-        Expect(items, itemCount, "ítems");
-        var payer = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE payers SET reserved_cents = reserved_cents - {total}
-            WHERE id = (SELECT payer_id FROM suppliers WHERE id = {supplierId}) AND reserved_cents >= {total}
-            """, ct);
+        var items = await db.NegotiationItems.AsNoTracking().Where(i => i.NegotiationId == negotiationId).ToListAsync(ct);
+        var total = items.Sum(i => i.Amount);
+        var totalCents = ToCents(total);
+        var invoices = await db.Invoices.Where(i => i.NegotiationId == negotiationId && i.Status == InvoiceStatuses.Reserved)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.Status, InvoiceStatuses.Available).SetProperty(i => i.NegotiationId, (string?)null), ct);
+        Expect(invoices, items.Count, "facturas");
+        var deactivated = await db.NegotiationItems.Where(i => i.NegotiationId == negotiationId)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsActive, false), ct);
+        Expect(deactivated, items.Count, "ítems");
+        var payerId = await db.Suppliers.AsNoTracking().Where(s => s.Id == supplierId).Select(s => s.PayerId).FirstAsync(ct);
+        var payer = await db.Payers.Where(p => p.Id == payerId && p.ReservedCents >= totalCents)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.ReservedCents, p => p.ReservedCents - totalCents), ct);
         Expect(payer, 1, "cupo del pagador");
-        var supplier = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE suppliers SET reserved_cents = reserved_cents - {total} WHERE id = {supplierId} AND reserved_cents >= {total}
-            """, ct);
+        var supplier = await db.Suppliers.Where(s => s.Id == supplierId && s.ReservedCents >= totalCents)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReservedCents, x => x.ReservedCents - totalCents), ct);
         Expect(supplier, 1, "cupo del proveedor");
+        return total;
     }
+
+    private async Task AddReleaseAuditAsync(string id, string supplierId, string actor, long nowMs, decimal total, string correlationId, CancellationToken ct)
+    {
+        AddAudit(id, supplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, Payer, "RELEASE", total, "Cupo del pagador liberado", correlationId);
+        if (await SupplierHasLimitAsync(supplierId, ct)) // B-05
+        {
+            AddAudit(id, supplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, SupplierScope, "RELEASE", total, "Cupo del proveedor liberado", correlationId);
+        }
+    }
+
+    private static long ToCents(decimal amount) => decimal.ToInt64(amount * 100m);
 
     private static void Expect(int actual, int expected, string what)
     {
@@ -281,6 +303,11 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
             throw new InvalidOperationException($"Liberación inconsistente ({what}): se esperaban {expected} filas y fueron {actual}.");
         }
     }
+
+    private Task<int> MarkOutboxDoneAsync(string negotiationId, CancellationToken ct) =>
+        db.Outbox.Where(o => o.NegotiationId == negotiationId && o.Status == "PENDING")
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "DONE")
+                .SetProperty(o => o.LeaseOwner, (string?)null).SetProperty(o => o.LeaseUntil, (long?)null), ct);
 
     // ---------------------------------------------------------------- reintentar y cerrar (RF-09, ADR-008)
 
@@ -295,6 +322,7 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         var id = c.Id.ToString("D");
         var nowMs = c.Now.ToUnixTimeMilliseconds();
         var sysMs = c.SystemNow.ToUnixTimeMilliseconds();
+        db.ChangeTracker.Clear();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var changed = await db.Negotiations.Where(n => n.Id == id && n.Status == t.From)
@@ -308,17 +336,14 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
 
         var current = await db.Negotiations.AsNoTracking().Where(n => n.Id == id)
             .Select(n => new { n.DisbursementCycle, n.SupplierId }).SingleAsync(ct);
-        var cycle = current.DisbursementCycle;
-        var supplierId = current.SupplierId;
         db.Outbox.Add(new OutboxMessageEntity
         {
-            MessageId = Guid.NewGuid().ToString("N"), Type = "DISBURSE", NegotiationId = id, Cycle = cycle, Attempt = 0,
+            MessageId = Guid.NewGuid().ToString("N"), Type = "DISBURSE", NegotiationId = id, Cycle = current.DisbursementCycle, Attempt = 0,
             Status = "PENDING", AvailableAt = sysMs, CorrelationId = c.CorrelationId, CreatedAt = sysMs,
         });
-        await db.SaveChangesAsync(ct);
-        db.ChangeTracker.Clear();
-        await AuditAsync(id, supplierId, "STATE_CHANGE", t.From, t.To, $"OPERATOR:{c.OperatorId}", nowMs, null, null, null,
-            $"Reintento del operador (ciclo {cycle})", c.CorrelationId, ct);
+        AddAudit(id, current.SupplierId, "STATE_CHANGE", t.From, t.To, $"OPERATOR:{c.OperatorId}", nowMs, null, null, null,
+            $"Reintento del operador (ciclo {current.DisbursementCycle})", c.CorrelationId);
+        await SaveAsync(ct);
 
         var view = await ReadViewAsync(id, ct);
         await beforeCommit(view, ct);
@@ -337,6 +362,7 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         var id = c.Id.ToString("D");
         var nowMs = c.Now.ToUnixTimeMilliseconds();
         var actor = $"OPERATOR:{c.OperatorId}";
+        db.ChangeTracker.Clear();
 
         var row = await db.Negotiations.AsNoTracking().FirstOrDefaultAsync(n => n.Id == id, ct);
         if (row is null)
@@ -379,15 +405,12 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
             throw await DiagnoseOperatorAsync(id, NegotiationActions.Close, ct);
         }
 
-        var items = await db.NegotiationItems.AsNoTracking().Where(i => i.NegotiationId == id).ToListAsync(ct);
-        var total = Cents(items.Sum(i => i.Amount));
-        await ReleaseReservationAsync(id, row.SupplierId, items.Count, total, ct);
-        await db.Outbox.Where(o => o.NegotiationId == id && o.Status == "PENDING")
-            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "DONE").SetProperty(o => o.LeaseOwner, (string?)null).SetProperty(o => o.LeaseUntil, (long?)null), ct);
-        await AuditAsync(id, row.SupplierId, "TREASURY_QUERY", null, null, actor, nowMs, null, null, null, "Tesorería no tiene pago para la referencia", c.CorrelationId, ct, "NOT_FOUND");
-        await AuditAsync(id, row.SupplierId, "STATE_CHANGE", t.From, t.To, actor, nowMs, null, null, null, "Cerrada por el operador", c.CorrelationId, ct);
-        await AuditAsync(id, row.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, Payer, "RELEASE", total, "Cupo del pagador liberado", c.CorrelationId, ct);
-        await AuditAsync(id, row.SupplierId, "CREDIT_MOVEMENT", null, null, actor, nowMs, SupplierScope, "RELEASE", total, "Cupo del proveedor liberado", c.CorrelationId, ct);
+        var total = await ReleaseReservationAsync(id, row.SupplierId, ct);
+        await MarkOutboxDoneAsync(id, ct);
+        AddAudit(id, row.SupplierId, "TREASURY_QUERY", null, null, actor, nowMs, null, null, null, "Tesorería no tiene pago para la referencia", c.CorrelationId, "NOT_FOUND");
+        AddAudit(id, row.SupplierId, "STATE_CHANGE", t.From, t.To, actor, nowMs, null, null, null, "Cerrada por el operador", c.CorrelationId);
+        await AddReleaseAuditAsync(id, row.SupplierId, actor, nowMs, total, c.CorrelationId, ct);
+        await SaveAsync(ct);
 
         var view = await ReadViewAsync(id, ct);
         await beforeCommit(view, ct);
@@ -397,7 +420,8 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
 
     private async Task AuditOnlyAsync(NegotiationEntity row, string actor, long nowMs, string outcome, string note, string correlationId, CancellationToken ct)
     {
-        await AuditAsync(row.Id, row.SupplierId, "TREASURY_QUERY", null, null, actor, nowMs, null, null, null, note, correlationId, ct, outcome);
+        AddAudit(row.Id, row.SupplierId, "TREASURY_QUERY", null, null, actor, nowMs, null, null, null, note, correlationId, outcome);
+        await SaveAsync(ct);
     }
 
     private async Task<ProntoPagoException> DiagnoseOperatorAsync(string id, string action, CancellationToken ct)
@@ -406,29 +430,28 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         return status is null ? NegotiationErrors.NotFound() : NegotiationErrors.TransitionNotAllowed(action, status);
     }
 
+    // ---------------------------------------------------------------- vencimiento (ADR-011)
+
     public Task SweepExpiredAsync(DateTimeOffset now, string correlationId, CancellationToken ct) =>
         ExpireDueAsync(now, null, null, correlationId, ct);
-
-    // ---------------------------------------------------------------- vencimiento (ADR-011)
 
     private Task ExpireAsync(IReadOnlyList<(string Id, string SupplierId)> targets, long nowMs, bool force, string correlationId, CancellationToken ct) =>
         Retry(async () =>
         {
             var t = NegotiationStateMachine.For(NegotiationActions.Expire);
-            var forced = force ? 1 : 0;
+            db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             foreach (var (id, supplierId) in targets)
             {
-                var n = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE negotiations SET status = {t.To}, version = version + 1
-                    WHERE id = {id} AND status = {t.From} AND ({forced} = 1 OR expires_at <= {nowMs})
-                    """, ct);
+                var n = await db.Negotiations.Where(x => x.Id == id && x.Status == t.From && (force || x.ExpiresAt <= nowMs))
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, t.To).SetProperty(x => x.Version, x => x.Version + 1), ct);
                 if (n == 1) // con varias instancias, una fila ya cambiada por otra no se audita dos veces
                 {
-                    await AuditAsync(id, supplierId, "STATE_CHANGE", t.From, t.To, "SYSTEM", nowMs, null, null, null, "Cotización vencida", correlationId, ct);
+                    AddAudit(id, supplierId, "STATE_CHANGE", t.From, t.To, "SYSTEM", nowMs, null, null, null, "Cotización vencida", correlationId);
                 }
             }
 
+            await SaveAsync(ct);
             await tx.CommitAsync(ct);
             return 0;
         }, ct);
@@ -463,10 +486,7 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         var view = await ReadViewAsync(sid, ct);
         var offset = clock.Now.Offset;
         var audit = await db.AuditLog.AsNoTracking().Where(a => a.NegotiationId == sid).OrderBy(a => a.Id).ToListAsync(ct);
-        var timeline = audit.Select((a, i) => new TimelineEvent(
-            i + 1, DateTimeOffset.FromUnixTimeMilliseconds(a.OccurredAt).ToOffset(offset), a.Kind, a.FromStatus, a.ToStatus,
-            a.Actor, a.CorrelationId, a.Note ?? string.Empty, a.CreditScope, a.CreditMovement, a.Amount, a.Attempt, a.Outcome)).ToList();
-        return new NegotiationDetailView(view, timeline);
+        return new NegotiationDetailView(view, audit.Select((a, i) => NegotiationEntityMapper.ToTimelineEvent(a, i + 1, offset)).ToList());
     }
 
     public async Task<PageView<NegotiationSummary>> ListAsync(
@@ -479,17 +499,8 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         var offset = clock.Now.Offset;
         var rows = await query.OrderByDescending(n => n.CreatedAt).ThenBy(n => n.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(n => new
-            {
-                Row = n,
-                Count = db.NegotiationItems.Count(i => i.NegotiationId == n.Id),
-            }).ToListAsync(ct);
-        var items = rows.Select(r => new NegotiationSummary(
-            Guid.Parse(r.Row.Id), r.Row.Status, r.Row.SupplierId, r.Row.ValueDate,
-            DateTimeOffset.FromUnixTimeMilliseconds(r.Row.CreatedAt).ToOffset(offset),
-            DateTimeOffset.FromUnixTimeMilliseconds(r.Row.ExpiresAt).ToOffset(offset), r.Count,
-            new QuoteTotals(r.Row.TotalAmount, r.Row.TotalDiscount, r.Row.TotalCommission, r.Row.TotalNet),
-            r.Row.PaymentUnconfirmed)).ToList();
+            .Select(n => new { Row = n, Count = db.NegotiationItems.Count(i => i.NegotiationId == n.Id) }).ToListAsync(ct);
+        var items = rows.Select(r => NegotiationEntityMapper.ToSummary(r.Row, r.Count, offset)).ToList();
         return new PageView<NegotiationSummary>(items, page, pageSize, totalItems, (int)Math.Ceiling(totalItems / (double)pageSize));
     }
 
@@ -498,30 +509,26 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
     private async Task<NegotiationView> ReadViewAsync(string id, CancellationToken ct)
     {
         var n = await db.Negotiations.AsNoTracking().SingleAsync(x => x.Id == id, ct);
-        var items = await db.NegotiationItems.AsNoTracking().Where(i => i.NegotiationId == id).OrderBy(i => i.InvoiceId).ToListAsync(ct);
-        var offset = clock.Now.Offset;
-        return new NegotiationView(
-            Guid.Parse(n.Id), n.Status, n.SupplierId, n.ValueDate,
-            DateTimeOffset.FromUnixTimeMilliseconds(n.CreatedAt).ToOffset(offset),
-            DateTimeOffset.FromUnixTimeMilliseconds(n.ExpiresAt).ToOffset(offset),
-            n.ConfirmedAt is null ? null : DateTimeOffset.FromUnixTimeMilliseconds(n.ConfirmedAt.Value).ToOffset(offset),
-            items.Select(i => new QuoteItem(i.InvoiceId, i.Amount, i.TermDays,
-                decimal.Parse(i.AnnualRate, CultureInfo.InvariantCulture), i.Discount, i.Commission, i.Net)).ToList(),
-            new QuoteTotals(n.TotalAmount, n.TotalDiscount, n.TotalCommission, n.TotalNet),
-            n.PaymentReference, n.DisbursementCycle, n.PaymentUnconfirmed);
+        var items = await db.NegotiationItems.AsNoTracking().Where(i => i.NegotiationId == id).ToListAsync(ct);
+        return NegotiationEntityMapper.ToView(n, items, clock.Now.Offset);
     }
 
-    private async Task AuditAsync(
+    private Task<bool> SupplierHasLimitAsync(string supplierId, CancellationToken ct) =>
+        db.Suppliers.AsNoTracking().AnyAsync(s => s.Id == supplierId && s.LimitCents != null, ct);
+
+    private void AddAudit(
         string negotiationId, string supplierId, string kind, string? from, string? to, string actor, long occurredMs,
-        string? scope, string? movement, long? amountCents, string note, string correlationId, CancellationToken ct,
-        string? outcome = null)
+        string? scope, string? movement, decimal? amount, string note, string correlationId, string? outcome = null) =>
+        db.AuditLog.Add(new AuditLogEntity
+        {
+            NegotiationId = negotiationId, SupplierId = supplierId, Kind = kind, FromStatus = from, ToStatus = to, Actor = actor,
+            OccurredAt = occurredMs, CreditScope = scope, CreditMovement = movement, Amount = amount, Outcome = outcome,
+            Note = note, CorrelationId = correlationId,
+        });
+
+    private async Task SaveAsync(CancellationToken ct)
     {
-        var rows = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO audit_log (negotiation_id, supplier_id, kind, from_status, to_status, actor, occurred_at,
-                                   credit_scope, credit_movement, amount_cents, outcome, note, correlation_id)
-            VALUES ({negotiationId}, {supplierId}, {kind}, {from}, {to}, {actor}, {occurredMs},
-                    {scope}, {movement}, {amountCents}, {outcome}, {note}, {correlationId})
-            """, ct);
-        Expect(rows, 1, "auditoría");
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
     }
 }

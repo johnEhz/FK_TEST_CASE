@@ -1,6 +1,4 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ProntoPago.Application.Ports;
 using ProntoPago.Domain.Negotiations;
@@ -14,7 +12,7 @@ namespace ProntoPago.Infrastructure.Dev;
 
 /// <summary>Operaciones de los ganchos de desarrollo (ADR-014 punto 10). Solo las expone el controlador /dev.</summary>
 public sealed class DevHooksService(
-    AppDbContext db, IClock clock, TimeProvider system, WorkerGate gate, IServiceScopeFactory scopes, IConfiguration configuration)
+    AppDbContext db, IClock clock, TimeProvider system, WorkerGate gate, IServiceScopeFactory scopes)
 {
     /// <summary>Publica de nuevo el mensaje de desembolso del ciclo vigente (ES-09). Nulo si la negociación no existe.</summary>
     public async Task<string?> RepublishAsync(string negotiationId, string correlationId, CancellationToken ct)
@@ -41,23 +39,15 @@ public sealed class DevHooksService(
     public void SetClock(ClockMode mode, DateTimeOffset instant) => ((BusinessClock)clock).Set(mode, instant);
 
     /// <summary>
-    /// R-01: pausa el trabajador, recrea el archivo de la base, migra y siembra el Anexo A. No toca los triggers de una base viva.
-    /// shortcut: solo para SQLite en archivo; con otra base este gancho no aplica.
+    /// R-01: pausa el trabajador, recrea la base (EnsureDeleted y migraciones), siembra el Anexo A y fija el reloj de referencia.
+    /// No toca los triggers de auditoría de una base viva: la base nueva los trae de la migración.
     /// </summary>
     public async Task ResetAsync(CancellationToken ct)
     {
-        var connection = configuration.GetConnectionString("Default") ?? throw new InvalidOperationException("Falta la cadena de conexión.");
-        var path = new SqliteConnectionStringBuilder(connection).DataSource;
         await gate.Lock.WaitAsync(ct);
         try
         {
-            await db.Database.CloseConnectionAsync();
-            SqliteConnection.ClearAllPools();
-            foreach (var file in new[] { path, path + "-wal", path + "-shm" })
-            {
-                File.Delete(file);
-            }
-
+            await db.Database.EnsureDeletedAsync(ct);
             using var scope = scopes.CreateScope();
             await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().MigrateAndSeedAsync(ct);
             SetClock(ClockMode.Frozen, DateTimeOffset.Parse(ClockOptions.ReferenceInstant, System.Globalization.CultureInfo.InvariantCulture));

@@ -16,6 +16,15 @@ public sealed class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorH
             await ErrorWriter.WriteAsync(context, ex);
             return;
         }
+        catch (ServiceBusyException ex) when (!context.Response.HasStarted)
+        {
+            // B-01: contención agotada. 503 con Retry-After; la clave de idempotencia ya se liberó para repetir la solicitud.
+            logger.LogWarning(ex, "Contención en {Method} {Path}", context.Request.Method, context.Request.Path.Value);
+            context.Response.Headers.RetryAfter = "1";
+            await ErrorWriter.WriteAsync(context, ErrorCode.InternalError, "El servicio está ocupado. Reintente con la misma clave.",
+                status: StatusCodes.Status503ServiceUnavailable);
+            return;
+        }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
             return;

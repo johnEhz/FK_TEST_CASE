@@ -262,7 +262,6 @@ public sealed class DisbursementProcessor(
     private async Task CompleteAsync(MessageRow message, NegotiationData n, List<Event> events, CancellationToken ct)
     {
         var t = NegotiationStateMachine.For(NegotiationActions.CompleteDisbursement);
-        var total = decimal.ToInt64(n.TotalAmount * 100m);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var changed = await db.Negotiations.Where(x => x.Id == n.Id && x.Status == t.From)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, t.To).SetProperty(x => x.Version, x => x.Version + 1), ct);
@@ -277,15 +276,13 @@ public sealed class DisbursementProcessor(
         var invoices = await db.Invoices.Where(i => i.NegotiationId == n.Id && i.Status == InvoiceStatuses.Reserved)
             .ExecuteUpdateAsync(s => s.SetProperty(i => i.Status, InvoiceStatuses.Negotiated), ct);
 
-        // shortcut: SQL crudo solo para el cupo. EF Core con SQLite no traduce la aritmética de decimal convertido a centavos.
-        var payer = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE payers SET reserved_cents = reserved_cents - {total}, used_cents = used_cents + {total}
-            WHERE id = (SELECT payer_id FROM suppliers WHERE id = {n.SupplierId}) AND reserved_cents >= {total}
-            """, ct);
-        var supplier = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE suppliers SET reserved_cents = reserved_cents - {total}, used_cents = used_cents + {total}
-            WHERE id = {n.SupplierId} AND reserved_cents >= {total}
-            """, ct);
+        var payerId = await db.Suppliers.AsNoTracking().Where(s => s.Id == n.SupplierId).Select(s => s.PayerId).FirstAsync(ct);
+        var cents = decimal.ToInt64(n.TotalAmount * 100m);
+        var payer = await db.Payers.Where(p => p.Id == payerId && p.ReservedCents >= cents)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.ReservedCents, p => p.ReservedCents - cents).SetProperty(p => p.UsedCents, p => p.UsedCents + cents), ct);
+        var supplier = await db.Suppliers.Where(s => s.Id == n.SupplierId && s.ReservedCents >= cents)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReservedCents, x => x.ReservedCents - cents).SetProperty(x => x.UsedCents, x => x.UsedCents + cents), ct);
+        var hasLimit = await db.Suppliers.AsNoTracking().AnyAsync(s => s.Id == n.SupplierId && s.LimitCents != null, ct);
         if (invoices != count || payer != 1 || supplier != 1)
         {
             throw new InvalidOperationException($"Cierre de desembolso inconsistente en {n.Id}: facturas {invoices}/{count}, pagador {payer}, proveedor {supplier}.");
@@ -293,7 +290,10 @@ public sealed class DisbursementProcessor(
 
         events.Add(new Event("STATE_CHANGE", t.From, t.To, null, null, "Desembolsada"));
         events.Add(new Event("CREDIT_MOVEMENT", null, null, null, null, "Cupo del pagador utilizado", Payer, "USE", n.TotalAmount));
-        events.Add(new Event("CREDIT_MOVEMENT", null, null, null, null, "Cupo del proveedor utilizado", SupplierScope, "USE", n.TotalAmount));
+        if (hasLimit) // B-05: sin límite propio el movimiento del proveedor es ruido
+        {
+            events.Add(new Event("CREDIT_MOVEMENT", null, null, null, null, "Cupo del proveedor utilizado", SupplierScope, "USE", n.TotalAmount));
+        }
         await AppendAsync(n, events, message.CorrelationId, ct);
         await MarkDoneAsync(message.Id, ct);
         await tx.CommitAsync(ct);

@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Data.Sqlite;
+using Npgsql;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using ProntoPago.Infrastructure.Persistence;
@@ -206,29 +206,10 @@ public sealed class PlatformTests : IDisposable
         Assert.False(again);
         Assert.Equal(13, await db.Invoices.CountAsync());
         Assert.Equal(3, await db.Users.CountAsync());
-        Assert.Equal(50_000.00m, (await db.Payers.SingleAsync()).Limit);
+        Assert.Equal(5_000_000L, (await db.Payers.SingleAsync()).LimitCents);
         Assert.Equal(2_500.50m, (await db.Invoices.SingleAsync(i => i.Id == "INV-002")).Amount);
         Assert.Equal("NEGOTIATED", (await db.Invoices.SingleAsync(i => i.Id == "INV-007")).Status);
         Assert.Equal("BLOCKED", (await db.Invoices.SingleAsync(i => i.Id == "INV-013")).Status);
-    }
-
-    [Fact]
-    public async Task NewConnection_HasBusyTimeoutAndForeignKeys()
-    {
-        using var scope = _app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.OpenConnectionAsync();
-        var conn = db.Database.GetDbConnection();
-
-        async Task<long> Pragma(string name)
-        {
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = $"PRAGMA {name}";
-            return Convert.ToInt64(await cmd.ExecuteScalarAsync());
-        }
-
-        Assert.Equal(5000, await Pragma("busy_timeout"));
-        Assert.Equal(1, await Pragma("foreign_keys"));
     }
 
     [Fact]
@@ -237,8 +218,8 @@ public sealed class PlatformTests : IDisposable
         using var conn = _app.OpenRaw();
         Exec(conn, "INSERT INTO audit_log (kind, actor, occurred_at, correlation_id) VALUES ('STATE_CHANGE','SYSTEM',1,'c')");
 
-        var update = Assert.Throws<SqliteException>(() => Exec(conn, "UPDATE audit_log SET actor = 'X'"));
-        var delete = Assert.Throws<SqliteException>(() => Exec(conn, "DELETE FROM audit_log"));
+        var update = Assert.Throws<PostgresException>(() => Exec(conn, "UPDATE audit_log SET actor = 'X'"));
+        var delete = Assert.Throws<PostgresException>(() => Exec(conn, "DELETE FROM audit_log"));
 
         Assert.Contains("inmutable", update.Message);
         Assert.Contains("inmutable", delete.Message);
@@ -249,10 +230,10 @@ public sealed class PlatformTests : IDisposable
     {
         using var conn = _app.OpenRaw();
 
-        Assert.Throws<SqliteException>(() => Exec(conn, "UPDATE payers SET reserved_cents = 5000001"));
+        Assert.Throws<PostgresException>(() => Exec(conn, "UPDATE payers SET reserved_cents = 5000001"));
     }
 
-    private static void Exec(SqliteConnection conn, string sql)
+    private static void Exec(NpgsqlConnection conn, string sql)
     {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
