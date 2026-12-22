@@ -2,7 +2,8 @@
 
 - Ítem: P2-ARCH. Borrador para la puerta G2. Tras la aprobación, los contratos se congelan: un cambio es un ítem de cambio aprobado por Conductor y por el usuario.
 - Archivos: `openapi.yaml` (OpenAPI 3.0.3, fuente única), `errors.md` (códigos y formato de error), este archivo (convenciones, ejemplos y reproducción de escenarios).
-- Decisiones detrás: `docs/architecture-decisions.md` (ADR-003, 004, 006, 012, 014).
+- Decisiones detrás: `docs/architecture-decisions.md` (ADR-003, 004, 006, 012, 014, 020).
+- Ítem API-ENV-ARCH: ADR-020 cambia la forma de toda respuesta de éxito (sobre `{ data, meta }`). Los ejemplos de esta guía ya lo usan.
 
 ## 1. Convenciones
 
@@ -18,7 +19,8 @@
 | Ids | Facturas `INV-001`. Proveedores `S-001`. Negociaciones: UUID. |
 | Entrada del cliente | Solo ids de facturas (simular) y, para el operador, el límite de un proveedor (RF-X1, excepción administrativa de solo `OPERATOR`, ADR-012). Los cuerpos rechazan propiedades desconocidas con `VALIDATION_ERROR`. |
 | CORS | `Cors:AllowedOrigins` por configuración (por defecto `http://localhost:4200`). Cabeceras permitidas `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Correlation-Id`. Expuestas `X-Correlation-Id`, `Idempotent-Replayed`, `Retry-After`. |
-| Paginación | `?page=1&pageSize=20` (`pageSize` de 1 a 100). Respuesta `{ items, page, pageSize, totalItems, totalPages }`. Orden fijo: creación descendente, desempate por id. |
+| Sobre de éxito | Todo éxito con cuerpo es `{ "data": T, "meta": { "correlationId" } }` (ADR-020). Listas sin paginar: `data` es un arreglo. 204 sin cuerpo. Los errores no se envuelven. Fuera del sobre: `/openapi/v1.json` y `/docs`. |
+| Paginación | `?page=1&pageSize=20` (`pageSize` de 1 a 100). Respuesta `{ "data": [...], "meta": { "correlationId", "page", "pageSize", "totalItems", "totalPages" } }`. Orden fijo: creación descendente, desempate por id. |
 | Errores | Formato estable de `errors.md`. 11 tipos más `INTERNAL_ERROR`. |
 | Rutas `/dev` | Solo existen con `ASPNETCORE_ENVIRONMENT=Development` **y** `Dev:EnableHooks=true`. Exigen `OPERATOR`. Sus escrituras (`PUT clock`, `PUT treasury`, `POST republish-disbursement`, `POST reset`) exigen `Idempotency-Key`. Si no se cumplen las dos condiciones devuelven 404 (y con la bandera activa en otro entorno la API no arranca). |
 
@@ -54,12 +56,15 @@ Content-Type: application/json
 
 ```json
 {
-  "accessToken": "<jwt>",
-  "tokenType": "Bearer",
-  "expiresAt": "2026-03-02T11:00:00-05:00",
-  "role": "SUPPLIER",
-  "userId": "U-001",
-  "supplierId": "S-001"
+  "data": {
+    "accessToken": "<jwt>",
+    "tokenType": "Bearer",
+    "expiresAt": "2026-03-02T11:00:00-05:00",
+    "role": "SUPPLIER",
+    "userId": "U-001",
+    "supplierId": "S-001"
+  },
+  "meta": { "correlationId": "7d1f0c6e2a9b4e58" }
 }
 ```
 
@@ -76,22 +81,26 @@ Content-Type: application/json
 
 ```json
 {
-  "id": "3f9c2b7a-5d0e-4c11-9a52-1b7e6f0d8a44",
-  "status": "QUOTED",
-  "supplierId": "S-001",
-  "valueDate": "2026-03-02",
-  "createdAt": "2026-03-02T10:00:00-05:00",
-  "expiresAt": "2026-03-02T10:15:00-05:00",
-  "confirmedAt": null,
-  "items": [
-    { "invoiceId": "INV-001", "amount": "10000.00", "termDays": 45, "annualRate": "0.1050", "discount": "131.25", "commission": "50.00", "net": "9818.75" },
-    { "invoiceId": "INV-002", "amount": "2500.50", "termDays": 30, "annualRate": "0.0900", "discount": "18.75", "commission": "12.50", "net": "2469.25" },
-    { "invoiceId": "INV-004", "amount": "200.00", "termDays": 10, "annualRate": "0.0900", "discount": "0.50", "commission": "2.00", "net": "197.50" }
-  ],
-  "totals": { "amount": "12700.50", "discount": "150.50", "commission": "64.50", "net": "12485.50" },
-  "paymentReference": null,
-  "disbursementCycle": 0,
-  "paymentUnconfirmed": false
+  "data":
+  {
+    "id": "3f9c2b7a-5d0e-4c11-9a52-1b7e6f0d8a44",
+    "status": "QUOTED",
+    "supplierId": "S-001",
+    "valueDate": "2026-03-02",
+    "createdAt": "2026-03-02T10:00:00-05:00",
+    "expiresAt": "2026-03-02T10:15:00-05:00",
+    "confirmedAt": null,
+    "items": [
+      { "invoiceId": "INV-001", "amount": "10000.00", "termDays": 45, "annualRate": "0.1050", "discount": "131.25", "commission": "50.00", "net": "9818.75" },
+      { "invoiceId": "INV-002", "amount": "2500.50", "termDays": 30, "annualRate": "0.0900", "discount": "18.75", "commission": "12.50", "net": "2469.25" },
+      { "invoiceId": "INV-004", "amount": "200.00", "termDays": 10, "annualRate": "0.0900", "discount": "0.50", "commission": "2.00", "net": "197.50" }
+    ],
+    "totals": { "amount": "12700.50", "discount": "150.50", "commission": "64.50", "net": "12485.50" },
+    "paymentReference": null,
+    "disbursementCycle": 0,
+    "paymentUnconfirmed": false
+  },
+  "meta": { "correlationId": "7d1f0c6e2a9b4e58" }
 }
 ```
 
@@ -103,9 +112,9 @@ Authorization: Bearer <jwt>
 Idempotency-Key: confirm-es01-0001
 ```
 
-Respuesta: la misma negociación con `status: "CONFIRMED"`, `paymentReference: "PAY-3f9c2b7a5d0e4c119a521b7e6f0d8a44"`, `disbursementCycle: 1`.
+Respuesta: el mismo sobre con la negociación en `data` y `status: "CONFIRMED"`, `paymentReference: "PAY-3f9c2b7a5d0e4c119a521b7e6f0d8a44"`, `disbursementCycle: 1`.
 
-Consultar (línea de tiempo recortada, ES-07):
+Consultar (`data` recortado a la línea de tiempo, ES-07; el sobre lleva además `meta`):
 
 ```json
 {
@@ -125,7 +134,7 @@ Consultar (línea de tiempo recortada, ES-07):
 
 (Cada evento real incluye también `occurredAt` y `correlationId`. `sequence` se numera sin huecos sobre los eventos visibles de la negociación, que son los mismos para el proveedor dueño y el operador.)
 
-Cupo para `SUPPLIER` y para `OPERATOR`:
+Cupo para `SUPPLIER` y para `OPERATOR` (contenido de `data`; el sobre es `{ "data": <vista>, "meta": { "correlationId" } }`):
 
 ```json
 { "view": "SUPPLIER", "payerLimit": "50000.00", "payerAvailable": "37299.50",
@@ -140,6 +149,23 @@ Cupo para `SUPPLIER` y para `OPERATOR`:
     { "supplierId": "S-002", "name": "Distribuciones Litoral Demo Cía. Ltda.", "limit": null, "reserved": "0.00", "used": "0.00", "available": null }
   ] }
 ```
+
+Lista paginada (`GET /api/v1/negotiations?page=1&pageSize=20`):
+
+```json
+{
+  "data": [
+    { "id": "3f9c2b7a-5d0e-4c11-9a52-1b7e6f0d8a44", "status": "CONFIRMED", "supplierId": "S-001", "valueDate": "2026-03-02",
+      "createdAt": "2026-03-02T10:00:00-05:00", "expiresAt": "2026-03-02T10:15:00-05:00", "invoiceCount": 3,
+      "totals": { "amount": "12700.50", "discount": "150.50", "commission": "64.50", "net": "12485.50" }, "paymentUnconfirmed": false }
+  ],
+  "meta": { "correlationId": "7d1f0c6e2a9b4e58", "page": 1, "pageSize": 20, "totalItems": 1, "totalPages": 1 }
+}
+```
+
+Lista sin paginar (`GET /api/v1/invoices`): `{ "data": [ <Invoice>, ... ], "meta": { "correlationId": "...", "valueDate": "2026-03-02" } }`.
+
+Repetición idempotente (RN-18): el cuerpo guardado es el sobre completo y se devuelve igual, con `Idempotent-Replayed: true`. Su `meta.correlationId` es el de la solicitud original.
 
 ## 4. Reproducir los escenarios
 
