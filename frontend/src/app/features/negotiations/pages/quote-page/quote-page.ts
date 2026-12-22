@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  OnDestroy,
   OnInit,
   computed,
   inject,
@@ -38,7 +39,7 @@ const RESIMULATE_CODES = new Set(['QUOTE_EXPIRED', 'INVOICES_NOT_ELIGIBLE', 'NOT
   templateUrl: './quote-page.html',
   styleUrl: './quote-page.css',
 })
-export class QuotePage implements OnInit {
+export class QuotePage implements OnInit, OnDestroy {
   private readonly negotiations = inject(NegotiationsService);
   private readonly credits = inject(CreditService);
   private readonly quotes = inject(QuoteStore);
@@ -83,6 +84,8 @@ export class QuotePage implements OnInit {
     this.negotiations.confirm(s.quote.id, confirmIntent(s.quote.id)).subscribe({
       next: (n) => {
         this.quotes.update(n);
+        // El intento de confirmación terminó con respuesta definitiva: la clave ya no se necesita (B-07).
+        this.keys.clear(confirmIntent(n.id));
         this.stored.set(this.quotes.load());
         this.confirming.set(false);
         this.loadCredit();
@@ -93,6 +96,11 @@ export class QuotePage implements OnInit {
         if (err instanceof HttpErrorResponse && err.status !== 0) this.loadCredit();
       },
     });
+  }
+
+  /** Al salir de la vista con la negociación ya confirmada, no queda la cotización en sessionStorage (B-07). */
+  ngOnDestroy(): void {
+    if (this.confirmed()) this.finish();
   }
 
   resimulate(): void {
