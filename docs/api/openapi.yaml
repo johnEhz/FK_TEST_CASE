@@ -12,7 +12,9 @@ info:
       paginadas agregan `page`, `pageSize`, `totalItems` y `totalPages`. Los 204 no llevan cuerpo. Los errores (`Error`)
       no se envuelven. Quedan fuera del sobre `/openapi/v1.json` y `/docs` (documentos de la propia API).
     - Montos y tasas son texto decimal. Los montos llevan dos decimales ("2500.50"). Las tasas, cuatro ("0.1050").
-    - Toda escritura de negocio exige la cabecera `Idempotency-Key` (RN-18).
+    - Toda escritura de negocio exige la cabecera `Idempotency-Key` (RN-18). Quedan exentas `POST /auth/login` y
+      `POST /auth/switch-role`, que solo emiten un token y no cambian datos de negocio (SUP-11, ADR-021).
+    - Un usuario tiene 1..N roles y el JWT lleva un solo rol activo (ADR-021).
     - Todo recurso ajeno responde igual que uno inexistente (`NOT_FOUND`).
     - Las rutas `/dev/*` solo existen con `ASPNETCORE_ENVIRONMENT=Development` y `Dev:EnableHooks=true` a la vez.
     Sus escrituras tambien exigen `Idempotency-Key`.
@@ -22,6 +24,8 @@ servers:
 tags:
   - name: Publico
     description: Rutas sin JWT (SUP-11).
+  - name: Sesion
+    description: Rol activo de un usuario con varios roles (ADR-021). Exige JWT; no lleva Idempotency-Key.
   - name: Facturas
   - name: Negociaciones
   - name: Cupo
@@ -78,7 +82,11 @@ paths:
       description: |
         Solo para desarrollo y evaluacion. Emite un JWT HS256. No lleva Idempotency-Key porque no cambia
         datos de negocio (SUP-11). Credencial invalida: `UNAUTHENTICATED`, mismo mensaje para correo o
-        contrasena incorrectos.
+        contrasena incorrectos. Un usuario tiene 1..N roles (ADR-021). El token lleva UN solo rol activo: el de `role`
+        si se envia; si no, el unico rol del usuario; si tiene varios, `SUPPLIER` (rol por defecto, el de menor
+        privilegio). `role` se valida contra los roles asignados despues de verificar la credencial, asi que la
+        ausencia de un rol no se revela a quien no se autentico. Junto con `switch-role`, es la unica entrada con
+        `role` en el cuerpo (ADR-014 punto 3 sigue rigiendo para el resto).
       security: []
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
@@ -102,6 +110,72 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/RoleNotAssigned'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/switch-role:
+    post:
+      tags: [Sesion]
+      operationId: switchRole
+      summary: Cambia el rol activo y emite un token nuevo (ADR-021)
+      description: |
+        Con el JWT vigente, pide un token nuevo con otro rol del mismo usuario. Los roles se leen de la base en cada
+        llamada, no del token. Con `SUPPLIER` el token lleva `supplier_id` del usuario; con `OPERATOR` no. El token
+        anterior sigue valido hasta su vencimiento (JWT sin estado, sin lista de revocacion). Pedir el rol que ya
+        esta activo es valido y emite un token nuevo. Rol no asignado: `ROLE_NOT_ASSIGNED` (403).
+        No lleva `Idempotency-Key` (ADR-021): no cambia datos de negocio ni estado persistente, y la respuesta
+        guardada por idempotencia dejaria un JWT en la tabla de claves. Cada llamada emite un token con `jti` propio.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwitchRoleRequest'
+            example:
+              role: OPERATOR
+      responses:
+        '200':
+          description: Token nuevo con el rol pedido.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginEnvelope'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/RoleNotAssigned'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/demo-users:
+    get:
+      tags: [Publico]
+      operationId: listDemoUsers
+      summary: Cuentas de demostracion con sus roles (solo Development)
+      description: |
+        Para que la pantalla de ingreso liste las cuentas de la semilla. Sin JWT (SUP-11). Solo existe con
+        `ASPNETCORE_ENVIRONMENT=Development` y `Dev:EnableHooks=true` a la vez; fuera de eso la ruta no existe (404).
+        No devuelve contrasenas ni hashes. Orden fijo por correo.
+      x-environment: Development
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Cuentas de la semilla.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoUserListEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/invoices:
@@ -729,6 +803,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    RoleNotAssigned:
+      description: El usuario autenticado no tiene el rol pedido (ROLE_NOT_ASSIGNED). Solo en login y switch-role.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     NotFound:
       description: |
         No existe o no es del llamador (NOT_FOUND). Mismo codigo, mensaje, forma y estado HTTP en ambos casos.
@@ -842,6 +922,7 @@ components:
         - VALIDATION_ERROR
         - UNAUTHENTICATED
         - FORBIDDEN
+        - ROLE_NOT_ASSIGNED
         - NOT_FOUND
         - INVOICES_NOT_ELIGIBLE
         - INSUFFICIENT_CREDIT
@@ -916,9 +997,13 @@ components:
         - TERM_TOO_LONG
         - AMOUNT_BELOW_MINIMUM
         - DUPLICATE_IN_BATCH
+    Role:
+      type: string
+      enum: [SUPPLIER, OPERATOR]
     LoginRequest:
       type: object
       required: [email, password]
+      additionalProperties: false
       properties:
         email:
           type: string
@@ -928,9 +1013,22 @@ components:
           type: string
           format: password
           description: La contrasena de la semilla viene de la variable de entorno PRONTOPAGO_SEED_PASSWORD.
+        role:
+          allOf:
+            - $ref: '#/components/schemas/Role'
+          description: |
+            Opcional. Rol con el que se quiere entrar. Sin este campo: el unico rol del usuario o, si tiene varios,
+            `SUPPLIER`. Si el usuario no tiene ese rol: `ROLE_NOT_ASSIGNED`.
+    SwitchRoleRequest:
+      type: object
+      required: [role]
+      additionalProperties: false
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
     LoginResponse:
       type: object
-      required: [accessToken, tokenType, expiresAt, role, userId]
+      required: [accessToken, tokenType, expiresAt, activeRole, roles, userId]
       properties:
         accessToken:
           type: string
@@ -940,15 +1038,22 @@ components:
         expiresAt:
           type: string
           format: date-time
-        role:
-          type: string
-          enum: [SUPPLIER, OPERATOR]
+        activeRole:
+          $ref: '#/components/schemas/Role'
+          description: Rol del token (el unico claim `role`, ADR-021). Reemplaza al campo `role` anterior.
+        roles:
+          type: array
+          minItems: 1
+          description: Todos los roles del usuario, en el orden SUPPLIER, OPERATOR. Sirve para ofrecer el cambio de rol.
+          items:
+            $ref: '#/components/schemas/Role'
+          example: [SUPPLIER, OPERATOR]
         userId:
           type: string
         supplierId:
           type: string
           nullable: true
-          description: Solo para SUPPLIER.
+          description: Solo con rol activo SUPPLIER (igual al claim supplier_id). Nulo con OPERATOR.
           example: S-001
     InvoiceStatus:
       type: string
@@ -1376,6 +1481,39 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/LoginResponse'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    DemoUser:
+      type: object
+      required: [email, displayName, roles, supplierId]
+      properties:
+        email:
+          type: string
+          format: email
+          example: mixto@demo.test
+        displayName:
+          type: string
+          example: Usuario mixto Demo
+        roles:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Role'
+          example: [SUPPLIER, OPERATOR]
+        supplierId:
+          type: string
+          nullable: true
+          description: Proveedor ligado al usuario. Nulo si no tiene el rol SUPPLIER.
+          example: S-001
+    DemoUserListEnvelope:
+      description: ApiResponse<DemoUser[]>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/DemoUser'
         meta:
           $ref: '#/components/schemas/ResponseMeta'
     NegotiationEnvelope:
