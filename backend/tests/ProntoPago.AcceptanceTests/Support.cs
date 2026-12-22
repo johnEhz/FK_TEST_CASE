@@ -1,11 +1,11 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
+using Npgsql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ProntoPago.Infrastructure.Persistence;
@@ -15,10 +15,6 @@ namespace ProntoPago.AcceptanceTests;
 /// <summary>Motivos de omisión. Una prueba omitida nombra el ítem que falta; nunca queda un Skip sin motivo.</summary>
 public static class Pending
 {
-    public const string Be2 = "pendiente BE-2: simular, listado de facturas y cupo (feature/backend-be-2, aún no fusionado en release)";
-    public const string Be3 = "pendiente BE-3: confirmar, cancelar, máquina de estados, consultas y RF-X1 (feature/backend-be-3)";
-    public const string Be4 = "pendiente BE-4: worker de desembolso, tesorería simulada y ganchos /dev (feature/backend-be-4)";
-
     /// <summary>Cuerpo de las pruebas que aún no se pueden escribir contra un puerto inexistente: falla si alguien quita el Skip sin implementarla.</summary>
     public static Task NotImplemented(string what) =>
         throw new Xunit.Sdk.XunitException("Prueba sin implementar: " + what);
@@ -80,7 +76,7 @@ public sealed class Api(HttpClient http, string? token, string? userEmail)
     }
 }
 
-/// <summary>API en proceso con SQLite temporal, semilla del Anexo A y reloj fijo 2026-03-02T10:00:00-05:00.</summary>
+/// <summary>API en proceso con PostgreSQL propia (Testcontainers, ADR-019), semilla del Anexo A y reloj fijo 2026-03-02T10:00:00-05:00.</summary>
 public sealed class AcceptanceApp : WebApplicationFactory<Program>
 {
     public const string Password = "Acceptance-Pass-1";
@@ -90,7 +86,8 @@ public sealed class AcceptanceApp : WebApplicationFactory<Program>
     public const string Operator = "operador@demo.test";
     public const string RefClock = "2026-03-02T10:00:00-05:00";
 
-    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"prontopago-acc-{Guid.NewGuid():N}.db");
+    private readonly string _dbName = "acc_" + Guid.NewGuid().ToString("N");
+    private readonly string _connection;
     private readonly bool _hooks;
     private readonly Dictionary<string, string?> _extra;
 
@@ -98,6 +95,7 @@ public sealed class AcceptanceApp : WebApplicationFactory<Program>
     public AcceptanceApp(bool devHooks = false, Dictionary<string, string?>? extra = null)
     {
         _hooks = devHooks;
+        _connection = PostgresServer.CreateDatabase(_dbName);
         _extra = extra ?? [];
         using var scope = Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().MigrateAndSeedAsync(CancellationToken.None)
@@ -111,7 +109,7 @@ public sealed class AcceptanceApp : WebApplicationFactory<Program>
         {
             var values = new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Default"] = $"Data Source={_dbPath}",
+                ["ConnectionStrings:Default"] = _connection,
                 ["Auth:SigningKey"] = SigningKey,
                 ["Auth:Password:Iterations"] = "1000",
                 ["Seed:Password"] = Password,
@@ -142,7 +140,7 @@ public sealed class AcceptanceApp : WebApplicationFactory<Program>
 
     public long Scalar(string sql)
     {
-        using var conn = new SqliteConnection($"Data Source={_dbPath}");
+        using var conn = new NpgsqlConnection(_connection);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
@@ -173,11 +171,7 @@ public sealed class AcceptanceApp : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        SqliteConnection.ClearAllPools();
-        foreach (var f in new[] { _dbPath, _dbPath + "-wal", _dbPath + "-shm" })
-        {
-            try { File.Delete(f); } catch (IOException) { }
-        }
+        PostgresServer.RemoveDatabase(_dbName);
     }
 
     // Atajos de escenarios con los ganchos /dev del contrato.

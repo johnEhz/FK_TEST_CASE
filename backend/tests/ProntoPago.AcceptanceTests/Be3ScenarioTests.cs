@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 
 namespace ProntoPago.AcceptanceTests;
 
@@ -16,7 +16,7 @@ public sealed class Be3ScenarioTests : IDisposable
 
     private long PayerHeld() => _app.Scalar("SELECT reserved_cents + used_cents FROM payers");
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task Confirm_ValidQuote_ReservesInvoicesAndCreditInOneStep()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -28,12 +28,12 @@ public sealed class Be3ScenarioTests : IDisposable
         Assert.Contains(r.Str("status"), AfterConfirm);
         Assert.Equal(1_270_050, PayerHeld()); // RN-12: suma del valor de las facturas, no del neto
         Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM invoices WHERE id IN ('INV-001','INV-002','INV-004') AND status = 'AVAILABLE'"));
-        Assert.Equal(3, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(3, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
         Assert.Equal(1, _app.Scalar($"SELECT COUNT(*) FROM audit_log WHERE negotiation_id = '{id}' AND to_status = 'CONFIRMED'"));
         Assert.False(string.IsNullOrWhiteSpace(r.Str("paymentReference")));
     }
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task Es03_SameConfirmationSameKeyTwice_CreatesOneNegotiationAndOneReservation()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -51,7 +51,7 @@ public sealed class Be3ScenarioTests : IDisposable
         Assert.Equal(1, _app.Scalar($"SELECT COUNT(*) FROM audit_log WHERE negotiation_id = '{id}' AND to_status = 'CONFIRMED'"));
     }
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task Es03_TwentyParallelConfirmationsSameKey_ProduceOneNegotiationAndOneReservation()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -77,12 +77,12 @@ public sealed class Be3ScenarioTests : IDisposable
             Assert.Equal("REQUEST_IN_PROGRESS", r.Code);
         });
         Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiations WHERE status <> 'QUOTED'"));
-        Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
         Assert.Equal(1, _app.Scalar($"SELECT COUNT(*) FROM audit_log WHERE negotiation_id = '{id}' AND to_status = 'CONFIRMED'"));
         Assert.Equal(1_000_000, PayerHeld());
     }
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task Es03_TwentyParallelConfirmationsDistinctKeys_ReserveOnlyOnce()
     {
         // Sin la misma clave, la protección es la restricción de una sola negociación activa por factura (RN-08).
@@ -104,11 +104,11 @@ public sealed class Be3ScenarioTests : IDisposable
             Assert.Equal(HttpStatusCode.Conflict, r.Status);
             Assert.Equal("TRANSITION_NOT_ALLOWED", r.Code);
         });
-        Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
         Assert.Equal(1_000_000, PayerHeld());
     }
 
-    [Theory(Skip = Pending.Be3)]
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
@@ -137,11 +137,11 @@ public sealed class Be3ScenarioTests : IDisposable
         Assert.Equal("PAYER", loser.Context("scope"));
         Assert.Equal(3_000_000, app.Scalar("SELECT reserved_cents + used_cents FROM payers"));
         Assert.Equal(2_000_000, app.Scalar("SELECT limit_cents - reserved_cents - used_cents FROM payers"));
-        Assert.Equal(1, app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(1, app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
         Assert.Equal(1, app.Scalar("SELECT COUNT(*) FROM negotiations WHERE status = 'QUOTED'")); // la perdedora hace rollback y sigue QUOTED (errors.md, INSUFFICIENT_CREDIT)
     }
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task Confirm_SecondQuoteOfAnInvoiceAlreadyReserved_IsRejectedByRevalidation()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -157,10 +157,10 @@ public sealed class Be3ScenarioTests : IDisposable
             e => e.GetProperty("invoiceId").GetString() == "INV-001"
                  && e.GetProperty("code").GetString() == "IN_ACTIVE_NEGOTIATION");
         Assert.Equal(1_000_000, PayerHeld());
-        Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
     }
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task Es10_CancelAQuotedNegotiation_Returns409TransitionNotAllowedWithoutChanges()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -176,7 +176,7 @@ public sealed class Be3ScenarioTests : IDisposable
         Assert.Equal(0, PayerHeld());
     }
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task Es11_ForeignNegotiation_LooksTheSameAsAMissingOne()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -199,7 +199,7 @@ public sealed class Be3ScenarioTests : IDisposable
         Assert.Equal(0, PayerHeld());
     }
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task Negotiations_List_SupplierSeesOnlyItsOwnOperatorSeesAll()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -218,7 +218,7 @@ public sealed class Be3ScenarioTests : IDisposable
 
     // RF-X1 (extensión SUP-21): límite propio por proveedor.
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task RfX1_SupplierCallsOperatorRoute_Returns403AndNothingChanges()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -230,7 +230,7 @@ public sealed class Be3ScenarioTests : IDisposable
         Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM suppliers WHERE limit_cents IS NOT NULL"));
     }
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task RfX1_OperatorSetsLimit_ConfirmBeyondSupplierLimitReturnsInsufficientCreditScopeSupplier()
     {
         var op = await _app.LoginAsync(AcceptanceApp.Operator);
@@ -246,10 +246,10 @@ public sealed class Be3ScenarioTests : IDisposable
         Assert.Equal("INSUFFICIENT_CREDIT", r.Code);
         Assert.Equal("SUPPLIER", r.Context("scope"));
         Assert.Equal(0, PayerHeld());
-        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
     }
 
-    [Fact(Skip = Pending.Be3)]
+    [Fact]
     public async Task RfX1_WithoutIdempotencyKey_Returns400KeyRequired()
     {
         var op = await _app.LoginAsync(AcceptanceApp.Operator);

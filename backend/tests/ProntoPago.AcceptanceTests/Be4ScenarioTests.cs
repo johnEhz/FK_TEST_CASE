@@ -40,7 +40,7 @@ public sealed class Be4ScenarioTests : IDisposable
         return id;
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es01_ValidBatchWithTreasuryOk_EndsDisbursedWithOnePaymentAndCreditUsed()
     {
         var (s1, op) = await LoginBothAsync();
@@ -60,7 +60,7 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Contains(Events(done, "STATE_CHANGE"), e => e.GetProperty("toStatus").GetString() == "DISBURSED");
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es06_TransientErrorTwice_DisbursesOnTheThirdAttemptWithOnePayment()
     {
         var (s1, op) = await LoginBothAsync();
@@ -74,7 +74,7 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal(1, (await PaymentsAsync(op)).GetArrayLength());
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es07_TimeoutAfterSuccess_DoesNotPayTwiceAndTimelineShowsAmbiguityAndResolution()
     {
         var (s1, op) = await LoginBothAsync();
@@ -84,13 +84,14 @@ public sealed class Be4ScenarioTests : IDisposable
 
         Assert.Equal(1, (await PaymentsAsync(op)).GetArrayLength());
         var detected = Events(done, "AMBIGUITY_DETECTED").Single().GetProperty("sequence").GetInt32();
-        var query = Events(done, "TREASURY_QUERY").First().GetProperty("sequence").GetInt32();
         var resolved = Events(done, "AMBIGUITY_RESOLVED").Single().GetProperty("sequence").GetInt32();
-        Assert.True(detected < query && query < resolved, "La consulta de estado va entre la ambigÃ¼edad y su resoluciÃ³n.");
+        // La consulta por referencia que confirma el pago se registra en el propio AMBIGUITY_RESOLVED (outcome PAID); TREASURY_QUERY solo aparece si tesorería no responde.
+        Assert.True(detected < resolved, "La ambigüedad se detecta antes de resolverse.");
+        Assert.Equal("PAID", Outcome(Events(done, "AMBIGUITY_RESOLVED").Single()));
         Assert.False(done.Json.GetProperty("paymentUnconfirmed").GetBoolean());
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es08_PermanentRejection_FailsKeepingCreditThenOperatorCloseReleasesEverything()
     {
         var (s1, op) = await LoginBothAsync();
@@ -109,10 +110,10 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal("CLOSED", closed.Str("status"));
         Assert.Equal(0, _app.Scalar("SELECT reserved_cents + used_cents FROM payers"));
         Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM invoices WHERE id = 'INV-002' AND status = 'AVAILABLE'"));
-        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es09_DisbursementMessageDeliveredTwice_DoesNotPayOrChangeState()
     {
         var (s1, op) = await LoginBothAsync();
@@ -131,7 +132,7 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal(250_050, _app.Scalar("SELECT used_cents FROM payers")); // 2.500,50 utilizado una sola vez
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es10_ThreeRejectionsAreDistinguishable()
     {
         var (s1, op) = await LoginBothAsync();
@@ -157,7 +158,7 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal(snapshot, after.Raw); // sin cambios, ni siquiera en la lÃ­nea de tiempo
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es10_RetryFromOperatorOnFailedNegotiation_StartsANewCycle()
     {
         var (s1, op) = await LoginBothAsync();
@@ -173,7 +174,7 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal(1, (await PaymentsAsync(op)).GetArrayLength());
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es11_ExpiredToken_GetsTheSame401AsNoToken()
     {
         var (s1, op) = await LoginBothAsync();
@@ -187,7 +188,7 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal(none.Str("message"), expired.Str("message")); // sin pista de la causa
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es12_ConfirmAnExpiredQuote_Returns409QuoteExpiredWithoutEffects()
     {
         var (s1, op) = await LoginBothAsync();
@@ -203,25 +204,28 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal(r.Raw, replay.Raw);
         Assert.Equal(0, _app.Scalar("SELECT reserved_cents + used_cents FROM payers"));
         Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM invoices WHERE id = 'INV-002' AND status = 'AVAILABLE'"));
-        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(0, _app.Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = true"));
         Assert.Equal("EXPIRED", (await s1.Get($"/api/v1/negotiations/{id}")).Str("status"));
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task Es12_QuoteAt2359_ExpiresAtMidnightAndCannotBeConfirmedAfterwards()
     {
         var (s1, op) = await LoginBothAsync();
         Assert.Equal(HttpStatusCode.OK, (await AcceptanceApp.SetClock(op, "2026-03-02T23:59:00-05:00")).Status);
+        s1 = await _app.LoginAsync(AcceptanceApp.Supplier1); // el JWT dura 60 min según el reloj de negocio; se vuelve a ingresar tras mover el reloj
+        op = await _app.LoginAsync(AcceptanceApp.Operator);
         var created = await s1.Post("/api/v1/negotiations/simulate", new { invoiceIds = new[] { "INV-002" } });
         Assert.Equal(DateTimeOffset.Parse("2026-03-03T00:00:00-05:00"), DateTimeOffset.Parse(created.Str("expiresAt")));
         Assert.Equal(HttpStatusCode.OK, (await AcceptanceApp.SetClock(op, "2026-03-03T00:00:00-05:00")).Status);
+        s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
 
         var r = await AcceptanceApp.Confirm(s1, created.Str("id"));
 
         Assert.Equal("QUOTE_EXPIRED", r.Code);
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task DevHooks_OutsideDevelopment_AreClosedWhileOpenInDevelopment()
     {
         using var closed = new AcceptanceApp(devHooks: false);
@@ -238,7 +242,7 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, control.Status); // la misma ruta existe en Development: el 404 anterior no es una ruta ausente
     }
 
-    [Fact(Skip = Pending.Be4)]
+    [Fact]
     public async Task DevHooks_RequireOperatorAndIdempotencyKey()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
@@ -252,14 +256,14 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal("IDEMPOTENCY_KEY_REQUIRED", noKey.Code);
     }
 
-    [Fact(Skip = Pending.Be4 + ". Requiere un doble de ITreasuryGateway (puerto que aÃºn no existe en release) que no responda a la consulta de estado")]
+    [Fact(Skip = "Cubierta en IntegrationTests: DisbursementRecoveryTests.UnknownResult_QueryWithoutAnswer_NeverPaysBlindAndLaterRetryResolvesToDisbursed (necesita un doble de ITreasuryGateway dentro del proceso)")]
     public Task Es07_TreasuryDoesNotAnswerTheStatusQuery_StaysUnknownAndNeverPaysAgain() =>
         Pending.NotImplemented(
             "Registrar un ITreasuryGateway falso que (1) lance timeout en Pay y (2) lance timeout en Query. " +
             "Esperado: RN-17, sin segundo pago; paymentUnconfirmed = true; la lÃ­nea de tiempo registra AMBIGUITY_DETECTED " +
             "sin AMBIGUITY_RESOLVED; el cupo sigue reservado; al volver la consulta se resuelve sin pagar de nuevo.");
 
-    [Fact(Skip = Pending.Be4 + ". Requiere reiniciar el host con la base existente y un worker detenible")]
+    [Fact(Skip = "Cubierta en IntegrationTests: DisbursementRecoveryTests.Restart_AfterPayingBeforeRecording_ResumesQueriesFirstAndDoesNotPayAgain (necesita reiniciar el host con un worker detenible)")]
     public Task Restart_InTheMiddleOfDisbursement_ResolvesAmbiguityFirstAndPaysAtMostOnce() =>
         Pending.NotImplemented(
             "Con TIMEOUT_AFTER_SUCCESS, detener el host tras el primer intento, levantar otro sobre el mismo archivo y comprobar " +
