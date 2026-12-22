@@ -16,8 +16,8 @@ const LABELS: Record<NegotiationStatus, string> = {
 /** Estado de la negociación a texto en español. Un estado desconocido se muestra tal cual. */
 @Pipe({ name: 'negotiationStatus' })
 export class NegotiationStatusPipe implements PipeTransform {
-  transform(value: NegotiationStatus | string | null | undefined): string {
-    if (!value) return '';
+  transform(value: NegotiationStatus | string | null | undefined, fallback = ''): string {
+    if (!value) return fallback;
     return LABELS[value as NegotiationStatus] ?? value;
   }
 }
