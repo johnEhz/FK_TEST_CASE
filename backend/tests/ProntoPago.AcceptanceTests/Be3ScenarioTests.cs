@@ -211,9 +211,9 @@ public sealed class Be3ScenarioTests : IDisposable
         var own = await s1.Get("/api/v1/negotiations?page=1&pageSize=20");
         var all = await op.Get("/api/v1/negotiations?page=1&pageSize=20");
 
-        Assert.Equal(1, own.Json.GetProperty("totalItems").GetInt32());
-        Assert.All(own.Json.GetProperty("items").EnumerateArray(), e => Assert.Equal("S-001", e.GetProperty("supplierId").GetString()));
-        Assert.Equal(2, all.Json.GetProperty("totalItems").GetInt32());
+        Assert.Equal(1, own.Meta.GetProperty("totalItems").GetInt32());
+        Assert.All(own.Json.EnumerateArray(), e => Assert.Equal("S-001", e.GetProperty("supplierId").GetString()));
+        Assert.Equal(2, all.Meta.GetProperty("totalItems").GetInt32());
     }
 
     // RF-X1 (extensión SUP-21): límite propio por proveedor.

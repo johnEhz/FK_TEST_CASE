@@ -1,4 +1,4 @@
-### ProntoPago - ES-05 a ES-09
+﻿### ProntoPago - ES-05 a ES-09
 ### Reloj de referencia 2026-03-02T10:00:00-05:00. Cada escenario empieza con la preparación del bloque siguiente
 ### (reset, ingresos, reloj). El modo de tesorería se fija dentro de cada escenario.
 ### ES-05 necesita docs/requests/parallel.ps1 para la confirmación simultánea.
@@ -16,7 +16,7 @@ Content-Type: application/json
 
 ###
 POST {{base}}/api/v1/dev/reset
-Authorization: Bearer {{loginOp0.response.body.accessToken}}
+Authorization: Bearer {{loginOp0.response.body.data.accessToken}}
 Idempotency-Key: qa-es05-reset-0001
 
 ###
@@ -41,9 +41,9 @@ Content-Type: application/json
 { "email": "proveedor2@demo.test", "password": "{{seedPassword}}" }
 
 ###
-@tokenOp = {{loginOp.response.body.accessToken}}
-@tokenS1 = {{loginS1.response.body.accessToken}}
-@tokenS2 = {{loginS2.response.body.accessToken}}
+@tokenOp = {{loginOp.response.body.data.accessToken}}
+@tokenS1 = {{loginS1.response.body.data.accessToken}}
+@tokenS2 = {{loginS2.response.body.data.accessToken}}
 
 PUT {{base}}/api/v1/dev/clock
 Authorization: Bearer {{tokenOp}}
@@ -108,7 +108,7 @@ Content-Type: application/json
 { "invoiceIds": ["INV-002"] }
 
 ###
-@es06Neg = {{es06Sim.response.body.id}}
+@es06Neg = {{es06Sim.response.body.data.id}}
 
 POST {{base}}/api/v1/negotiations/{{es06Neg}}/confirm
 Authorization: Bearer {{tokenS1}}
@@ -146,7 +146,7 @@ Content-Type: application/json
 { "invoiceIds": ["INV-002"] }
 
 ###
-@es07Neg = {{es07Sim.response.body.id}}
+@es07Neg = {{es07Sim.response.body.data.id}}
 
 POST {{base}}/api/v1/negotiations/{{es07Neg}}/confirm
 Authorization: Bearer {{tokenS1}}
@@ -184,7 +184,7 @@ Content-Type: application/json
 { "invoiceIds": ["INV-001"] }
 
 ###
-@es08Neg = {{es08Sim.response.body.id}}
+@es08Neg = {{es08Sim.response.body.data.id}}
 
 POST {{base}}/api/v1/negotiations/{{es08Neg}}/confirm
 Authorization: Bearer {{tokenS1}}
@@ -245,7 +245,7 @@ Content-Type: application/json
 { "invoiceIds": ["INV-002"] }
 
 ###
-@es09Neg = {{es09Sim.response.body.id}}
+@es09Neg = {{es09Sim.response.body.data.id}}
 
 POST {{base}}/api/v1/negotiations/{{es09Neg}}/confirm
 Authorization: Bearer {{tokenS1}}

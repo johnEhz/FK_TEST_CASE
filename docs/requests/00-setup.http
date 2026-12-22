@@ -1,4 +1,4 @@
-### ProntoPago - 00 Preparación y consultas comunes
+﻿### ProntoPago - 00 Preparación y consultas comunes
 ### Cliente: extensión "REST Client" de VS Code / Kiro, o HTTP Client de JetBrains (los `{{var}}` y `# @name` son de REST Client).
 ### Prerrequisitos: API en Development con Dev:EnableHooks=true y Worker:Enabled=true.
 ### Secretos: la contraseña de la semilla se lee del entorno (PRONTOPAGO_SEED_PASSWORD). No se escribe aquí.
@@ -54,9 +54,9 @@ Content-Type: application/json
 { "email": "proveedor1@demo.test", "password": "clave-incorrecta-qa" }
 
 ###
-@tokenS1 = {{loginS1.response.body.accessToken}}
-@tokenS2 = {{loginS2.response.body.accessToken}}
-@tokenOp = {{loginOp.response.body.accessToken}}
+@tokenS1 = {{loginS1.response.body.data.accessToken}}
+@tokenS2 = {{loginS2.response.body.data.accessToken}}
+@tokenOp = {{loginOp.response.body.data.accessToken}}
 
 ### --- Ganchos de desarrollo (OPERATOR) ---
 

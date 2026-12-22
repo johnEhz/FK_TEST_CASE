@@ -28,7 +28,7 @@ public sealed class Be4ScenarioTests : IDisposable
     {
         var r = await op.Get("/api/v1/dev/treasury/payments");
         Assert.Equal(HttpStatusCode.OK, r.Status);
-        return r.Json.GetProperty("items");
+        return r.Json;
     }
 
     private async Task<string> ConfirmedAsync(Api s1, string mode, int? failures, params string[] invoices)
@@ -138,7 +138,7 @@ public sealed class Be4ScenarioTests : IDisposable
         var (s1, op) = await LoginBothAsync();
         var id = await ConfirmedAsync(s1, "OK", null, "INV-002");
         await AcceptanceApp.WaitForStatus(s1, id, "DISBURSED");
-        var snapshot = (await s1.Get($"/api/v1/negotiations/{id}")).Raw;
+        var snapshot = (await s1.Get($"/api/v1/negotiations/{id}")).Json.GetRawText(); // sin meta: el correlationId cambia por solicitud
 
         var cancel = await s1.Post($"/api/v1/negotiations/{id}/cancel");      // (a) cancelar una DISBURSED
         var retry = await op.Post($"/api/v1/negotiations/{id}/retry");        // (b) reintentar una que no fallÃ³
@@ -155,7 +155,7 @@ public sealed class Be4ScenarioTests : IDisposable
         Assert.Equal("FORBIDDEN", supplierRetry.Code);
         Assert.Equal(3, new[] { cancel.Context("action"), retry.Context("action"), supplierRetry.Code }.Distinct().Count());
         var after = await s1.Get($"/api/v1/negotiations/{id}");
-        Assert.Equal(snapshot, after.Raw); // sin cambios, ni siquiera en la lÃ­nea de tiempo
+        Assert.Equal(snapshot, after.Json.GetRawText()); // sin cambios, ni siquiera en la lÃ­nea de tiempo
     }
 
     [Fact]
