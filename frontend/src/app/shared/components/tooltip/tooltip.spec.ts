@@ -92,4 +92,12 @@ describe('Tooltip', () => {
     expect(['', 'static']).toContain(getComputedStyle(tip()).position);
     expect(el().querySelector('app-tooltip')!.classList.contains('is-open')).toBe(true);
   });
+
+  it('r01_ElHostNoTieneCajaPropia_ElIconoNoCambiaDeLugarAlAbrir', () => {
+    const host = el().querySelector('app-tooltip') as HTMLElement;
+    expect(getComputedStyle(host).display).toBe('contents');
+    btn().click();
+    fixture.detectChanges();
+    expect(getComputedStyle(host).display).toBe('contents');
+  });
 });

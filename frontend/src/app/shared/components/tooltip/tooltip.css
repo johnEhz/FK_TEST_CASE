@@ -1,6 +1,6 @@
-:host { display: inline-flex; vertical-align: middle; }
-/* Abierto, el host ocupa toda la linea del contenedor flex y el panel baja dentro del flujo: empuja el contenido en vez de taparlo. */
-:host(.is-open) { flex: 1 0 100%; flex-wrap: wrap; align-items: flex-start; }
+/* R-01: el host no tiene caja propia (display: contents). El icono es hijo directo del contenedor flex de la fila y no cambia de lugar al abrir;
+   solo el panel (flex: 1 0 100%) pasa a una linea nueva, en el flujo, debajo. Sin salto bajo el puntero, sin parpadeo con el raton. */
+:host { display: contents; }
 .info { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--muted); background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
 .info:hover { color: var(--deep); background: var(--primary-soft); }
 .info svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -11,3 +11,4 @@
   box-shadow: var(--shadow-pop);
 }
 .tip.open { display: block; }
+@media (max-width: 860px) { .info { width: 40px; height: 40px; } }
