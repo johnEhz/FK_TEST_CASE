@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using ProntoPago.Domain.Errors;
 
 namespace ProntoPago.Api.Http;
@@ -7,11 +6,6 @@ namespace ProntoPago.Api.Http;
 /// <summary>Formato de error estable de docs/api/errors.md.</summary>
 public static class ErrorWriter
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     public static int StatusOf(ErrorCode code) => code switch
     {
         ErrorCode.ValidationError or ErrorCode.IdempotencyKeyRequired => StatusCodes.Status400BadRequest,
@@ -53,6 +47,6 @@ public static class ErrorWriter
         }
 
         var body = new ErrorResponse(Literal(code), message, CorrelationOf(http), fields, invoices, context);
-        return response.WriteAsync(JsonSerializer.Serialize(body, Json), http.RequestAborted);
+        return response.WriteAsync(JsonSerializer.Serialize(body, ApiJson.ErrorOptions), http.RequestAborted);
     }
 }
