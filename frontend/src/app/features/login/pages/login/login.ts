@@ -20,11 +20,11 @@ export class Login {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
-  // Usuarios ficticios del Anexo A.
+  // Usuarios ficticios del Anexo A. shortcut: un rol por cuenta hasta que el contrato (ADR-021) exponga varios.
   readonly users: LoginUser[] = [
-    { email: 'proveedor1@demo.test', label: 'Proveedor' },
-    { email: 'proveedor2@demo.test', label: 'Proveedor' },
-    { email: 'operador@demo.test', label: 'Operador' },
+    { email: 'proveedor1@demo.test', roles: ['SUPPLIER'] },
+    { email: 'proveedor2@demo.test', roles: ['SUPPLIER'] },
+    { email: 'operador@demo.test', roles: ['OPERATOR'] },
   ];
   readonly loading = signal(false);
   readonly error = signal<DisplayError | null>(null);
