@@ -7,7 +7,7 @@ using ProntoPago.Domain.Errors;
 namespace ProntoPago.Application.Credit;
 
 /// <summary>RF-07 / SUP-10 (b): el proveedor ve el pagador (límite y disponible) y lo propio; el operador ve todo. RF-X1: límite por proveedor.</summary>
-public sealed partial class CreditService(ICreditStore store, IClock clock)
+public sealed partial class CreditService(ICreditStore store, IClock clock, ICorrelationContext correlation)
 {
     [GeneratedRegex(@"^\d{1,16}\.\d{2}$")]
     private static partial Regex MoneyText();
@@ -31,7 +31,7 @@ public sealed partial class CreditService(ICreditStore store, IClock clock)
 
     /// <summary>RF-X1. <paramref name="limitText"/> nulo quita el límite; si no, texto decimal con dos decimales (ADR-003).</summary>
     public async Task<SupplierCreditView> SetSupplierLimitAsync(
-        string operatorId, string supplierId, string? limitText, string correlationId, CancellationToken ct)
+        string operatorId, string supplierId, string? limitText, CancellationToken ct)
     {
         decimal? limit = null;
         if (limitText is not null)
@@ -45,7 +45,7 @@ public sealed partial class CreditService(ICreditStore store, IClock clock)
             limit = decimal.Parse(limitText, CultureInfo.InvariantCulture);
         }
 
-        var updated = await store.SetSupplierLimitAsync(supplierId, limit, $"OPERATOR:{operatorId}", clock.Now, correlationId, ct)
+        var updated = await store.SetSupplierLimitAsync(supplierId, limit, $"OPERATOR:{operatorId}", clock.Now, correlation.Id, ct)
             ?? throw new ProntoPagoException(ErrorCode.NotFound, "Recurso no encontrado.");
         return Map(updated);
     }
