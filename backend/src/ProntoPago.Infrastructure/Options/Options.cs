@@ -23,6 +23,25 @@ public sealed class BusinessOptions
 {
     /// <summary>Zona fija del negocio (ADR-004). Colombia no tiene horario de verano.</summary>
     public TimeSpan UtcOffset { get; set; } = TimeSpan.FromHours(-5);
+
+    /// <summary>Festivos YYYY-MM-DD (Anexo A). Vienen de appsettings.</summary>
+    public List<string> Holidays { get; set; } = [];
+
+    /// <summary>Tabla de tasas por plazo (Anexo A, ADR-003). Viene de appsettings.</summary>
+    public List<RateTierOptions> RateTable { get; set; } = [];
+}
+
+public sealed class RateTierOptions
+{
+    public int FromDays { get; set; }
+    public int ToDays { get; set; }
+    public decimal Rate { get; set; }
+}
+
+public sealed class QuoteOptions
+{
+    [Range(1, 1440)]
+    public int TtlMinutes { get; set; } = 15;
 }
 
 public sealed class AuthOptions
@@ -76,4 +95,6 @@ public sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
             : ValidateOptionsResult.Fail(
                 $"Falta PRONTOPAGO_JWT_SIGNING_KEY o tiene menos de {AuthOptions.MinKeyBytes} bytes.");
 }
+
+
 

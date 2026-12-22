@@ -11,6 +11,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<UserRow> Users => Set<UserRow>();
     public DbSet<InvoiceRow> Invoices => Set<InvoiceRow>();
     public DbSet<IdempotencyKeyRow> IdempotencyKeys => Set<IdempotencyKeyRow>();
+    public DbSet<NegotiationRow> Negotiations => Set<NegotiationRow>();
+    public DbSet<NegotiationItemRow> NegotiationItems => Set<NegotiationItemRow>();
+    public DbSet<AuditLogRow> AuditLog => Set<AuditLogRow>();
 
     // decimal con 2 decimales <-> centavos enteros, exacto (ADR-001, ADR-003).
     private static readonly ValueConverter<decimal, long> Cents = new(
@@ -44,6 +47,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Amount).HasColumnName("amount_cents").HasConversion(Cents);
             e.Property(x => x.DueDate).HasConversion(IsoDate);
         });
+        b.Entity<NegotiationRow>(e =>
+        {
+            e.ToTable("negotiations").HasKey(x => x.Id);
+            e.Property(x => x.ValueDate).HasConversion(IsoDate);
+            e.Property(x => x.TotalAmount).HasColumnName("total_amount_cents").HasConversion(Cents);
+            e.Property(x => x.TotalDiscount).HasColumnName("total_discount_cents").HasConversion(Cents);
+            e.Property(x => x.TotalCommission).HasColumnName("total_commission_cents").HasConversion(Cents);
+            e.Property(x => x.TotalNet).HasColumnName("total_net_cents").HasConversion(Cents);
+        });
+        b.Entity<NegotiationItemRow>(e =>
+        {
+            e.ToTable("negotiation_items").HasKey(x => new { x.NegotiationId, x.InvoiceId });
+            e.Property(x => x.Amount).HasColumnName("amount_cents").HasConversion(Cents);
+            e.Property(x => x.Discount).HasColumnName("discount_cents").HasConversion(Cents);
+            e.Property(x => x.Commission).HasColumnName("commission_cents").HasConversion(Cents);
+            e.Property(x => x.Net).HasColumnName("net_cents").HasConversion(Cents);
+        });
+        b.Entity<AuditLogRow>().ToTable("audit_log").HasKey(x => x.Id);
         b.Entity<IdempotencyKeyRow>(e =>
         {
             e.ToTable("idempotency_keys").HasKey(x => new { x.CallerId, x.Key });
@@ -65,5 +86,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     private static string ToSnake(string name) =>
         string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? "_" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
 }
+
 
 

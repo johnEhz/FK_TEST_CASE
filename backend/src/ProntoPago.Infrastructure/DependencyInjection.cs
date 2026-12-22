@@ -1,9 +1,13 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Globalization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using ProntoPago.Application.Ports;
+using ProntoPago.Domain.Calendar;
+using ProntoPago.Domain.Finance;
+using ProntoPago.Domain.Negotiations;
 using ProntoPago.Infrastructure.Options;
 using ProntoPago.Infrastructure.Persistence;
 using ProntoPago.Infrastructure.Security;
@@ -37,12 +41,29 @@ public static class DependencyInjection
             .UseSqlite(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default"))
             .AddInterceptors(new SqlitePragmaInterceptor()));
 
+        services.AddOptions<QuoteOptions>().BindConfiguration("Quote").ValidateDataAnnotations();
+        services.AddSingleton(sp =>
+            new BusinessCalendar(sp.GetRequiredService<IOptions<BusinessOptions>>().Value.Holidays
+                .Select(h => DateOnly.ParseExact(h, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None))));
+        services.AddSingleton(sp =>
+            new RateTable(sp.GetRequiredService<IOptions<BusinessOptions>>().Value.RateTable
+                .Select(t => new RateTier(t.FromDays, t.ToDays, t.Rate))));
+        services.AddSingleton(sp =>
+            new QuotePolicy(TimeSpan.FromMinutes(sp.GetRequiredService<IOptions<QuoteOptions>>().Value.TtlMinutes)));
+
+        services.AddScoped<IInvoiceStore, EfInvoiceStore>();
+        services.AddScoped<INegotiationStore, EfNegotiationStore>();
+        services.AddScoped<ICreditStore, EfCreditStore>();
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<IUserStore, EfUserStore>();
-        services.AddScoped<IIdempotencyStore, EfIdempotencyStore>();
+        services.AddScoped<EfIdempotencyStore>();
+        services.AddScoped<IIdempotencyStore>(sp => sp.GetRequiredService<EfIdempotencyStore>());
+        services.AddScoped<IIdempotencyScope, EfIdempotencyScope>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
         return services;
     }
 }
+
+
 

@@ -65,3 +65,17 @@ public sealed class EfIdempotencyStore(AppDbContext db) : IIdempotencyStore
         return await db.IdempotencyKeys.Where(x => x.ExpiresAt < nowMs).ExecuteDeleteAsync(ct);
     }
 }
+
+/// <summary>Guarda la respuesta usando el mismo DbContext (y por tanto la misma transacción) que los efectos.</summary>
+public sealed class EfIdempotencyScope(EfIdempotencyStore store) : IIdempotencyScope
+{
+    private string? _caller;
+    private string? _key;
+
+    public bool IsActive => _caller is not null;
+
+    public void Begin(string callerId, string key) => (_caller, _key) = (callerId, key);
+
+    public Task CompleteAsync(int responseStatus, string responseBody, CancellationToken ct) =>
+        store.CompleteAsync(_caller!, _key!, responseStatus, responseBody, ct);
+}
