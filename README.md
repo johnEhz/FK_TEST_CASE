@@ -40,8 +40,10 @@ Edite `.env` y cambie cada `CHANGE_ME_*`:
 Para generar un secreto:
 
 ```powershell
-[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join ''
 ```
+
+Sirve en Windows PowerShell 5.1 y en PowerShell 7. Da 64 caracteres hexadecimales.
 
 Las demás variables (`CLOCK_MODE`, `CLOCK_INSTANT`, `ASPNETCORE_ENVIRONMENT`, `DEV_ENABLE_HOOKS`, `WORKER_ENABLED`, puertos, CORS) traen un valor por defecto razonable y están explicadas en `.env.example`.
 
@@ -54,6 +56,8 @@ docker compose up -d --build db api web
 docker compose run --rm seed      # aplica migraciones y carga el Anexo A
 ```
 
+Para ver facturas elegibles con los datos del Anexo A, ponga en `.env` `ASPNETCORE_ENVIRONMENT=Development`, `CLOCK_MODE=Frozen` y `CLOCK_INSTANT=2026-03-02T10:00:00-05:00`, y reinicie la API con `docker compose up -d api`. Con los valores por defecto (`Production`, reloj del sistema) todas las facturas salen no elegibles por plazo (`TERM_TOO_SHORT`). Ver la sección 6 (Reloj fijo).
+
 | Servicio | Dirección |
 |---|---|
 | Frontend | http://localhost:4200 |
@@ -61,6 +65,8 @@ docker compose run --rm seed      # aplica migraciones y carga el Anexo A
 | PostgreSQL | `127.0.0.1:5432` (solo desde su equipo) |
 
 Para parar: `docker compose down`. Para parar y borrar los datos: `docker compose down -v`.
+
+> **Aviso:** `down -v` borra el volumen de la base de datos del proyecto `prontopago` (`prontopago_prontopago-pgdata`) y todos sus datos, también los de otra corrida anterior en este equipo. No se puede deshacer. Para correr una copia aparte sin tocar ese volumen, use otro nombre de proyecto en todos los comandos: `docker compose -p <otro-nombre> up -d --build db api web`, `docker compose -p <otro-nombre> run --rm seed` y `docker compose -p <otro-nombre> down -v`. Los puertos del `.env` no cambian, así que pare la otra copia antes o cámbielos.
 
 ### Volumen de PostgreSQL con otra contraseña (H-02)
 
