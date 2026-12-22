@@ -1,0 +1,9 @@
+<section class="totals" aria-labelledby="totals-title">
+  <h2 id="totals-title" class="visually-hidden">Total de la cotización</h2>
+  <dl>
+    <div><dt>Valor de las facturas</dt><dd>{{ totals().amount | currency: 'USD' }}</dd></div>
+    <div><dt>Descuento</dt><dd>{{ totals().discount | currency: 'USD' }}</dd></div>
+    <div><dt>Comisión</dt><dd>{{ totals().commission | currency: 'USD' }}</dd></div>
+    <div class="receive"><dt>Recibes</dt><dd>{{ totals().net | currency: 'USD' }}</dd></div>
+  </dl>
+</section>

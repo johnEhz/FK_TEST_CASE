@@ -1,17 +1,20 @@
 @if (stored(); as s) {
   @let q = s.quote;
-  <section class="card" aria-labelledby="quote-title">
+  <app-steps [current]="confirmed() ? 3 : 2" />
+  <section class="quote-grid" aria-labelledby="quote-title">
     <app-quote-header [confirmed]="confirmed()" [expired]="expired()" [remainingMs]="remainingMs()" />
-    <p class="meta">Fecha valor: {{ q.valueDate }}. Estado: {{ q.status | negotiationStatus }}.
+    <p class="meta quote-meta">Fecha valor: {{ q.valueDate }}. Estado: {{ q.status | negotiationStatus }}.
       @if (q.paymentReference) { Referencia de pago: <code>{{ q.paymentReference }}</code>. }
     </p>
 
-    <app-items-table [items]="q.items" [totals]="q.totals" />
+    <app-items-table class="quote-items" [items]="q.items" [totals]="q.totals" [showTotals]="false" />
+    <app-quote-totals class="quote-totals" [totals]="q.totals" />
 
-    <app-quote-actions [quoteId]="q.id" [confirmed]="confirmed()" [invalid]="expired() || mustResimulate()"
-                       [confirming]="confirming()" (confirm)="confirm()" (resimulate)="resimulate()" (finish)="finish()" />
+    <app-quote-actions class="quote-actions" [quoteId]="q.id" [confirmed]="confirmed()"
+                       [invalid]="expired() || mustResimulate()" [confirming]="confirming()"
+                       (confirm)="confirm()" (resimulate)="resimulate()" (finish)="finish()" />
 
-    <div aria-live="polite" class="live">
+    <div aria-live="polite" class="live quote-live">
       @if (expired() && !confirmed()) {
         <p class="visually-hidden">Cotización vencida. Simule de nuevo para obtener valores vigentes.</p>
       }

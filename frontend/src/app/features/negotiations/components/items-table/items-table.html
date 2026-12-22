@@ -25,6 +25,7 @@
         </tr>
       }
     </tbody>
+    @if (showTotals()) {
     <tfoot>
       <tr>
         <th scope="row">Totales</th>
@@ -36,5 +37,6 @@
         <td class="num strong">{{ totals().net | currency: 'USD' }}</td>
       </tr>
     </tfoot>
+    }
   </table>
 </div>

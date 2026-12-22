@@ -1,2 +1,9 @@
-.countdown { margin: 0; font-variant-numeric: tabular-nums; }
-.countdown.expired { color: var(--err-fg); font-weight: 700; }
+/* El anfitrión no genera caja: el título y el aviso se ubican en la cuadrícula de la página de cotización. */
+:host { display: contents; }
+h1 { grid-area: title; margin: 0; }
+.countdown {
+  grid-area: notice; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg);
+  font-variant-numeric: tabular-nums;
+}
+.countdown strong { font-size: 1.1rem; }
+.countdown.expired { background: var(--err-bg); color: var(--err-fg); font-weight: 700; }

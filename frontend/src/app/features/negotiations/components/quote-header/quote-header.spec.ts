@@ -15,7 +15,7 @@ describe('QuoteHeader', () => {
     fixture.componentRef.setInput('remainingMs', 65000);
     fixture.detectChanges();
     expect(text()).toContain('Cotización');
-    expect(text()).toContain('Vence en');
+    expect(text()).toContain('vence en');
   });
 
   it('title_Vencida_MuestraAvisoVencida', () => {

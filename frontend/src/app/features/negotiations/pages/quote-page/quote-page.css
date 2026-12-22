@@ -1,1 +1,21 @@
-:host { display: block; }
+.quote-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px 24px; align-items: start; margin-bottom: 16px;
+  grid-template-areas:
+    'title title'
+    'meta meta'
+    'items totals'
+    'items notice'
+    'items actions'
+    'live live';
+}
+.quote-meta { grid-area: meta; margin: 0; }
+.quote-items { grid-area: items; }
+.quote-totals { grid-area: totals; }
+.quote-actions { grid-area: actions; }
+.quote-live { grid-area: live; }
+@media (max-width: 860px) {
+  .quote-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'title' 'notice' 'meta' 'items' 'totals' 'actions' 'live';
+  }
+}

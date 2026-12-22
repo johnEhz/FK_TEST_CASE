@@ -1,1 +1,9 @@
-:host { display: block; }
+.list-card { padding: 0; overflow: hidden; }
+.list-card > .page-head, .list-card > .meta, .list-card > .live { padding: 0 20px; }
+.list-card > .page-head { padding-top: 16px; }
+.credit-details summary { cursor: pointer; font-weight: 700; }
+.credit-details[open] summary { margin-bottom: 12px; }
+@media (max-width: 640px) {
+  .list-card { border: 0; background: transparent; }
+  .list-card > .page-head, .list-card > .meta, .list-card > .live { padding: 0; }
+}

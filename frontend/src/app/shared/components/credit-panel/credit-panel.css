@@ -1,5 +1,6 @@
 :host { display: block; }
-.credit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
-.credit-grid dt { color: var(--muted); font-size: 0.9rem; }
-.credit-grid dd { margin: 0; font-variant-numeric: tabular-nums; }
-.credit-grid .strong { font-weight: 700; }
+.credit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.credit-grid > div { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.credit-grid dt { color: var(--muted); font-size: 0.875rem; }
+.credit-grid dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.credit-grid .strong { font-weight: 700; color: var(--primary); font-size: 1.15rem; }

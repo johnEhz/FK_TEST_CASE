@@ -8,7 +8,9 @@ import { CreditView, InvoiceList } from '../../../../core/api/models';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
+import { CreditStrip } from '../../../../shared/components/credit-strip/credit-strip';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
+import { Steps } from '../../../../shared/components/steps/steps';
 import { CreditService } from '../../../credit/services/credit.service';
 import { NegotiationsService } from '../../../negotiations/services/negotiations.service';
 import { InvoiceTable } from '../../components/invoice-table/invoice-table';
@@ -21,7 +23,7 @@ import { MAX_SELECTION } from './max-selection';
  */
 @Component({
   selector: 'app-invoices-page',
-  imports: [CreditPanel, ErrorAlert, InvoiceTable],
+  imports: [CreditPanel, CreditStrip, ErrorAlert, InvoiceTable, Steps],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './invoices-page.html',
   styleUrl: './invoices-page.css',
