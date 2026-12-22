@@ -83,4 +83,13 @@ describe('Tooltip', () => {
     fixture.detectChanges();
     expect(tip().classList.contains('open')).toBe(true);
   });
+
+  it('panel_Abierto_EstaEnElFlujoYNoFlotaSobreElContenido', () => {
+    expect(getComputedStyle(tip()).display).toBe('none');
+    btn().click();
+    fixture.detectChanges();
+    expect(getComputedStyle(tip()).display).toBe('block');
+    expect(['', 'static']).toContain(getComputedStyle(tip()).position);
+    expect(el().querySelector('app-tooltip')!.classList.contains('is-open')).toBe(true);
+  });
 });
