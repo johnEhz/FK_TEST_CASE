@@ -128,7 +128,7 @@ rutas del dueño; exigir en `artifacts` el comando de build y pruebas con su res
 | Aceptación | `git_commit` |
 | Presupuesto | 45m |
 
-INT-1 integra en `release` (las ramas de tarea aceptadas se fusionan en `release` con aprobación del usuario).
+INT-1 integra en `release` (las ramas de tarea aceptadas se fusionan en `release` con `git merge --no-ff` por aprobación permanente del usuario; `main` sigue requiriendo aprobación explícita).
 
 Cada discrepancia → ítem `FIX-BE-n` o `FIX-FE-n` al dueño (misma sesión de su línea);
 cuando aterriza, INT-1 se vuelve a verificar.
