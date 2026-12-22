@@ -109,6 +109,28 @@ public sealed class CreditImpactScenarioTests : IDisposable
     }
 
     [Fact]
+    public async Task ConfirmRejectedForCredit_CanBeRetriedWithANewKeyAfterTopUp_AndTheSameKeyReplaysTheStoredError()
+    {
+        var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
+        var id = await AcceptanceApp.Simulate(s1, "INV-003");
+        _app.Scalar("UPDATE payers SET limit_cents = reserved_cents + used_cents + 100");
+        var key = Api.NewKey("confirm");
+
+        var first = await AcceptanceApp.Confirm(s1, id, key);
+        _app.Scalar("UPDATE payers SET limit_cents = 5000000");
+        var sameKey = await AcceptanceApp.Confirm(s1, id, key);
+        var newKey = await AcceptanceApp.Confirm(s1, id, Api.NewKey("confirm"));
+
+        Assert.Equal(HttpStatusCode.Conflict, first.Status);
+        Assert.Equal("INSUFFICIENT_CREDIT", first.Code);
+        // RN-18: misma clave y mismo contenido repite la respuesta guardada, aunque el cupo ya alcance. El frontend debe usar clave nueva (DEF-UX-01).
+        Assert.Equal(HttpStatusCode.Conflict, sameKey.Status);
+        Assert.Equal("INSUFFICIENT_CREDIT", sameKey.Code);
+        Assert.Equal(HttpStatusCode.OK, newKey.Status);
+        Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM negotiations WHERE status IN ('CONFIRMED','DISBURSING','DISBURSED')"));
+    }
+
+    [Fact]
     public async Task SupplierLimit_AddsSupplierProjection_AndOtherSupplierCannotReadTheQuote()
     {
         _app.Scalar("UPDATE suppliers SET limit_cents = 800000 WHERE id = 'S-001'"); // 8.000,00
