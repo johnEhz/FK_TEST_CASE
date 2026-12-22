@@ -17,6 +17,7 @@ using ProntoPago.Infrastructure.Persistence;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication().AddInfrastructure();
+builder.Services.AddScoped<ProntoPago.Api.Responses.ApiResponder>();
 
 // Las rutas /dev existen solo con Development y Dev:EnableHooks (ADR-014 punto 10). Se evalúa al descubrir controladores.
 WebApplication? built = null;
