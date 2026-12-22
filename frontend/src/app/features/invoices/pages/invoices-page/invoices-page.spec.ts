@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { Subject, of } from 'rxjs';
 
 import { CreditView, InvoiceList, Negotiation } from '../../../../core/api/models';
+import { DialogService } from '../../../../core/ui/dialog.service';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditService } from '../../../credit/services/credit.service';
 import { NegotiationsService } from '../../../negotiations/services/negotiations.service';
@@ -29,12 +30,15 @@ describe('InvoicesPage', () => {
   let simulate$: Subject<Negotiation>;
   let simulate: ReturnType<typeof vi.fn>;
   let list: ReturnType<typeof vi.fn>;
+  let confirmSimulation: ReturnType<typeof vi.fn>;
+  const dialogError = vi.fn();
 
   beforeEach(() => {
     sessionStorage.clear();
     simulate$ = new Subject<Negotiation>();
     simulate = vi.fn(() => simulate$);
     list = vi.fn((..._args: unknown[]) => of(invoices));
+    confirmSimulation = vi.fn(() => Promise.resolve(true));
     TestBed.configureTestingModule({
       imports: [InvoicesPage],
       providers: [
@@ -42,6 +46,7 @@ describe('InvoicesPage', () => {
         { provide: InvoicesService, useValue: { list } },
         { provide: CreditService, useValue: { get: () => of(credit) } },
         { provide: NegotiationsService, useValue: { simulate } },
+        { provide: DialogService, useValue: { confirmSimulation, error: dialogError } },
       ],
     });
   });
@@ -78,8 +83,11 @@ describe('InvoicesPage', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const page = fixture.componentInstance;
     page.toggle('INV-001');
-    page.simulate();
-    page.simulate();
+    const first = page.simulate();
+    const second = page.simulate();
+    await Promise.all([first, second]);
+    expect(confirmSimulation).toHaveBeenCalledTimes(1);
+    expect(confirmSimulation).toHaveBeenCalledWith(['INV-001']);
     expect(simulate).toHaveBeenCalledTimes(1);
     expect(simulate.mock.calls[0][0]).toEqual(['INV-001']);
     const quote = { id: 'n-1', createdAt: '2026-03-02T10:00:00-05:00', expiresAt: '2026-03-02T10:15:00-05:00' } as Negotiation;
@@ -87,6 +95,16 @@ describe('InvoicesPage', () => {
     simulate$.complete();
     expect(TestBed.inject(QuoteStore).load()?.quote.id).toBe('n-1');
     expect(navigate).toHaveBeenCalledWith(['/quote']);
+  });
+
+  it('Simular_SiCancelaLaVentana_NoLlamaALaApi', async () => {
+    confirmSimulation.mockResolvedValue(false);
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    fixture.componentInstance.toggle('INV-001');
+    await fixture.componentInstance.simulate();
+    expect(simulate).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.simulating()).toBe(false);
   });
 
   it('NoElegible_MuestraMotivoDelBackendYNoSeSelecciona', async () => {

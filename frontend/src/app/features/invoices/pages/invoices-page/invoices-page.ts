@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
 import { CreditView, InvoiceDisplayStatus, InvoiceList } from '../../../../core/api/models';
+import { DialogService } from '../../../../core/ui/dialog.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
@@ -41,8 +42,11 @@ export class InvoicesPage implements OnInit {
   private readonly keys = inject(IdempotencyKeyStore);
   private readonly quotes = inject(QuoteStore);
   private readonly router = inject(Router);
+  private readonly dialogs = inject(DialogService);
   private readonly route = inject(ActivatedRoute);
   readonly simulating = signal(false);
+  /** La ventana de confirmación está abierta: evita abrir otra con un segundo clic. */
+  private asking = false;
   readonly simError = signal<DisplayError | null>(null);
   readonly max = MAX_SELECTION;
   readonly invoices = signal<InvoiceList | null>(null);
@@ -149,9 +153,13 @@ export class InvoicesPage implements OnInit {
   }
 
   /** Envía solo los ids elegidos (RN-19). El backend calcula y valida todo (RF-F3). */
-  simulate(): void {
-    if (this.simulating() || this.selectedCount() === 0) return;
+  async simulate(): Promise<void> {
+    if (this.simulating() || this.asking || this.selectedCount() === 0) return;
     const ids = [...this.selected()].sort();
+    this.asking = true;
+    const accepted = await this.dialogs.confirmSimulation(ids);
+    this.asking = false;
+    if (!accepted) return;
     // Mismo lote tras una falla de red: misma clave. Con respuesta del servidor, el intento termina.
     const intent = 'simulate:' + ids.join(',');
     this.simulating.set(true);
@@ -165,7 +173,9 @@ export class InvoicesPage implements OnInit {
       },
       error: (err: unknown) => {
         if (!(err instanceof HttpErrorResponse) || err.status !== 0) this.keys.clear(intent);
-        this.simError.set(toDisplayError(err));
+        const shown = toDisplayError(err);
+        this.simError.set(shown);
+        this.dialogs.error(shown);
         this.simulating.set(false);
       },
     });

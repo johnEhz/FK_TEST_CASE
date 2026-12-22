@@ -184,3 +184,60 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* SweetAlert2 (ventanas y avisos, vía DialogService): colores y tamaños desde las variables del tema, en claro y oscuro. */
+.pp-swal {
+  --swal2-background: var(--card);
+  --swal2-color: var(--fg);
+  --swal2-border: 1px solid var(--border);
+  --swal2-border-radius: var(--radius);
+  --swal2-backdrop: rgba(5, 15, 11, 0.62);
+  --swal2-outline: 0 0 0 3px var(--focus);
+  --swal2-confirm-button-background-color: var(--btn-bg);
+  --swal2-confirm-button-color: var(--primary-fg);
+  --swal2-confirm-button-border-radius: 999px;
+  --swal2-cancel-button-background-color: var(--card);
+  --swal2-cancel-button-color: var(--primary);
+  --swal2-cancel-button-border-radius: 999px;
+  --swal2-close-button-color: var(--muted);
+  --swal2-timer-progress-bar-background: var(--emerald-text);
+  --swal2-footer-color: var(--muted);
+  font-family: inherit;
+}
+.pp-swal .swal2-popup { font-family: inherit; max-width: 100%; }
+.pp-swal .swal2-title { color: var(--fg); font-size: 1.3rem; font-weight: 800; }
+.pp-swal .swal2-html-container { color: var(--fg); font-size: 1rem; text-align: left; }
+.pp-swal .swal2-actions { gap: 8px; }
+.pp-swal .swal2-styled { min-height: var(--control-h); padding: 10px 20px; font-weight: 700; font-size: 1rem; }
+.pp-swal .swal2-cancel { border: 1px solid var(--primary); }
+.pp-swal .swal2-styled:focus-visible, .pp-swal .swal2-close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--card); }
+.pp-swal .swal2-close { min-width: var(--control-h); min-height: var(--control-h); }
+.pp-swal.swal2-container .swal2-popup.swal2-toast { background: var(--card); color: var(--fg); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); }
+.pp-swal .swal2-toast .swal2-html-container { text-align: left; margin: 0.5em; }
+.pp-toast-id { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.pp-swal .swal2-icon.swal2-success .swal2-success-ring { border-color: var(--emerald-text); }
+.pp-swal .swal2-icon.swal2-success [class^='swal2-success-line'] { background-color: var(--emerald-text); }
+.pp-swal .swal2-icon.swal2-error { border-color: var(--err-fg); color: var(--err-fg); }
+.pp-swal .swal2-icon.swal2-error [class^='swal2-x-mark-line'] { background-color: var(--err-fg); }
+.pp-swal .swal2-popup:not(.swal2-toast) .swal2-icon { margin-top: 1.5em; }
+.pp-dialog p { margin: 0 0 8px; }
+.pp-dialog-ids { font-weight: 700; overflow-wrap: anywhere; }
+.pp-dialog-note { color: var(--muted); font-size: var(--fs-sm); }
+.pp-dialog-label { margin: 12px 0 4px; font-weight: 700; }
+.pp-dialog-warn { padding: 8px 12px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
+.pp-rates { margin: 0 0 8px; padding-left: 20px; }
+.pp-impact { overflow-x: auto; }
+.pp-impact-table { min-width: 0; width: 100%; font-size: var(--fs-sm); border-collapse: collapse; }
+.pp-impact-table th, .pp-impact-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); font-weight: 600; }
+.pp-impact-table thead th { background: transparent; font-size: 0.75rem; text-transform: none; letter-spacing: 0; }
+.pp-impact-table tbody th { text-align: left; }
+.pp-roles { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.pp-role { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; cursor: pointer; border: 2px solid var(--border-strong); border-radius: 14px; background: var(--control-bg); }
+.pp-role:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+.pp-role:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pp-role input { flex: none; }
+.pp-role-text { display: flex; flex-direction: column; }
+.pp-role-text span { color: var(--muted); font-size: var(--fs-sm); }
+@media (max-width: 480px) {
+  .pp-impact-table th, .pp-impact-table td { padding: 6px 4px; }
+}
