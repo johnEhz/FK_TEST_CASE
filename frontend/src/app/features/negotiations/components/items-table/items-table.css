@@ -1,1 +1,14 @@
 :host { display: block; }
+
+/* Pantallas estrechas: cada factura es una tarjeta con etiqueta y valor por fila. */
+@media (max-width: 600px) {
+  table { min-width: 0; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  table, tbody, tfoot, tr { display: block; }
+  tbody tr, tfoot tr { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  tbody tr:last-child { border-bottom: 0; }
+  th, td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; }
+  tbody th, tfoot th { font-size: 1rem; }
+  td[data-label]::before { content: attr(data-label); color: var(--muted); font-weight: 400; }
+  tfoot td:empty { display: none; }
+}

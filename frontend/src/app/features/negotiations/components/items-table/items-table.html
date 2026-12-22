@@ -4,7 +4,7 @@
     <thead>
       <tr>
         <th scope="col">Factura</th>
-        <th scope="col">Valor</th>
+        <th scope="col" class="num">Valor</th>
         <th scope="col">Plazo (días)</th>
         <th scope="col">Tasa anual</th>
         <th scope="col">Descuento</th>
@@ -16,12 +16,12 @@
       @for (it of items(); track it.invoiceId) {
         <tr>
           <th scope="row">{{ it.invoiceId }}</th>
-          <td class="num">{{ it.amount | currency: 'USD' }}</td>
-          <td class="num">{{ it.termDays }}</td>
-          <td class="num">{{ it.annualRate | ratePercent }}</td>
-          <td class="num">{{ it.discount | currency: 'USD' }}</td>
-          <td class="num">{{ it.commission | currency: 'USD' }}</td>
-          <td class="num">{{ it.net | currency: 'USD' }}</td>
+          <td class="num" data-label="Valor">{{ it.amount | currency: 'USD' }}</td>
+          <td class="num" data-label="Plazo (días)">{{ it.termDays }}</td>
+          <td class="num" data-label="Tasa anual">{{ it.annualRate | ratePercent }}</td>
+          <td class="num" data-label="Descuento">{{ it.discount | currency: 'USD' }}</td>
+          <td class="num" data-label="Comisión">{{ it.commission | currency: 'USD' }}</td>
+          <td class="num" data-label="Neto">{{ it.net | currency: 'USD' }}</td>
         </tr>
       }
     </tbody>
