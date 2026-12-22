@@ -54,3 +54,12 @@
   }
   .tabs a.active { color: var(--deep); background: var(--primary-soft); }
 }
+/* ADR-021: cambio de rol. En escritorio va en el menu lateral; en movil, bajo la cabecera. */
+.role-mobile { display: none; }
+.side-foot app-role-switcher { padding: 0 4px; }
+.switch-error { margin: 0 32px 8px; padding: 10px 14px; border-radius: 12px; background: var(--err-bg); color: var(--err-fg); font-weight: 600; }
+@media (max-width: 860px) {
+  .role-mobile { display: block; padding: 0 16px 8px; }
+  .side-foot app-role-switcher { display: none; }
+  .switch-error { margin: 0 16px 8px; }
+}

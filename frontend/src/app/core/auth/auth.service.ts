@@ -3,7 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 
-import { API_BASE_URL, LOGIN_PATH } from '../api/api-config';
+import { API_BASE_URL, LOGIN_PATH, SWITCH_ROLE_PATH } from '../api/api-config';
 import { ApiResponse } from '../api/api-response';
 import { unwrap } from '../api/api-envelope';
 import { LoginResponse, Role } from '../api/models';
@@ -50,20 +50,28 @@ export class AuthService {
     return this.isAuthenticated() ? (this.state()?.accessToken ?? null) : null;
   }
 
-  login(email: string, password: string): Observable<LoginResponse> {
-    return this.http.post<ApiResponse<LoginResponse>>(`${this.base}${LOGIN_PATH}`, { email, password }).pipe(
+  /** `role` solo se envia si la cuenta tiene varios roles (ADR-021). */
+  login(email: string, password: string, role?: Role): Observable<LoginResponse> {
+    const body = role ? { email, password, role } : { email, password };
+    return this.http.post<ApiResponse<LoginResponse>>(`${this.base}${LOGIN_PATH}`, body).pipe(
       unwrap(),
-      tap((r) =>
-        this.set({
-          accessToken: r.accessToken,
-          expiresAt: r.expiresAt,
-          deadlineMs: sessionDeadline(r, Date.now()),
-          role: r.role,
-          userId: r.userId,
-          supplierId: r.supplierId ?? null,
-          email,
-        }),
-      ),
+      tap((r) => this.set(toSession(r, email))),
+    );
+  }
+
+  /**
+   * Cambia el rol activo (ADR-021): token nuevo, sin Idempotency-Key. Se descarta el estado de la vista anterior
+   * (claves de idempotencia y cotizacion guardada) antes de guardar la sesion nueva.
+   */
+  switchRole(role: Role): Observable<LoginResponse> {
+    const email = this.state()?.email ?? '';
+    return this.http.post<ApiResponse<LoginResponse>>(`${this.base}${SWITCH_ROLE_PATH}`, { role }).pipe(
+      unwrap(),
+      tap((r) => {
+        this.keys.clearAll();
+        this.quotes.clear();
+        this.set(toSession(r, email));
+      }),
     );
   }
 
@@ -103,10 +111,24 @@ export class AuthService {
   }
 }
 
+function toSession(r: LoginResponse, email: string): Session {
+  return {
+    accessToken: r.accessToken,
+    expiresAt: r.expiresAt,
+    deadlineMs: sessionDeadline(r, Date.now()),
+    role: r.activeRole,
+    roles: r.roles,
+    userId: r.userId,
+    supplierId: r.supplierId ?? null,
+    email,
+  };
+}
+
 function readStored(): Session | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     const s = raw ? (JSON.parse(raw) as Session) : null;
+    if (s && !Array.isArray(s.roles)) s.roles = [s.role];
     return s && typeof s.deadlineMs === 'number' ? s : null;
   } catch {
     return null;

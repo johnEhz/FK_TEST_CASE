@@ -52,15 +52,33 @@ export interface ApiErrorBody {
 export interface LoginRequest {
   email: string;
   password: string;
+  /** Opcional (ADR-021): rol con el que entrar. Solo se envia si la cuenta tiene varios. */
+  role?: Role;
+}
+
+/** POST /auth/switch-role (ADR-021). */
+export interface SwitchRoleRequest {
+  role: Role;
 }
 
 export interface LoginResponse {
   accessToken: string;
   tokenType: 'Bearer';
   expiresAt: string;
-  role: Role;
+  /** Rol del token (ADR-021). */
+  activeRole: Role;
+  /** Todos los roles del usuario, en el orden SUPPLIER, OPERATOR. */
+  roles: Role[];
   userId: string;
   supplierId?: string | null;
+}
+
+/** GET /auth/demo-users (solo Development). */
+export interface DemoUser {
+  email: string;
+  displayName: string;
+  roles: Role[];
+  supplierId: string | null;
 }
 
 export type InvoiceStatus = 'AVAILABLE' | 'RESERVED' | 'NEGOTIATED' | 'BLOCKED';

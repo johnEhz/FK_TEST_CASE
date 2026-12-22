@@ -102,6 +102,26 @@ describe('apiInterceptor', () => {
     req.flush({});
   });
 
+  it('DemoUsers_SinSesion_PasaSinTokenNiClave', () => {
+    token = null;
+    http.get(`${BASE}/api/v1/auth/demo-users`).subscribe();
+    const req = ctrl.expectOne(`${BASE}/api/v1/auth/demo-users`);
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    expect(req.request.headers.has('Idempotency-Key')).toBe(false);
+    req.flush({});
+  });
+
+  it('SwitchRole_LlevaTokenSinClaveYSinSesionNoSale', () => {
+    http.post(`${BASE}/api/v1/auth/switch-role`, { role: 'OPERATOR' }).subscribe();
+    const req = ctrl.expectOne(`${BASE}/api/v1/auth/switch-role`);
+    expect(req.request.headers.get('Authorization')).toBe('Bearer jwt-abc');
+    expect(req.request.headers.has('Idempotency-Key')).toBe(false);
+    req.flush({});
+    token = null;
+    http.post(`${BASE}/api/v1/auth/switch-role`, { role: 'OPERATOR' }).subscribe({ error: () => undefined });
+    ctrl.expectNone(`${BASE}/api/v1/auth/switch-role`);
+  });
+
   it('UrlAjena_NoAgregaCabeceras', () => {
     http.get('https://otro.test/recurso').subscribe();
     const req = ctrl.expectOne('https://otro.test/recurso');

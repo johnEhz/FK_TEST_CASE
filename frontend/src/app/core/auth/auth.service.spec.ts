@@ -19,7 +19,8 @@ const response: LoginResponse = {
   accessToken: fakeJwt(ISSUED),
   tokenType: 'Bearer',
   expiresAt: '2026-03-02T11:00:00-05:00',
-  role: 'SUPPLIER',
+  activeRole: 'SUPPLIER',
+  roles: ['SUPPLIER', 'OPERATOR'],
   userId: 'U-001',
   supplierId: 'S-001',
 };
@@ -41,6 +42,36 @@ describe('AuthService', () => {
   it('Login_EnviaCredencialesALaRutaDelContrato', () => {
     TestBed.inject(AuthService).login('proveedor1@demo.test', 'x').subscribe();
     expect(post).toHaveBeenCalledWith('http://localhost:5080/api/v1/auth/login', { email: 'proveedor1@demo.test', password: 'x' });
+  });
+
+  it('Login_ConRol_EnviaRolYGuardaRolesYRolActivo', () => {
+    const auth = TestBed.inject(AuthService);
+    auth.login('mixto@demo.test', 'x', 'OPERATOR').subscribe();
+    expect(post).toHaveBeenLastCalledWith('http://localhost:5080/api/v1/auth/login', { email: 'mixto@demo.test', password: 'x', role: 'OPERATOR' });
+    expect(auth.session()?.roles).toEqual(['SUPPLIER', 'OPERATOR']);
+    expect(auth.role()).toBe('SUPPLIER'); // el rol activo es el que devuelve el backend (activeRole)
+  });
+
+  it('SwitchRole_EnviaRolGuardaTokenNuevoYLimpiaEstadoDeLaVistaAnterior', () => {
+    const auth = TestBed.inject(AuthService);
+    auth.login('mixto@demo.test', 'x').subscribe();
+    TestBed.inject(IdempotencyKeyStore).keyFor('confirm:n-1');
+    sessionStorage.setItem('pp.quote', '{}');
+    post.mockReturnValueOnce(of({ data: { ...response, accessToken: fakeJwt(ISSUED + 1), activeRole: 'OPERATOR' }, meta: { correlationId: 'c2' } }));
+
+    auth.switchRole('OPERATOR').subscribe();
+
+    expect(post).toHaveBeenLastCalledWith('http://localhost:5080/api/v1/auth/switch-role', { role: 'OPERATOR' });
+    expect(auth.role()).toBe('OPERATOR');
+    expect(auth.session()?.email).toBe('mixto@demo.test');
+    expect(auth.token()).not.toBe(response.accessToken);
+    expect(sessionStorage.getItem('pp.idem.confirm:n-1')).toBeNull();
+    expect(sessionStorage.getItem('pp.quote')).toBeNull();
+  });
+
+  it('SesionGuardadaSinRoles_SeLeeComoUnSoloRol', () => {
+    sessionStorage.setItem('pp.session', JSON.stringify({ accessToken: 't', expiresAt: 'x', deadlineMs: Date.now() + 1000, role: 'OPERATOR', userId: 'u', supplierId: null, email: 'o@demo.test' }));
+    expect(TestBed.inject(AuthService).session()?.roles).toEqual(['OPERATOR']);
   });
 
   it('sessionDeadline_UsaLaDuracionDelBackendNoSuReloj', () => {
