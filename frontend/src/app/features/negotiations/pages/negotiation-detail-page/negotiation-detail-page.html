@@ -1,0 +1,67 @@
+<section class="card" aria-labelledby="neg-title" [attr.aria-busy]="loading()">
+  <div class="row-between">
+    <h1 id="neg-title">Negociación</h1>
+    <a routerLink="/negotiations" class="btn btn-secondary">Volver a negociaciones</a>
+  </div>
+
+  <div aria-live="polite" class="live">
+    @if (loading() && !detail()) {
+      <p>Cargando negociación…</p>
+    } @else if (loadError(); as e) {
+      <app-error-alert [error]="e" retryLabel="Reintentar" (retry)="reload()" />
+    } @else if (detail(); as d) {
+      <p class="visually-hidden">Estado: {{ d.status | negotiationStatus }}.</p>
+    }
+    @if (done(); as msg) {
+      <p class="success">{{ msg }}</p>
+    }
+  </div>
+
+  @if (detail(); as d) {
+    <p class="meta">
+      Estado: <strong>{{ d.status | negotiationStatus }}</strong>. Proveedor: {{ d.supplierId }}.
+      Fecha valor: {{ d.valueDate }}.
+      @if (d.paymentReference) { Referencia de pago: <code>{{ d.paymentReference }}</code>. }
+    </p>
+    @if (d.paymentUnconfirmed) {
+      <p class="notice" role="note">
+        Pago sin confirmar: tesorería no respondió y el resultado es desconocido. Antes de reintentar se consulta
+        el estado real.
+      </p>
+    }
+    @if (!isFinal()) {
+      <p class="meta">Esta vista se actualiza sola cada {{ pollSeconds }} s.</p>
+    }
+
+    <app-items-table [items]="d.items" [totals]="d.totals" label="Facturas de la negociación" />
+
+    <h2 class="subhead">Línea de tiempo</h2>
+    <app-timeline [events]="d.timeline" />
+
+    <div class="actions">
+      @if (canCancel()) {
+        <button type="button" class="btn btn-secondary" (click)="ask('cancel')" [disabled]="busy()">Cancelar negociación</button>
+      }
+      @if (canOperate()) {
+        <button type="button" class="btn btn-primary" (click)="ask('retry')" [disabled]="busy()">Reintentar desembolso</button>
+        <button type="button" class="btn btn-secondary" (click)="ask('close')" [disabled]="busy()">Cerrar negociación</button>
+      }
+    </div>
+
+    @if (pending(); as action) {
+      <app-action-confirm
+        [title]="texts[action].title"
+        [detail]="texts[action].detail"
+        [confirmLabel]="texts[action].confirm"
+        [busy]="busy()"
+        (confirmed)="run()"
+        (dismissed)="dismiss()" />
+    }
+  }
+
+  <div aria-live="polite" class="live">
+    @if (actionError(); as e) {
+      <app-error-alert [error]="e" />
+    }
+  </div>
+</section>
