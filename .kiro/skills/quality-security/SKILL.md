@@ -89,6 +89,16 @@ obtenido.
 
 Formato de defecto: `DEF-nn | severidad | regla/escenario | pasos | esperado | obtenido | dueño`.
 
+## 6. Alcance de pruebas: solo lo nuevo (obligatorio)
+
+1. **Alcance = el diff.** `git diff --name-only <base>..<head>` de la rama revisada. La revisión estática se limita a esos archivos y a lo que los llama directamente.
+2. **Backend:** corre solo las pruebas de las áreas tocadas y las pruebas nuevas, con `dotnet test <proyecto> --filter` (por clase o namespace). Aceptación: solo los ES/AC de las rutas tocadas.
+3. **Frontend:** `ng build` y `ng test --watch=false --include <spec>` con los `.spec.ts` cambiados y los de los componentes, servicios o pipes cambiados.
+4. **Capturas y Docker:** solo si el diff cambia pantallas (solo esas pantallas, a 1280 y 360 px) o cambia Dockerfile, compose o nginx.
+5. **Suite completa** (todas las unitarias, integración, aceptación, `ng test` entero, `run-es.ps1`) solo en: la validación antes de promover a `main`; cuando el diff toca infraestructura compartida (`Program.cs`, middleware, `DbContext`, migraciones, `ApiJson`, interceptores, `app.config.ts`, `angular.json`, `package.json`); o cuando el Conductor lo pide en el seed.
+6. **El informe** lista lo que corrió (comando exacto y totales) y lo que no corrió y por qué ("fuera del diff"). Sin evidencia no cuenta (regla 6 de orquestación).
+
+Esta regla no debilita nada más: la revisión de seguridad, el barrido de secretos, la independencia del autor y la conversión de cada defecto en un ítem `FIX-*` siguen igual.
 ## Errores que debe evitar
 
 - Declarar una prueba en verde sin haberla ejecutado en el commit actual.

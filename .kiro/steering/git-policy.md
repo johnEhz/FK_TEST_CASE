@@ -69,7 +69,7 @@ agente la reutiliza; no la recrea.
 |---|---|
 | `pp-backend-engineer` | `dotnet build backend/ProntoPago.sln` sin advertencias y `dotnet test backend/ProntoPago.sln` en verde |
 | `pp-frontend-engineer` | `ng build` y `ng test --watch=false` (desde `frontend/`) en verde |
-| `pp-qa-security` | Las pruebas que escribió o ejecutó (`dotnet test` de `backend/tests/ProntoPago.AcceptanceTests` o la colección `docs/requests/`); revisión de Markdown en sus documentos |
+| `pp-qa-security` | Las pruebas que escribió o ejecutó (`dotnet test` de `backend/tests/ProntoPago.AcceptanceTests` o la colección `docs/requests/`); revisión de Markdown en sus documentos; solo sobre el diff de la rama (`git diff --name-only <base>..<head>`) con `--filter` / `--include`; suite completa solo antes de `main`, si el diff toca infraestructura compartida o si el Conductor lo pide (ver `.kiro/agents/prompts/qa-security.md`) |
 | `pp-business-analyst` | Revisión de Markdown (enlaces, tablas, ids RN/RF/ES coherentes) y `powershell -ExecutionPolicy Bypass -File .kiro\orchestration\scripts\validate-orchestration.ps1` si tocó algo citado desde `.kiro/` |
 | `pp-solution-architect` | Revisión de Markdown y del contrato (`docs/api/openapi.yaml` parsea y coincide con el ADR); `validate-orchestration.ps1` si tocó algo citado desde `.kiro/` |
 
