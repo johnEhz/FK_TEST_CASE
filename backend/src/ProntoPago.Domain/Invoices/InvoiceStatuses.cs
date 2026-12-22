@@ -8,4 +8,6 @@ public static class InvoiceStatuses
     public const string Reserved = "RESERVED";
     public const string Negotiated = "NEGOTIATED";
     public const string Blocked = "BLOCKED";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string> { Available, Reserved, Negotiated, Blocked };
 }

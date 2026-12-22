@@ -84,12 +84,12 @@ public sealed class TestApp : WebApplicationFactory<Program>
         });
     }
 
-    public async Task<HttpClient> ClientAsync(string? email = null)
+    public async Task<HttpClient> ClientAsync(string? email = null, string? role = null)
     {
         var client = CreateClient();
         if (email is not null)
         {
-            var r = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = Password });
+            var r = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = Password, role });
             r.EnsureSuccessStatusCode();
             var token = (await r.ReadJsonAsync()).GetProperty("accessToken").GetString();
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

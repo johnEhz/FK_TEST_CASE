@@ -424,5 +424,5 @@ flowchart TB
 | El barrido de expiración es un temporizador interno. | EventBridge Scheduler. |
 | Sin detector de negociaciones atascadas en `DISBURSING` (opcional). | Consulta periódica y alarma. |
 | La tesorería simulada comparte base con el negocio. | En producción es externa y la referencia sigue siendo la llave. |
-| `GET /invoices` sin paginación (13 facturas en la semilla). | Paginar si crece. |
+| `GET /invoices` pagina y filtra desde ADR-022 (20 por defecto; 13 facturas en la semilla). Antes: sin paginación (13 facturas en la semilla). | Paginar si crece. |
 | La línea de tiempo no pagina. | Paginar si una negociación llega a cientos de eventos. |

@@ -1,6 +1,5 @@
-using ProntoPago.Application.Ports;
-using ProntoPago.Domain.Errors;
-
 namespace ProntoPago.Application.Auth;
 
-public sealed record LoginResult(string AccessToken, DateTimeOffset ExpiresAt, string Role, string UserId, string? SupplierId);
+/// <summary>Respuesta de login y switch-role (ADR-021). SupplierId solo con rol activo SUPPLIER.</summary>
+public sealed record LoginResult(
+    string AccessToken, DateTimeOffset ExpiresAt, string ActiveRole, IReadOnlyList<string> Roles, string UserId, string? SupplierId);

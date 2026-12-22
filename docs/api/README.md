@@ -10,7 +10,7 @@
 | Tema | Regla |
 |---|---|
 | Base | `/api/v1`. Fuera del prefijo: `GET /health`, `GET /openapi/v1.json`, `GET /docs`. En los ejemplos, `{base}` es `http://localhost:5080` (el puerto se fija en la configuración). |
-| Autenticación | `Authorization: Bearer <JWT>`. Públicas solo: salud, `POST /api/v1/auth/login` y la documentación (SUP-11). |
+| Autenticación | `Authorization: Bearer <JWT>`. Públicas solo: salud, `POST /api/v1/auth/login`, `GET /api/v1/auth/demo-users` (solo Development) y la documentación (SUP-11). |
 | Roles | `SUPPLIER` y `OPERATOR`. El rol y el proveedor salen del token. Ningún cuerpo ni ruta los acepta. |
 | Cabeceras | `Idempotency-Key` (obligatoria en escrituras de negocio), `X-Correlation-Id` (opcional al enviar, siempre en la respuesta), `Idempotent-Replayed: true` (respuesta guardada), `Retry-After` (solo `REQUEST_IN_PROGRESS`). |
 | Montos | Texto decimal con dos decimales: `"2500.50"`. Nunca `number`. El frontend solo los formatea. |
@@ -28,6 +28,10 @@
 
 | Capacidad | Ruta | Rol |
 |---|---|---|
+| Cambiar rol activo (ADR-021) | `POST /api/v1/auth/switch-role` | cualquier rol con JWT |
+| Cuentas de demostración (ADR-021) | `GET /api/v1/auth/demo-users` | público, solo Development |
+| Cambiar rol activo (ADR-021) | `POST /api/v1/auth/switch-role` | cualquier rol con JWT |
+| Cuentas de demostración (ADR-021) | `GET /api/v1/auth/demo-users` | público, solo Development |
 | Ingreso (RF-F1) | `POST /api/v1/auth/login` | público |
 | Facturas con elegibilidad (RF-01) | `GET /api/v1/invoices` | SUPPLIER |
 | Simular (RF-02) | `POST /api/v1/negotiations/simulate` | SUPPLIER |
@@ -60,7 +64,8 @@ Content-Type: application/json
     "accessToken": "<jwt>",
     "tokenType": "Bearer",
     "expiresAt": "2026-03-02T11:00:00-05:00",
-    "role": "SUPPLIER",
+    "activeRole": "SUPPLIER",
+    "roles": ["SUPPLIER"],
     "userId": "U-001",
     "supplierId": "S-001"
   },
@@ -163,7 +168,7 @@ Lista paginada (`GET /api/v1/negotiations?page=1&pageSize=20`):
 }
 ```
 
-Lista sin paginar (`GET /api/v1/invoices`): `{ "data": [ <Invoice>, ... ], "meta": { "correlationId": "...", "valueDate": "2026-03-02" } }`.
+Lista paginada de facturas (`GET /api/v1/invoices?status=&eligible=&page=&pageSize=`, ADR-022): `{ "data": [ <Invoice>, ... ], "meta": { "correlationId": "...", "page": 1, "pageSize": 20, "totalItems": 13, "totalPages": 1, "valueDate": "2026-03-02" } }`.
 
 Repetición idempotente (RN-18): el cuerpo guardado es el sobre completo y se devuelve igual, con `Idempotent-Replayed: true`. Su `meta.correlationId` es el de la solicitud original.
 
