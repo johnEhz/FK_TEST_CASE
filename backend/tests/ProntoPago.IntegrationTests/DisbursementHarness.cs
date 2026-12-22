@@ -12,6 +12,12 @@ public abstract class DisbursementHarness : IDisposable
 
     public void Dispose() => _apps.ForEach(a => a.Dispose());
 
+    protected TestApp Track(TestApp app)
+    {
+        _apps.Add(app);
+        return app;
+    }
+
     protected TestApp Start(Action<IServiceCollection>? configure = null, Dictionary<string, string?>? extra = null, bool worker = true)
     {
         var values = new Dictionary<string, string?>
