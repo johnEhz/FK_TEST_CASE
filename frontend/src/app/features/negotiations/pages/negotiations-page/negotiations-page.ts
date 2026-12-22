@@ -1,13 +1,11 @@
-import { CurrencyPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
 import { NegotiationPage, NegotiationStatus } from '../../../../core/api/models';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
-import { BusinessDatePipe } from '../../../../shared/pipes/business-date-pipe';
-import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-status-pipe';
+import { NegotiationsFilter } from '../../components/negotiations-filter/negotiations-filter';
+import { NegotiationsTable } from '../../components/negotiations-table/negotiations-table';
 import { NegotiationsService } from '../../services/negotiations.service';
 
 export const PAGE_SIZE = 20;
@@ -22,7 +20,7 @@ const ALL_STATUSES: NegotiationStatus[] = [
  */
 @Component({
   selector: 'app-negotiations-page',
-  imports: [CurrencyPipe, RouterLink, ErrorAlert, BusinessDatePipe, NegotiationStatusPipe],
+  imports: [ErrorAlert, NegotiationsFilter, NegotiationsTable],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './negotiations-page.html',
   styleUrl: './negotiations-page.css',
@@ -31,7 +29,7 @@ export class NegotiationsPage implements OnInit {
   private readonly negotiations = inject(NegotiationsService);
   private readonly auth = inject(AuthService);
 
-  protected readonly statuses = ALL_STATUSES;
+  readonly statuses = ALL_STATUSES;
 
   readonly isOperator = computed(() => this.auth.role() === 'OPERATOR');
   readonly data = signal<NegotiationPage | null>(null);
@@ -39,6 +37,8 @@ export class NegotiationsPage implements OnInit {
   readonly error = signal<DisplayError | null>(null);
   readonly status = signal<NegotiationStatus | null>(null);
   readonly page = signal(1);
+  readonly title = computed(() => (this.isOperator() ? 'Todas las negociaciones' : 'Mis negociaciones'));
+  readonly emptyText = computed(() => (this.status() ? 'No hay negociaciones con ese estado.' : 'No hay negociaciones.'));
 
   ngOnInit(): void {
     this.load();

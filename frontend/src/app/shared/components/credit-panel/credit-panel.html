@@ -3,7 +3,7 @@
   <dl class="credit-grid">
     <div><dt>Cupo del pagador</dt><dd>{{ c.payerLimit | currency: 'USD' }}</dd></div>
     <div><dt>Disponible del pagador</dt><dd class="strong">{{ c.payerAvailable | currency: 'USD' }}</dd></div>
-    <div><dt>Su límite</dt><dd>{{ c.supplier.limit ? (c.supplier.limit | currency: 'USD') : 'Sin límite propio' }}</dd></div>
+    <div><dt>Su límite</dt><dd>{{ c.supplier.limit | amountOrText: 'Sin límite propio' }}</dd></div>
     <div><dt>Su reservado</dt><dd>{{ c.supplier.reserved | currency: 'USD' }}</dd></div>
     <div><dt>Su utilizado</dt><dd>{{ c.supplier.used | currency: 'USD' }}</dd></div>
     @if (c.supplier.available) {
@@ -37,10 +37,10 @@
           @for (s of c.suppliers; track s.supplierId) {
             <tr>
               <th scope="row">{{ s.name ?? s.supplierId }}</th>
-              <td class="num">{{ s.limit ? (s.limit | currency: 'USD') : 'Sin límite' }}</td>
+              <td class="num">{{ s.limit | amountOrText: 'Sin límite' }}</td>
               <td class="num">{{ s.reserved | currency: 'USD' }}</td>
               <td class="num">{{ s.used | currency: 'USD' }}</td>
-              <td class="num">{{ s.available ? (s.available | currency: 'USD') : '-' }}</td>
+              <td class="num">{{ s.available | amountOrText }}</td>
             </tr>
           }
         </tbody>

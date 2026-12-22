@@ -18,40 +18,15 @@
   </div>
 
   @if (detail(); as d) {
-    <p class="meta">
-      Estado: <strong>{{ d.status | negotiationStatus }}</strong>. Proveedor: {{ d.supplierId }}.
-      Fecha valor: {{ d.valueDate }}.
-      @if (d.paymentReference) { Referencia de pago: <code>{{ d.paymentReference }}</code>. }
-    </p>
-    @if (d.paymentUnconfirmed) {
-      <p class="notice" role="note">
-        Pago sin confirmar: tesorería no respondió y el resultado es desconocido. Antes de reintentar se consulta
-        el estado real.
-      </p>
-    }
-    @if (!pollingStopped()) {
-      <p class="meta">Esta vista se actualiza sola cada {{ pollSeconds }} s.</p>
-    } @else if (!isFinal()) {
-      <p class="meta">
-        Esta vista ya no se actualiza sola: espera la acción del operador.
-        <button type="button" class="btn btn-secondary" (click)="reload()" [disabled]="loading()">Actualizar</button>
-      </p>
-    }
+    <app-negotiation-summary [detail]="d" [pollingStopped]="pollingStopped()" [isFinal]="isFinal()"
+                             [pollSeconds]="pollSeconds" [loading]="loading()" (reload)="reload()" />
 
     <app-items-table [items]="d.items" [totals]="d.totals" label="Facturas de la negociación" />
 
     <h2 class="subhead">Línea de tiempo</h2>
     <app-timeline [events]="d.timeline" />
 
-    <div class="actions">
-      @if (canCancel()) {
-        <button type="button" class="btn btn-secondary" (click)="ask('cancel')" [disabled]="busy()">Cancelar negociación</button>
-      }
-      @if (canOperate()) {
-        <button type="button" class="btn btn-primary" (click)="ask('retry')" [disabled]="busy()">Reintentar desembolso</button>
-        <button type="button" class="btn btn-secondary" (click)="ask('close')" [disabled]="busy()">Cerrar negociación</button>
-      }
-    </div>
+    <app-negotiation-actions [canCancel]="canCancel()" [canOperate]="canOperate()" [busy]="busy()" (requested)="ask($event)" />
 
     @if (pending(); as action) {
       <app-action-confirm

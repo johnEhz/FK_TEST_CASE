@@ -1,0 +1,19 @@
+<p class="meta">
+  Estado: <strong>{{ detail().status | negotiationStatus }}</strong>. Proveedor: {{ detail().supplierId }}.
+  Fecha valor: {{ detail().valueDate }}.
+  @if (detail().paymentReference) { Referencia de pago: <code>{{ detail().paymentReference }}</code>. }
+</p>
+@if (detail().paymentUnconfirmed) {
+  <p class="notice" role="note">
+    Pago sin confirmar: tesorería no respondió y el resultado es desconocido. Antes de reintentar se consulta
+    el estado real.
+  </p>
+}
+@if (!pollingStopped()) {
+  <p class="meta">Esta vista se actualiza sola cada {{ pollSeconds() }} s.</p>
+} @else if (!isFinal()) {
+  <p class="meta">
+    Esta vista ya no se actualiza sola: espera la acción del operador.
+    <button type="button" class="btn btn-secondary" (click)="reload.emit()" [disabled]="loading()">Actualizar</button>
+  </p>
+}

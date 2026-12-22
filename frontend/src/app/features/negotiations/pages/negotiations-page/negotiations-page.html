@@ -1,27 +1,19 @@
 <section class="card" aria-labelledby="negs-title" [attr.aria-busy]="loading()">
   <div class="row-between">
-    <h1 id="negs-title">{{ isOperator() ? 'Todas las negociaciones' : 'Mis negociaciones' }}</h1>
+    <h1 id="negs-title">{{ title() }}</h1>
     <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Actualizar</button>
   </div>
 
-  <div class="field">
-    <label for="status-filter">Filtrar por estado</label>
-    <select #statusSelect id="status-filter" [value]="status() ?? ''" (change)="setStatus(statusSelect.value)">
-      <option value="">Todos</option>
-      @for (s of statuses; track s) {
-        <option [value]="s">{{ s | negotiationStatus }}</option>
-      }
-    </select>
-  </div>
+  <app-negotiations-filter [statuses]="statuses" [status]="status()" (changed)="setStatus($event)" />
 
   <div aria-live="polite" class="live">
     @if (loading()) {
-      <p>Cargando negociaciones…</p>
+      <p>Cargando negociaciones.</p>
     } @else if (error(); as e) {
       <app-error-alert [error]="e" retryLabel="Reintentar" (retry)="load()" />
     } @else if (data(); as d) {
       @if (d.items.length === 0) {
-        <p>No hay negociaciones{{ status() ? ' con ese estado' : '' }}.</p>
+        <p>{{ emptyText() }}</p>
       } @else {
         <p class="visually-hidden">Página {{ d.page }} de {{ d.totalPages }}, {{ d.totalItems }} negociaciones.</p>
       }
@@ -30,54 +22,7 @@
 
   @if (data(); as d) {
     @if (d.items.length > 0) {
-      <div class="table-wrap" role="region" tabindex="0" aria-label="Negociaciones (desplazable)">
-        <table>
-          <caption class="visually-hidden">Negociaciones</caption>
-          <thead>
-            <tr>
-              <th scope="col">Creada</th>
-              <th scope="col">Estado</th>
-              @if (isOperator()) {
-                <th scope="col">Proveedor</th>
-              }
-              <th scope="col">Facturas</th>
-              <th scope="col">Valor</th>
-              <th scope="col">Neto</th>
-              <th scope="col">Detalle</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (n of d.items; track n.id) {
-              <tr [class.row-alert]="n.status === 'DISBURSEMENT_FAILED'">
-                <td>{{ n.createdAt | businessDate: 'yyyy-MM-dd HH:mm' }}</td>
-                <td>
-                  <span class="badge">{{ n.status | negotiationStatus }}</span>
-                  @if (n.status === 'DISBURSEMENT_FAILED' && isOperator()) {
-                    <span class="strong"> · Requiere atención</span>
-                  }
-                  @if (n.paymentUnconfirmed) {
-                    <span class="meta"> · Pago sin confirmar</span>
-                  }
-                </td>
-                @if (isOperator()) {
-                  <td>{{ n.supplierId }}</td>
-                }
-                <td class="num">{{ n.invoiceCount }}</td>
-                <td class="num">{{ n.totals.amount | currency: 'USD' }}</td>
-                <td class="num">{{ n.totals.net | currency: 'USD' }}</td>
-                <td>
-                  <a [routerLink]="['/negotiations', n.id]" [attr.aria-label]="'Ver detalle de la negociación ' + n.id">Ver</a>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <div class="actions">
-        <button type="button" class="btn btn-secondary" (click)="go(d.page - 1)" [disabled]="loading() || d.page <= 1">Anterior</button>
-        <span>Página {{ d.page }} de {{ d.totalPages }}</span>
-        <button type="button" class="btn btn-secondary" (click)="go(d.page + 1)" [disabled]="loading() || d.page >= d.totalPages">Siguiente</button>
-      </div>
+      <app-negotiations-table [data]="d" [isOperator]="isOperator()" [loading]="loading()" (pageChange)="go($event)" />
     }
   }
 </section>
