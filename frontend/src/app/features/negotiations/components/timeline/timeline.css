@@ -1,10 +1,19 @@
 :host { display: block; }
 .timeline { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--border); margin-left: 6px; }
-.timeline li { position: relative; padding: 6px 0 12px 20px; }
+.timeline li { position: relative; padding: 0 0 0 18px; }
 .timeline li::before {
-  content: ''; position: absolute; left: -7px; top: 12px; width: 12px; height: 12px; border-radius: 50%;
+  content: ''; position: absolute; left: -7px; top: 14px; width: 12px; height: 12px; border-radius: 50%;
   background: var(--card); border: 3px solid var(--primary);
 }
 .timeline-alert { background: var(--err-bg); border-radius: 0 8px 8px 0; }
 .timeline-alert::before { border-color: var(--err-fg); }
-.timeline-head, .timeline-note { margin: 0 0 2px; }
+/* Una línea por evento: hora, tipo y cambio de estado. El detalle se abre con la flecha. */
+summary {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-height: 40px; padding: 8px 4px; cursor: pointer;
+}
+summary:hover { background: var(--primary-soft); border-radius: 8px; }
+.when { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.change { color: var(--muted); font-size: var(--fs-sm); }
+.detail { padding: 0 4px 10px 22px; }
+.timeline-note { margin: 0 0 2px; }
+.detail .meta { margin: 0; font-size: var(--fs-sm); }

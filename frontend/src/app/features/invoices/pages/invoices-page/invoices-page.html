@@ -39,12 +39,12 @@
         Fecha valor: {{ list.valueDate }}. {{ list.totalItems }} facturas. Elegidas: {{ selectedCount() }} de
         {{ max }} como máximo.
       </p>
+      <app-paginator [page]="list.page" [pageSize]="list.pageSize" [totalItems]="list.totalItems" [totalPages]="list.totalPages"
+                     [loading]="loading()" noun="facturas" (pageChange)="go($event)" (pageSizeChange)="setPageSize($event)" />
       <div [class.dim]="loading()">
         <app-invoice-table [invoices]="list.items" [selected]="selected()" [limitReached]="limitReached()"
                            (toggled)="toggle($event)" />
       </div>
-      <app-paginator [page]="list.page" [pageSize]="list.pageSize" [totalItems]="list.totalItems" [totalPages]="list.totalPages"
-                     [loading]="loading()" noun="facturas" (pageChange)="go($event)" (pageSizeChange)="setPageSize($event)" />
     }
   } @else if (loading()) {
     <app-skeleton [rows]="6" [cols]="5" />

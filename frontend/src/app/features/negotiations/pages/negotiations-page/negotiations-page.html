@@ -29,11 +29,11 @@
 
   @if (data(); as d) {
     @if (d.items.length > 0) {
+      <app-paginator [page]="d.page" [pageSize]="d.pageSize" [totalItems]="d.totalItems" [totalPages]="d.totalPages"
+                     [loading]="loading()" noun="negociaciones" (pageChange)="go($event)" (pageSizeChange)="setPageSize($event)" />
       <div [class.dim]="loading()">
         <app-negotiations-table [items]="d.items" [isOperator]="isOperator()" />
       </div>
-      <app-paginator [page]="d.page" [pageSize]="d.pageSize" [totalItems]="d.totalItems" [totalPages]="d.totalPages"
-                     [loading]="loading()" noun="negociaciones" (pageChange)="go($event)" (pageSizeChange)="setPageSize($event)" />
     }
   } @else if (loading()) {
     <app-skeleton [rows]="5" [cols]="6" />
