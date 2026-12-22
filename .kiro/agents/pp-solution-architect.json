@@ -1,0 +1,26 @@
+{
+  "name": "pp-solution-architect",
+  "description": "Solution Architect del pronto pago: disena la arquitectura .NET 8 por capas, contratos API (docs/api), persistencia, reserva concurrente del cupo, idempotencia, asincronia, tesoreria simulada, recuperacion, seguridad, auditoria y los diagramas local y AWS. Escribe ARCHITECTURE.md y docs/architecture-decisions.md. No implementa modulos de negocio.",
+  "prompt": "file://./prompts/solution-architect.md",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "grep",
+    "glob",
+    "execute_bash",
+    "web_search",
+    "web_fetch"
+  ],
+  "resources": [
+    "file://docs/source/prueba-tecnica.md",
+    "file://.kiro/steering/project-context.md",
+    "file://.kiro/steering/architecture.md",
+    "file://.kiro/steering/business-rules.md",
+    "file://.kiro/steering/orchestration.md",
+    "file://.kiro/steering/git-policy.md",
+    "skill://.kiro/skills/distributed-systems/SKILL.md",
+    "skill://.kiro/skills/dotnet-backend/SKILL.md",
+    "skill://.kiro/skills/financial-domain/SKILL.md"
+  ],
+  "includeMcpJson": false
+}

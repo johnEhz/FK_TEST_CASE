@@ -1,0 +1,29 @@
+{
+  "name": "pp-qa-security",
+  "description": "QA & Security Engineer del pronto pago: plan y ejecucion de pruebas de RN-01..RN-20 y ES-01..ES-12, vectores del Anexo B, concurrencia, idempotencia, mensajes duplicados, fallas de tesoreria, reinicio, JWT, roles, aislamiento entre proveedores y auditoria. Revisa disenos e integracion. Escribe docs/test-plan.md, docs/test-results.md y docs/security-review.md. Nunca declara exito sin ejecutar.",
+  "prompt": "file://./prompts/qa-security.md",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "grep",
+    "glob",
+    "code",
+    "execute_bash",
+    "web_search",
+    "web_fetch"
+  ],
+  "resources": [
+    "file://docs/source/prueba-tecnica.md",
+    "file://.kiro/steering/project-context.md",
+    "file://.kiro/steering/architecture.md",
+    "file://.kiro/steering/coding-standards.md",
+    "file://.kiro/steering/business-rules.md",
+    "file://.kiro/steering/orchestration.md",
+    "file://.kiro/steering/git-policy.md",
+    "skill://.kiro/skills/quality-security/SKILL.md",
+    "skill://.kiro/skills/distributed-systems/SKILL.md",
+    "skill://.kiro/skills/financial-domain/SKILL.md",
+    "skill://.kiro/skills/dotnet-backend/SKILL.md"
+  ],
+  "includeMcpJson": false
+}

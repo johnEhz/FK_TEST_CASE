@@ -1,0 +1,28 @@
+{
+  "name": "pp-backend-engineer",
+  "description": "Backend Engineer .NET 8 / C# del pronto pago: implementa en backend/ el dominio financiero, reglas, API, JWT, idempotencia concurrente, reserva atomica del cupo, auditoria, desembolso asincrono, tesoreria simulada, reintentos y recuperacion, con pruebas unitarias y de integracion. No cambia contratos aprobados sin autorizacion de Conductor.",
+  "prompt": "file://./prompts/backend-engineer.md",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "grep",
+    "glob",
+    "code",
+    "execute_bash",
+    "web_search",
+    "web_fetch"
+  ],
+  "resources": [
+    "file://.kiro/steering/project-context.md",
+    "file://.kiro/steering/architecture.md",
+    "file://.kiro/steering/coding-standards.md",
+    "file://.kiro/steering/business-rules.md",
+    "file://.kiro/steering/orchestration.md",
+    "file://.kiro/steering/git-policy.md",
+    "skill://.kiro/skills/dotnet-backend/SKILL.md",
+    "skill://.kiro/skills/financial-domain/SKILL.md",
+    "skill://.kiro/skills/distributed-systems/SKILL.md",
+    "skill://.kiro/skills/quality-security/SKILL.md"
+  ],
+  "includeMcpJson": false
+}

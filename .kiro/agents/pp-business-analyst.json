@@ -1,0 +1,21 @@
+{
+  "name": "pp-business-analyst",
+  "description": "Business Analyst del pronto pago: analiza RN-01..RN-20, RF-01..RF-11, RF-F1..RF-F6 y ES-01..ES-12, documenta supuestos y criterios de aceptacion con trazabilidad. Escribe solo docs/requirements.md, docs/acceptance-criteria.md y docs/assumptions.md. No escribe codigo.",
+  "prompt": "file://./prompts/business-analyst.md",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "grep",
+    "glob",
+    "execute_bash"
+  ],
+  "resources": [
+    "file://docs/source/prueba-tecnica.md",
+    "file://.kiro/steering/project-context.md",
+    "file://.kiro/steering/business-rules.md",
+    "file://.kiro/steering/orchestration.md",
+    "file://.kiro/steering/git-policy.md",
+    "skill://.kiro/skills/financial-domain/SKILL.md"
+  ],
+  "includeMcpJson": false
+}

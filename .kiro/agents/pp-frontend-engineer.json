@@ -1,0 +1,26 @@
+{
+  "name": "pp-frontend-engineer",
+  "description": "Frontend Engineer Angular 17+ del pronto pago: implementa en frontend/ login por rol, facturas elegibles, simulacion, confirmacion sin doble envio, negociaciones con linea de tiempo, cupo visible, estados de carga/error/vacio, accesibilidad y responsive. No recalcula dinero ni inventa contratos API.",
+  "prompt": "file://./prompts/frontend-engineer.md",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "grep",
+    "glob",
+    "code",
+    "execute_bash",
+    "web_search",
+    "web_fetch"
+  ],
+  "resources": [
+    "file://.kiro/steering/project-context.md",
+    "file://.kiro/steering/architecture.md",
+    "file://.kiro/steering/coding-standards.md",
+    "file://.kiro/steering/business-rules.md",
+    "file://.kiro/steering/orchestration.md",
+    "file://.kiro/steering/git-policy.md",
+    "skill://.kiro/skills/quality-security/SKILL.md",
+    "skill://.kiro/skills/financial-domain/SKILL.md"
+  ],
+  "includeMcpJson": false
+}
