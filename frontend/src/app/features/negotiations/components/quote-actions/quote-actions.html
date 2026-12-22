@@ -1,0 +1,17 @@
+<div class="actions">
+  @if (!confirmed()) {
+    @if (invalid()) {
+      <p class="notice">La cotización ya no es válida. Simule de nuevo para obtener valores vigentes.</p>
+      <button type="button" class="btn btn-primary" (click)="resimulate.emit()">Simular de nuevo</button>
+    } @else {
+      <button type="button" class="btn btn-primary" (click)="confirm.emit()" [disabled]="confirming()"
+              [attr.aria-busy]="confirming()">
+        {{ confirmLabel() }}
+      </button>
+      <a routerLink="/invoices" class="btn btn-secondary">Volver a facturas</a>
+    }
+  } @else {
+    <a [routerLink]="['/negotiations', quoteId()]" class="btn btn-primary">Ver negociación</a>
+    <a routerLink="/invoices" class="btn btn-secondary" (click)="finish.emit()">Volver a facturas</a>
+  }
+</div>

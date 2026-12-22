@@ -1,0 +1,2 @@
+.countdown { margin: 0; font-variant-numeric: tabular-nums; }
+.countdown.expired { color: var(--err-fg); font-weight: 700; }
