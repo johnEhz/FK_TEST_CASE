@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 
 import { API_BASE_URL } from '../api/api-config';
-import { AppConfigService, DEFAULT_API_BASE_URL } from './app-config.service';
+import { AppConfigService } from './app-config.service';
+import { DEFAULT_API_BASE_URL } from './default-api-base-url';
 
 describe('AppConfigService', () => {
   afterEach(() => vi.unstubAllGlobals());

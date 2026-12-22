@@ -5,7 +5,9 @@ import { provideRouter } from '@angular/router';
 
 import { API_BASE_URL } from '../api/api-config';
 import { AuthService } from '../auth/auth.service';
-import { IDEMPOTENCY_INTENT, MissingIdempotencyIntentError, apiInterceptor } from './api-interceptor';
+import { IDEMPOTENCY_INTENT } from '../services/idempotency-intent';
+import { apiInterceptor } from './api-interceptor';
+import { MissingIdempotencyIntentError } from './missing-idempotency-intent-error';
 
 const BASE = 'http://api.test';
 

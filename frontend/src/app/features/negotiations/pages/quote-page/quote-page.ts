@@ -13,7 +13,8 @@ import { Router, RouterLink } from '@angular/router';
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
 import { CreditView } from '../../../../core/api/models';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
-import { QuoteStore, StoredQuote } from '../../../../core/services/quote.store';
+import { QuoteStore } from '../../../../core/services/quote.store';
+import { StoredQuote } from '../../../../core/services/stored-quote';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
 import { CountdownPipe } from '../../../../shared/pipes/countdown-pipe';
@@ -21,10 +22,7 @@ import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-stat
 import { CreditService } from '../../../credit/services/credit.service';
 import { ItemsTable } from '../../components/items-table/items-table';
 import { NegotiationsService } from '../../services/negotiations.service';
-
-export function confirmIntent(negotiationId: string): string {
-  return `confirm:${negotiationId}`;
-}
+import { confirmIntent } from './confirm-intent';
 
 /** Códigos que significan que la cotización ya no sirve y hay que simular de nuevo. */
 const RESIMULATE_CODES = new Set(['QUOTE_EXPIRED', 'INVOICES_NOT_ELIGIBLE', 'NOT_FOUND']);

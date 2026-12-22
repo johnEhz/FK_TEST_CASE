@@ -1,7 +1,6 @@
 import { Injectable } from '@angular/core';
 
-/** Valor por omisión en desarrollo (`ng serve` contra la API local). */
-export const DEFAULT_API_BASE_URL = 'http://localhost:5080';
+import { DEFAULT_API_BASE_URL } from './default-api-base-url';
 
 interface RuntimeConfig {
   apiBaseUrl?: unknown;
