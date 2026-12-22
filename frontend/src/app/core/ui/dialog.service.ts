@@ -1,6 +1,7 @@
 import { CurrencyPipe, formatPercent } from '@angular/common';
 import { Injectable, LOCALE_ID, inject } from '@angular/core';
-import Swal, { SweetAlertOptions } from 'sweetalert2';
+import Swal from 'sweetalert2/dist/sweetalert2.esm.all.js';
+import type { SweetAlertOptions } from 'sweetalert2';
 
 import { Negotiation, Role } from '../api/models';
 import { DisplayError } from '../api/api-error';

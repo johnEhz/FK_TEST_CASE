@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Negotiation } from '../api/models';
 
 const fire = vi.hoisted(() => vi.fn());
-vi.mock('sweetalert2', () => ({
+vi.mock('sweetalert2/dist/sweetalert2.esm.all.js', () => ({
   default: { fire, stopTimer: vi.fn(), resumeTimer: vi.fn(), getHtmlContainer: () => document.body },
 }));
 
