@@ -1,0 +1,311 @@
+### ProntoPago - ES-10 a ES-12 y seguridad
+### Reloj de referencia 2026-03-02T10:00:00-05:00. Preparación: reset, ingresos, reloj y tesorería OK (bloque inicial).
+
+@base = http://localhost:5080
+@seedPassword = {{$processEnv PRONTOPAGO_SEED_PASSWORD}}
+@refClock = 2026-03-02T10:00:00-05:00
+@missingId = 00000000-0000-4000-8000-000000000000
+
+# @name loginOp0
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "operador@demo.test", "password": "{{seedPassword}}" }
+
+###
+POST {{base}}/api/v1/dev/reset
+Authorization: Bearer {{loginOp0.response.body.accessToken}}
+Idempotency-Key: qa-es10-reset-0001
+
+###
+# @name loginOp
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "operador@demo.test", "password": "{{seedPassword}}" }
+
+###
+# @name loginS1
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor1@demo.test", "password": "{{seedPassword}}" }
+
+###
+# @name loginS2
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor2@demo.test", "password": "{{seedPassword}}" }
+
+###
+@tokenOp = {{loginOp.response.body.accessToken}}
+@tokenS1 = {{loginS1.response.body.accessToken}}
+@tokenS2 = {{loginS2.response.body.accessToken}}
+
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es10-clock-0001
+Content-Type: application/json
+
+{ "mode": "Frozen", "instant": "{{refClock}}" }
+
+###
+PUT {{base}}/api/v1/dev/treasury
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es10-treasury-0001
+Content-Type: application/json
+
+{ "mode": "OK" }
+
+#############################################################################
+### ES-10: tres rechazos distintos, sin cambios
+### AC-110. (a) cancelar DISBURSED -> 409 TRANSITION_NOT_ALLOWED action=CANCEL currentStatus=DISBURSED
+###         (b) reintentar una que no falló -> 409 TRANSITION_NOT_ALLOWED action=RETRY
+###         (c) SUPPLIER en ruta de operador -> 403 FORBIDDEN
+#############################################################################
+
+# @name es10Sim
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es10-sim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-002"] }
+
+###
+@es10Neg = {{es10Sim.response.body.id}}
+
+POST {{base}}/api/v1/negotiations/{{es10Neg}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es10-confirm-0001
+
+###
+# Espere DISBURSED (repita)
+GET {{base}}/api/v1/negotiations/{{es10Neg}}
+Authorization: Bearer {{tokenS1}}
+
+###
+# (a) cancelar una DISBURSED
+POST {{base}}/api/v1/negotiations/{{es10Neg}}/cancel
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es10-cancel-0001
+
+###
+# (b) el operador reintenta una que no falló
+POST {{base}}/api/v1/negotiations/{{es10Neg}}/retry
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es10-retry-0001
+
+###
+# (b') el operador cierra una que no falló: action=CLOSE
+POST {{base}}/api/v1/negotiations/{{es10Neg}}/close
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es10-close-0001
+
+###
+# (c) un SUPPLIER llama la ruta de reintento. 403 sin importar el id.
+POST {{base}}/api/v1/negotiations/{{es10Neg}}/retry
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es10-retry-sup-0001
+
+###
+POST {{base}}/api/v1/negotiations/{{missingId}}/close
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es10-close-sup-0001
+
+###
+# (c') un SUPPLIER lista con filtro de operador no cambia nada: solo ve lo suyo
+GET {{base}}/api/v1/negotiations?status=DISBURSED
+Authorization: Bearer {{tokenS2}}
+
+###
+# Verificación: la negociación sigue DISBURSED y el cupo no cambió
+GET {{base}}/api/v1/negotiations/{{es10Neg}}
+Authorization: Bearer {{tokenOp}}
+
+###
+# Cancelar desde un estado distinto de CONFIRMED. La cancelación válida (RF-06) exige alcanzar CONFIRMED:
+# use Worker:InitialDelaySeconds de unos segundos, confirme y cancele dentro de esa espera.
+# @name cancelSim
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es10-cancelsim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-003"] }
+
+###
+@cancelNeg = {{cancelSim.response.body.id}}
+
+# Cancelar una QUOTED: 409 TRANSITION_NOT_ALLOWED (solo se cancela desde CONFIRMED)
+POST {{base}}/api/v1/negotiations/{{cancelNeg}}/cancel
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es10-cancelq-0001
+
+#############################################################################
+### ES-11: aislamiento entre proveedores y tokens inválidos
+### AC-111. (a) S-002 consulta algo de S-001 -> 404 NOT_FOUND idéntico al de un id inexistente
+###         (b) token vencido -> 401 UNAUTHENTICATED  (c) token alterado -> 401 UNAUTHENTICATED
+#############################################################################
+
+# (a) negociación ajena (es10Neg es de S-001)
+GET {{base}}/api/v1/negotiations/{{es10Neg}}
+Authorization: Bearer {{tokenS2}}
+
+###
+# (a) id inexistente: debe responder igual (mismo código, mensaje, forma y estado HTTP)
+GET {{base}}/api/v1/negotiations/{{missingId}}
+Authorization: Bearer {{tokenS2}}
+
+###
+# (a) cancelar una ajena: mismo 404
+POST {{base}}/api/v1/negotiations/{{es10Neg}}/cancel
+Authorization: Bearer {{tokenS2}}
+Idempotency-Key: qa-es11-cancel-foreign-0001
+
+###
+# (a) confirmar una ajena: mismo 404
+POST {{base}}/api/v1/negotiations/{{es10Neg}}/confirm
+Authorization: Bearer {{tokenS2}}
+Idempotency-Key: qa-es11-confirm-foreign-0001
+
+###
+# (a) la lista de S-002 no incluye las de S-001
+GET {{base}}/api/v1/negotiations?page=1&pageSize=20
+Authorization: Bearer {{tokenS2}}
+
+###
+# (a) facturas de S-002: no aparece ninguna de S-001
+GET {{base}}/api/v1/invoices
+Authorization: Bearer {{tokenS2}}
+
+###
+# (a) simular una factura de S-001 como S-002: motivo NOT_FOUND, igual que un id inexistente
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS2}}
+Idempotency-Key: qa-es11-sim-foreign-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-003", "INV-999"] }
+
+###
+# Sin token: 401 con WWW-Authenticate
+GET {{base}}/api/v1/invoices
+
+###
+# (c) token alterado: se cambia el último carácter de la firma
+GET {{base}}/api/v1/invoices
+Authorization: Bearer {{tokenS1}}x
+
+###
+# (c) token con forma de JWT pero sin firma válida
+GET {{base}}/api/v1/invoices
+Authorization: Bearer aaaa.bbbb.cccc
+
+###
+# (b) token vencido, paso 1: se guarda un token y luego se mueve el reloj dos horas adelante
+# @name loginExp
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor1@demo.test", "password": "{{seedPassword}}" }
+
+###
+@tokenExpiring = {{loginExp.response.body.accessToken}}
+
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es11-clock-fwd-0001
+Content-Type: application/json
+
+{ "mode": "Frozen", "instant": "2026-03-02T22:00:00-05:00" }
+
+###
+# (b) paso 2: el token anterior ya venció. Esperado 401 UNAUTHENTICATED.
+# Si el token del operador también venció, repita el ingreso y fije de nuevo el reloj de referencia al terminar.
+GET {{base}}/api/v1/invoices
+Authorization: Bearer {{tokenExpiring}}
+
+###
+# Vuelve al reloj de referencia (necesita un token de operador vigente: ejecute otra vez el ingreso loginOp)
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es11-clock-back-0001
+Content-Type: application/json
+
+{ "mode": "Frozen", "instant": "{{refClock}}" }
+
+###
+# Un SUPPLIER no usa los ganchos de desarrollo: 403 FORBIDDEN
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es11-dev-sup-0001
+Content-Type: application/json
+
+{ "mode": "System" }
+
+###
+POST {{base}}/api/v1/dev/reset
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es11-reset-sup-0001
+
+###
+PUT {{base}}/api/v1/dev/treasury
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es11-treasury-sup-0001
+Content-Type: application/json
+
+{ "mode": "OK" }
+
+###
+GET {{base}}/api/v1/dev/treasury/payments
+Authorization: Bearer {{tokenS1}}
+
+#############################################################################
+### ES-12: confirmar una cotización vencida -> 409 QUOTE_EXPIRED, sin efectos
+### AC-112, AC-022, AC-023. Lote: INV-004 (200.00). Reloj fijo 10:00.
+#############################################################################
+
+# @name es12Sim
+POST {{base}}/api/v1/negotiations/simulate
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es12-sim-0001
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-004"] }
+
+###
+@es12Neg = {{es12Sim.response.body.id}}
+
+# Reloj 14 min 59 s después (10:14:59): aún vigente. Se prueba con la confirmación de otra cotización; aquí se pasa a 10:16.
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es12-clock-0001
+Content-Type: application/json
+
+{ "mode": "Frozen", "instant": "2026-03-02T10:16:00-05:00" }
+
+###
+# Confirmar: 409 QUOTE_EXPIRED
+POST {{base}}/api/v1/negotiations/{{es12Neg}}/confirm
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-es12-confirm-0001
+
+###
+# La consulta ya la muestra EXPIRED. Cupo y facturas sin cambios.
+GET {{base}}/api/v1/negotiations/{{es12Neg}}
+Authorization: Bearer {{tokenS1}}
+
+###
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenOp}}
+
+###
+# Vuelve al reloj de referencia
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-es12-clock-back-0001
+Content-Type: application/json
+
+{ "mode": "Frozen", "instant": "{{refClock}}" }

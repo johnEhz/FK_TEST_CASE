@@ -1,0 +1,143 @@
+### ProntoPago - 00 Preparación y consultas comunes
+### Cliente: extensión "REST Client" de VS Code / Kiro, o HTTP Client de JetBrains (los `{{var}}` y `# @name` son de REST Client).
+### Prerrequisitos: API en Development con Dev:EnableHooks=true y Worker:Enabled=true.
+### Secretos: la contraseña de la semilla se lee del entorno (PRONTOPAGO_SEED_PASSWORD). No se escribe aquí.
+### Idempotency-Key: cada escritura usa una clave fija con nombre. Para repetir una escritura con efecto nuevo, cambie el sufijo.
+
+@base = http://localhost:5080
+@seedPassword = {{$processEnv PRONTOPAGO_SEED_PASSWORD}}
+@refClock = 2026-03-02T10:00:00-05:00
+
+### --- Rutas públicas (sin JWT) ---
+
+# RF-11, RN-19: salud
+GET {{base}}/health
+
+###
+# RF-11: documento OpenAPI generado por la API
+GET {{base}}/openapi/v1.json
+
+###
+# RF-11: visor de la documentación
+GET {{base}}/docs
+
+### --- Ingreso (RF-F1) ---
+
+# @name loginS1
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+X-Correlation-Id: qa-setup-login-s1
+
+{ "email": "proveedor1@demo.test", "password": "{{seedPassword}}" }
+
+###
+# @name loginS2
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+X-Correlation-Id: qa-setup-login-s2
+
+{ "email": "proveedor2@demo.test", "password": "{{seedPassword}}" }
+
+###
+# @name loginOp
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+X-Correlation-Id: qa-setup-login-op
+
+{ "email": "operador@demo.test", "password": "{{seedPassword}}" }
+
+###
+# Credencial inválida: UNAUTHENTICATED con el mismo mensaje que un correo inexistente
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "proveedor1@demo.test", "password": "clave-incorrecta-qa" }
+
+###
+@tokenS1 = {{loginS1.response.body.accessToken}}
+@tokenS2 = {{loginS2.response.body.accessToken}}
+@tokenOp = {{loginOp.response.body.accessToken}}
+
+### --- Ganchos de desarrollo (OPERATOR) ---
+
+# Restaura la semilla del Anexo A y el reloj de referencia (204). Después de esto, vuelva a ingresar.
+POST {{base}}/api/v1/dev/reset
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-setup-reset-0001
+
+###
+# Fija el reloj de referencia: lunes 2026-03-02 10:00 (UTC-5)
+PUT {{base}}/api/v1/dev/clock
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-setup-clock-ref-0001
+Content-Type: application/json
+
+{ "mode": "Frozen", "instant": "{{refClock}}" }
+
+###
+# Tesorería en modo OK
+PUT {{base}}/api/v1/dev/treasury
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-setup-treasury-ok-0001
+Content-Type: application/json
+
+{ "mode": "OK" }
+
+###
+# Registro de pagos realmente ejecutados (una fila por referencia)
+GET {{base}}/api/v1/dev/treasury/payments
+Authorization: Bearer {{tokenOp}}
+
+### --- Consultas ---
+
+# RF-01: facturas de S-001 (AC-013: elegibles INV-001,002,003,004,008,009,012)
+GET {{base}}/api/v1/invoices
+Authorization: Bearer {{tokenS1}}
+
+###
+# RF-07: cupo, vista proveedor
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenS1}}
+
+###
+# RF-07: cupo, vista operador (AC-066: 50000.00 / 0.00 / 0.00 / 50000.00)
+GET {{base}}/api/v1/credit
+Authorization: Bearer {{tokenOp}}
+
+###
+# RF-05: negociaciones de S-001, página 1
+GET {{base}}/api/v1/negotiations?page=1&pageSize=20
+Authorization: Bearer {{tokenS1}}
+
+###
+# RF-08: operador filtra por estado
+GET {{base}}/api/v1/negotiations?status=DISBURSEMENT_FAILED&page=1&pageSize=20
+Authorization: Bearer {{tokenOp}}
+
+### --- RF-X1: límite por proveedor (solo OPERATOR) ---
+
+# Asigna 15000.00 a S-001 (AC-082)
+PUT {{base}}/api/v1/suppliers/S-001/credit-limit
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-setup-limit-s1-0001
+Content-Type: application/json
+
+{ "limit": "15000.00" }
+
+###
+# Quita el límite de S-001
+PUT {{base}}/api/v1/suppliers/S-001/credit-limit
+Authorization: Bearer {{tokenOp}}
+Idempotency-Key: qa-setup-limit-s1-0002
+Content-Type: application/json
+
+{ "limit": null }
+
+###
+# SUPPLIER no puede usar RF-X1: 403 FORBIDDEN con cualquier cuerpo
+PUT {{base}}/api/v1/suppliers/S-001/credit-limit
+Authorization: Bearer {{tokenS1}}
+Idempotency-Key: qa-setup-limit-sup-0001
+Content-Type: application/json
+
+{ "limit": "99999.00" }
