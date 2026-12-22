@@ -8,11 +8,9 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<UserEntity>
 {
     public void Configure(EntityTypeBuilder<UserEntity> b)
     {
-        b.ToTable("users", t =>
-        {
-            t.HasCheckConstraint("ck_users_role", "role IN ('SUPPLIER', 'OPERATOR')");
-            t.HasCheckConstraint("ck_users_supplier", "(role = 'SUPPLIER' AND supplier_id IS NOT NULL) OR (role = 'OPERATOR' AND supplier_id IS NULL)");
-        }).HasKey(x => x.Id);
+        // shortcut: "con rol SUPPLIER, supplier_id no es nulo" cruza dos tablas y no cabe en un CHECK; lo garantizan la semilla
+        // y AuthService (sin proveedor no se emite supplier_id). Un disparador lo haria cumplir en la base si se agregan altas de usuarios.
+        b.ToTable("users").HasKey(x => x.Id);
         b.HasIndex(x => x.Email).IsUnique();
         b.HasOne<SupplierEntity>().WithMany().HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
     }

@@ -18,28 +18,33 @@ public sealed class DatabaseSeeder(
         await db.Database.MigrateAsync(ct);
         if (await db.Payers.AnyAsync(ct))
         {
+            // Una base creada antes de ADR-021 no tiene al usuario mixto: se agrega sin tocar nada mas.
+            if (await AddMissingUsersAsync(ct))
+            {
+                logger.LogInformation("Se agregaron usuarios de la semilla que faltaban.");
+                return true;
+            }
+
             logger.LogInformation("La base ya tiene datos; la semilla no se aplica de nuevo.");
             return false;
         }
 
         var password = options.Value.Password;
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
+        if (!IsValid(password))
         {
             throw new InvalidOperationException(
                 "Defina PRONTOPAGO_SEED_PASSWORD (mínimo 8 caracteres) para cargar la semilla.");
         }
 
-        var hash = hasher.Hash(password);
+        var hash = hasher.Hash(password!);
         db.Payers.Add(new PayerEntity { Id = "P-001", Name = "Corporación Ancla Demo S.A.", LimitCents = 5_000_000 });
         db.Suppliers.AddRange(
             new SupplierEntity { Id = "S-001", PayerId = "P-001", Name = "Proveedor Andino Demo S.A." },
             new SupplierEntity { Id = "S-002", PayerId = "P-001", Name = "Distribuciones Litoral Demo Cía. Ltda." });
         await db.SaveChangesAsync(ct); // proveedores antes que usuarios y facturas (FK)
 
-        db.Users.AddRange(
-            new UserEntity { Id = "U-001", Email = "proveedor1@demo.test", PasswordHash = hash, Role = Roles.Supplier, SupplierId = "S-001" },
-            new UserEntity { Id = "U-002", Email = "proveedor2@demo.test", PasswordHash = hash, Role = Roles.Supplier, SupplierId = "S-002" },
-            new UserEntity { Id = "U-003", Email = "operador@demo.test", PasswordHash = hash, Role = Roles.Operator });
+        db.Users.AddRange(SeedUsers(hash));
+
         db.Invoices.AddRange(
             Inv("INV-001", "S-001", 10_000.00m, "2026-04-16"),
             Inv("INV-002", "S-001", 2_500.50m, "2026-04-01"),
@@ -58,6 +63,37 @@ public sealed class DatabaseSeeder(
         logger.LogInformation("Semilla del Anexo A cargada.");
         return true;
     }
+
+    private static bool IsValid(string? password) => !string.IsNullOrWhiteSpace(password) && password.Length >= 8;
+
+    private async Task<bool> AddMissingUsersAsync(CancellationToken ct)
+    {
+        if (!IsValid(options.Value.Password) || !await db.Suppliers.AnyAsync(s => s.Id == "S-001", ct))
+        {
+            return false;
+        }
+
+        var existing = await db.Users.Select(u => u.Email).ToListAsync(ct);
+        var missing = SeedUsers(hasher.Hash(options.Value.Password!)).Where(u => !existing.Contains(u.Email)).ToList();
+        db.Users.AddRange(missing);
+        await db.SaveChangesAsync(ct);
+        return missing.Count > 0;
+    }
+
+    /// <summary>Anexo A sin cambio (un rol cada uno) y el usuario mixto de ADR-021: SUPPLIER (S-001) y OPERATOR.</summary>
+    private static List<UserEntity> SeedUsers(string hash) =>
+    [
+        User("U-001", "proveedor1@demo.test", "Proveedor 1 Demo", hash, "S-001", Roles.Supplier),
+        User("U-002", "proveedor2@demo.test", "Proveedor 2 Demo", hash, "S-002", Roles.Supplier),
+        User("U-003", "operador@demo.test", "Operador Demo", hash, null, Roles.Operator),
+        User("U-004", "mixto@demo.test", "Usuario mixto Demo", hash, "S-001", Roles.Supplier, Roles.Operator),
+    ];
+
+    private static UserEntity User(string id, string email, string name, string hash, string? supplierId, params string[] roles) => new()
+    {
+        Id = id, Email = email, DisplayName = name, PasswordHash = hash, SupplierId = supplierId,
+        Roles = roles.Select(r => new UserRoleEntity { UserId = id, Role = r }).ToList(),
+    };
 
     private static InvoiceEntity Inv(string id, string supplier, decimal amount, string due, string status = "AVAILABLE") => new()
     {
