@@ -8,5 +8,5 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<App
 {
     public AppDbContext CreateDbContext(string[] args) =>
         new(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql("Host=localhost;Database=prontopago_design;Username=design;Password=design-only").Options);
+            .UseNpgsql("Host=localhost;Database=prontopago_design;Username=design").Options);
 }
