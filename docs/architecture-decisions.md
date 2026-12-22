@@ -19,7 +19,7 @@
 
 | ADR | Tema |
 |---|---|
-| ADR-001 | Motor de base de datos local: SQLite |
+| ADR-001 | Motor de base de datos local: SQLite (reemplazado por ADR-019) |
 | ADR-002 | Forma de la solución y capas |
 | ADR-003 | Dinero, redondeo y tasas |
 | ADR-004 | Reloj, calendario, cambio de día y cotización de las 23:59 |
@@ -37,10 +37,15 @@
 | ADR-016 | `global.json` fijado a SDK 8.0.x |
 | ADR-017 | Tesorería simulada |
 | ADR-018 | Actualización de estado en el frontend |
+| ADR-019 | PostgreSQL 16 en contenedor (reemplaza a ADR-001) |
 
 ---
 
 ## ADR-001. Motor de base de datos local: SQLite
+
+- **Estado: REEMPLAZADO por ADR-019 (PostgreSQL 16 en contenedor).** Se conserva como historial; no aplicar.
+
+- **Estado: REEMPLAZADO por ADR-019 (PostgreSQL 16 en contenedor).** Se conserva como historial; no aplicar.
 
 - **Contexto.** Se necesita una base relacional local, sin costo, que se ejecute con el README y sin instalar servidores. Debe permitir escrituras condicionales, restricciones `CHECK`, índices únicos parciales y triggers. Atiende RN-08, RN-11, RN-12, RN-20 y la sección 7, puntos 1 y 3.
 - **Opciones.**
@@ -115,12 +120,12 @@
   6. Cualquier fallo en 2 a 5 hace rollback completo: no quedan reservas parciales.
 - **Cuándo vale `is_active`.** Simular inserta los ítems con **`is_active = 0`**, con los valores congelados (ADR-010). Dos cotizaciones `QUOTED` de la misma factura pueden coexistir (SUP-02) porque el índice único parcial solo mira `is_active = 1`. Confirmar lo pone en 1 (paso 5). Cancelar, cerrar y expirar lo ponen en 0. `DISBURSED` lo deja en 1 (la factura queda `NEGOTIATED`). Prueba exigida: dos `QUOTED` sobre una factura y, al confirmar la primera, la segunda falla al confirmar con `INVOICES_NOT_ELIGIBLE` (`IN_ACTIVE_NEGOTIATION`).
 - **`@total`** es la suma del **valor** de las facturas de la cotización, no del neto (RN-12). Se lee de la negociación guardada, nunca del cliente.
-- **Varias instancias.** La decisión la toma el motor, no el proceso. En SQLite el bloqueo de escritura del archivo serializa las instancias del mismo equipo. En PostgreSQL el `UPDATE` bloquea la fila del pagador hasta el `COMMIT` y el segundo reevalúa la condición con el valor ya confirmado.
+- **Varias instancias.** La decisión la toma el motor, no el proceso. En PostgreSQL (ADR-019) el `UPDATE` bloquea la fila del pagador hasta el `COMMIT` y el segundo reevalúa la condición con el valor ya confirmado.
 - **Barreras extra.** `CHECK` en `payers` y `suppliers` (ver `ARCHITECTURE.md`, 2.2) y el índice único parcial de ADR-001. Si el código falla, el `CHECK` aborta la transacción en vez de dejar un cupo negativo.
 - **Conteo de filas obligatorio.** Toda liberación y el paso a `DISBURSED` comprueban las filas afectadas de **cada** `UPDATE` (estado, facturas, ítems, pagador, proveedor). Un 0 donde se esperaba al menos una fila aborta la transacción con una excepción interna (`INTERNAL_ERROR`, rollback completo, sin cambios parciales de cupo o facturas) y queda en logs con el `correlationId`. Prueba exigida: forzar un 0 (por ejemplo `reserved_cents` insuficiente) y comprobar el rollback.
 - **Liberación.** Cancelar, cerrar y expirar liberan con `UPDATE payers SET reserved_cents = reserved_cents - @total WHERE reserved_cents >= @total` (y lo mismo en `suppliers`), `invoices` a `AVAILABLE` y `is_active = 0`, todo en la transacción de la transición. `DISBURSED` hace `reserved - total` y `used + total`.
 - **Asignar límite (RF-X1).** `UPDATE suppliers SET limit_cents=@nuevo WHERE id=@id AND (@nuevo IS NULL OR @nuevo >= reserved_cents + used_cents)`. 0 filas con proveedor existente: `VALIDATION_ERROR` en el campo `limit`.
-- **Pruebas exigidas de concurrencia.** ES-05 y ES-03 con el pico en paralelo contra la API en proceso (`WebApplicationFactory`) y, además, una prueba con **dos procesos reales de la API** sobre el mismo archivo SQLite, con el trabajador apagado en uno (`Worker:Enabled=false`). Límite conocido: solo vale en la misma máquina.
+- **Pruebas exigidas de concurrencia.** ES-05 y ES-03 con el pico en paralelo contra la API en proceso (`WebApplicationFactory`) y, además, una prueba con **dos procesos reales de la API** sobre la misma base PostgreSQL (ADR-019), con el trabajador apagado en uno (`Worker:Enabled=false`). Vale también entre máquinas porque decide el motor.
 - **Consecuencias.** ES-05 se repite en bucle sin riesgo. El pagador es un punto caliente de escritura (anotado en `ARCHITECTURE.md`, sección 9).
 - **Reglas.** RN-08, RN-09, RN-11, RN-12, RN-14, ES-05, SUP-19, SUP-21.
 
@@ -306,3 +311,33 @@
 - **Decisión.** El frontend consulta `GET /negotiations/{id}` cada 2 a 5 s mientras el estado no sea final (`DISBURSED`, `CANCELLED`, `CLOSED`, `EXPIRED`) y se detiene al llegar a uno. Anuncia cambios en una región `aria-live="polite"`.
 - **Consecuencias.** Carga baja y sin infraestructura nueva.
 - **Reglas.** RF-F5, SUP-16.
+
+---
+
+## ADR-019. PostgreSQL 16 en contenedor (reemplaza a ADR-001)
+
+- **Estado.** Aprobado por el usuario (pedido de infraestructura Docker del 2026-12-21). **Reemplaza a ADR-001.** ADR-005, 006, 007 y 013 siguen vigentes; solo cambian el motor, los tipos de columna y los detalles de bloqueo que se indican aquí.
+- **Contexto.** El usuario pidió la base de datos y el backend en Docker. Con SQLite en archivo no habría una base dockerizada. Además la revisión BE-3 (`docs/reviews/be-3-review.md`, M-02) mostró que la concurrencia entre varias instancias solo se probó dentro de un proceso, y SQLite solo la garantiza en una máquina. Atiende `architecture.md` sección 2 (cupo, unicidad, arrendamiento, auditoría, idempotencia) y la sección 7, puntos 1 y 3.
+- **Opciones.**
+  1. Mantener SQLite y solo empaquetar la API. No cumple "base dockerizada" ni M-02.
+  2. PostgreSQL 16 en contenedor (`postgres:16-alpine`). El SQL condicional casi no cambia y dos instancias comparten la base.
+  3. SQL Server en contenedor. Imagen pesada y con licencia. Descartada.
+- **Decisión.** Opción 2. EF Core con `Npgsql.EntityFrameworkCore.PostgreSQL` (8.x) y migraciones con `dotnet ef migrations add`. Las migraciones se regeneran para Npgsql; las de SQLite se descartan porque aún no hay datos que conservar. La cadena de conexión va en `ConnectionStrings__Default`, tomada de `.env`.
+- **Cómo cumple cada invariante en PostgreSQL.**
+
+  | Invariante | Mecanismo en PostgreSQL |
+  |---|---|
+  | Cupo nunca negativo (RN-12, ADR-005) | `UPDATE payers SET reserved_cents = reserved_cents + @total WHERE id = 'P-001' AND limit_cents - reserved_cents - used_cents >= @total`, con `ExecuteUpdateAsync` y conteo de filas afectadas. 0 filas es `INSUFFICIENT_CREDIT`. El `UPDATE` bloquea la fila hasta el `COMMIT`; el segundo escritor, en `READ COMMITTED`, vuelve a evaluar la condición con el valor confirmado. `CHECK (limit_cents - reserved_cents - used_cents >= 0)` queda como última barrera. Todo en la misma transacción que reserva facturas, crea la negociación y escribe auditoría. |
+  | Factura en una sola negociación activa (RN-08) | Índice único parcial: `CREATE UNIQUE INDEX ux_negotiation_items_active ON negotiation_items (invoice_id) WHERE is_active`. `is_active` pasa a `boolean`. Un duplicado da el error `23505` (`unique_violation`) y se traduce a `INVOICES_NOT_ELIGIBLE`. |
+  | Todo o nada (RN-09, RN-11) | Una transacción por confirmación; cualquier fallo hace `ROLLBACK`. |
+  | Arrendamiento del outbox (RN-15, ADR-007) | Se conserva el `UPDATE` condicional de ADR-007 (`WHERE status='PENDING' AND available_at <= @ahora AND (lease_until IS NULL OR lease_until < @ahora)` con conteo de filas). Es válido con varias instancias porque el motor bloquea por fila. Alternativa permitida: `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1` en la misma transacción que fija `lease_owner` y `lease_until`. Se elige el `UPDATE` condicional por ser el menor cambio sobre BE-3. |
+  | Auditoría solo de inserción (RN-20, ADR-013) | Triggers `BEFORE UPDATE OR DELETE` y `BEFORE TRUNCATE` sobre `audit_log` que ejecutan `RAISE EXCEPTION`, creados en la migración con SQL crudo (permitido por `coding-standards.md`). `REVOKE UPDATE, DELETE` no basta mientras la API sea dueña de las tablas. // shortcut: un solo rol de base de datos; separar rol de migración y rol de ejecución con `REVOKE` al endurecer producción. |
+  | Idempotencia (RN-18, ADR-006) | `UNIQUE (caller_id, key)` en `idempotency_keys`. El `INSERT` perdedor da `23505` y se trata como "ya existe". `locked_until` y el `UPDATE` de clave huérfana no cambian. |
+  | Pago como máximo una vez (RN-15) | `UNIQUE (reference)` en `treasury_payments` y `UNIQUE (message_id)` en `outbox`. Sin cambios. |
+  | Transiciones válidas (RN-13) | `UPDATE ... WHERE status = @esperado` con conteo de filas. Sin cambios. |
+
+- **Tipos de columna.** Se conservan `bigint` en centavos (`*_cents`, conversor `decimal` a `long`) e instantes en `bigint` de milisegundos UTC, para no reescribir el código ni las pruebas aceptadas de BE-1 a BE-3. // shortcut: pasar a `numeric(18,2)` y `timestamptz` si se quiere consultar la base a mano, con una migración y nuevos conversores. `is_active` y los indicadores pasan a `boolean`. Se eliminan `PRAGMA`, WAL y `busy_timeout`. El reintento por `SQLITE_BUSY` (ADR-001, regla 1) se reemplaza por reintento ante `40001` (serialization_failure) y `40P01` (deadlock), máximo 3 veces.
+- **Contenedores.** `docker-compose.yml` en la raíz con `db` (`postgres:16-alpine`, volumen nombrado `prontopago-pgdata`, healthcheck `pg_isready`), `api` (build `backend/Dockerfile`, puerto 5080, espera `db` healthy), `web` (build `frontend/Dockerfile`, nginx, puerto 4200 en el equipo) y `seed` (perfil `tools`; `docker compose run --rm seed` ejecuta `seed`, que migra y carga el Anexo A). Los Dockerfile de `backend/` y `frontend/` los crean sus dueños. El de la API debe usar `ENTRYPOINT ["dotnet","ProntoPago.Api.dll"]` para que `command: ["seed"]` funcione, y escuchar en `http://+:5080`. La configuración sale de `.env` (plantilla `.env.example`, valores `CHANGE_ME_*`). `.env`, `secrets/`, `*.pem` y `docker-compose.override.yml` están en `.gitignore`.
+- **Pruebas de integración.** Se usa **Testcontainers** (`Testcontainers.PostgreSql`, imagen `postgres:16-alpine`), no el contenedor de compose. Cada ejecución arranca una base limpia y aislada, con puerto aleatorio, sin depender de `.env` ni de datos de otra corrida. Requiere Docker en la máquina de pruebas. La prueba de M-02 levanta **dos instancias de la API** (dos procesos o dos `WebApplicationFactory`) contra el mismo contenedor, una con `Worker:Enabled=false`, repite ES-03 y ES-05 y comprueba que lo reservado es la suma de las facturas confirmadas y nunca negativo. Las pruebas de dominio y aplicación siguen sin base de datos.
+- **Consecuencias.** Quien ejecute la solución necesita Docker (el README debe explicarlo). La corrección con varias instancias ya no depende de que estén en la misma máquina. Cambia el código de BE-1 a BE-3 en: paquete de EF, conversores de `bool`, migraciones, triggers y reintento de transacción. Un ítem de backend lo aplica (propuesto: `REFAC-PG`). El contrato `docs/api/` no cambia. ADR-015 (Aurora PostgreSQL) queda alineado: local y producción usan el mismo motor.
+- **Reglas.** RN-08, RN-09, RN-11, RN-12, RN-15, RN-18, RN-20, `architecture.md` secciones 2 y 4, sección 7 puntos 1 y 3.
