@@ -3,7 +3,10 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/api/api-config';
-import { Negotiation, NegotiationDetail, NegotiationPage, NegotiationStatus } from '../../../core/api/models';
+import { toNegotiationPage, unwrap } from '../../../core/api/api-envelope';
+import { ApiResponse } from '../../../core/api/api-response';
+import { PagedResponse } from '../../../core/api/paged-response';
+import { Negotiation, NegotiationDetail, NegotiationPage, NegotiationStatus, NegotiationSummary } from '../../../core/api/models';
 import { IDEMPOTENCY_INTENT } from '../../../core/services/idempotency-intent';
 
 type NegotiationAction = 'confirm' | 'cancel' | 'retry' | 'close';
@@ -18,21 +21,27 @@ export class NegotiationsService {
   private readonly base = inject(API_BASE_URL);
 
   simulate(invoiceIds: string[], intent: string): Observable<Negotiation> {
-    return this.http.post<Negotiation>(
-      `${this.base}/api/v1/negotiations/simulate`,
-      { invoiceIds },
-      { context: new HttpContext().set(IDEMPOTENCY_INTENT, intent) },
-    );
+    return this.http
+      .post<ApiResponse<Negotiation>>(
+        `${this.base}/api/v1/negotiations/simulate`,
+        { invoiceIds },
+        { context: new HttpContext().set(IDEMPOTENCY_INTENT, intent) },
+      )
+      .pipe(unwrap());
   }
 
   list(page: number, pageSize: number, status?: NegotiationStatus | null): Observable<NegotiationPage> {
     let params = new HttpParams().set('page', page).set('pageSize', pageSize);
     if (status) params = params.set('status', status);
-    return this.http.get<NegotiationPage>(`${this.base}/api/v1/negotiations`, { params });
+    return this.http
+      .get<PagedResponse<NegotiationSummary>>(`${this.base}/api/v1/negotiations`, { params })
+      .pipe(toNegotiationPage());
   }
 
   get(negotiationId: string): Observable<NegotiationDetail> {
-    return this.http.get<NegotiationDetail>(`${this.base}/api/v1/negotiations/${encodeURIComponent(negotiationId)}`);
+    return this.http
+      .get<ApiResponse<NegotiationDetail>>(`${this.base}/api/v1/negotiations/${encodeURIComponent(negotiationId)}`)
+      .pipe(unwrap());
   }
 
   /** Proveedor, sin cuerpo. */
@@ -56,10 +65,12 @@ export class NegotiationsService {
   }
 
   private action(negotiationId: string, name: NegotiationAction, intent: string): Observable<Negotiation> {
-    return this.http.post<Negotiation>(
-      `${this.base}/api/v1/negotiations/${encodeURIComponent(negotiationId)}/${name}`,
-      null,
-      { context: new HttpContext().set(IDEMPOTENCY_INTENT, intent) },
-    );
+    return this.http
+      .post<ApiResponse<Negotiation>>(
+        `${this.base}/api/v1/negotiations/${encodeURIComponent(negotiationId)}/${name}`,
+        null,
+        { context: new HttpContext().set(IDEMPOTENCY_INTENT, intent) },
+      )
+      .pipe(unwrap());
   }
 }

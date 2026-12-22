@@ -13,6 +13,7 @@ import { POLL_INTERVAL_MS } from './poll-interval';
 const BASE = 'http://api.test';
 const ID = '3f9c2b7a-5d0e-4c11-9a52-1b7e6f0d8a44';
 const URL = `${BASE}/api/v1/negotiations/${ID}`;
+const env = <T>(data: T) => ({ data, meta: { correlationId: 'corr-ok' } });
 
 function detail(status: NegotiationStatus, extra: Partial<NegotiationDetail> = {}): NegotiationDetail {
   return {
@@ -68,14 +69,14 @@ describe('NegotiationDetailPage', () => {
 
   it('Sondeo_ActualizaElEstadoYSeDetieneEnEstadoFinal', () => {
     const f = setup('SUPPLIER');
-    ctrl.expectOne(URL).flush(detail('DISBURSING'));
+    ctrl.expectOne(URL).flush(env(detail('DISBURSING')));
     f.detectChanges();
     expect(text(f)).toContain('Desembolsando');
     expect(text(f)).toContain('Cambio de estado');
     expect(text(f)).toContain('se actualiza sola');
 
     vi.advanceTimersByTime(POLL_INTERVAL_MS);
-    ctrl.expectOne(URL).flush(detail('DISBURSED'));
+    ctrl.expectOne(URL).flush(env(detail('DISBURSED')));
     f.detectChanges();
     expect(text(f)).toContain('Desembolsada');
 
@@ -87,7 +88,7 @@ describe('NegotiationDetailPage', () => {
 
   it('SalirDeLaVista_DetieneElSondeo', () => {
     const f = setup('SUPPLIER');
-    ctrl.expectOne(URL).flush(detail('CONFIRMED'));
+    ctrl.expectOne(URL).flush(env(detail('CONFIRMED')));
     f.destroy();
     vi.advanceTimersByTime(POLL_INTERVAL_MS * 3);
     ctrl.expectNone(URL);
@@ -106,7 +107,7 @@ describe('NegotiationDetailPage', () => {
 
   it('Cancelar_ConDobleClic_EnviaUnaSolicitudYReusaLaClaveEnElReintento', () => {
     const f = setup('SUPPLIER');
-    ctrl.expectOne(URL).flush(detail('CONFIRMED'));
+    ctrl.expectOne(URL).flush(env(detail('CONFIRMED')));
     f.detectChanges();
     expect(buttons(f)).toContain('Cancelar negociación');
     expect(buttons(f)).not.toContain('Reintentar desembolso');
@@ -128,8 +129,8 @@ describe('NegotiationDetailPage', () => {
     page.run();
     const second = ctrl.expectOne(`${URL}/cancel`);
     expect(second.request.headers.get('Idempotency-Key')).toBe(key);
-    second.flush(detail('CANCELLED'));
-    ctrl.expectOne(URL).flush(detail('CANCELLED'));
+    second.flush(env(detail('CANCELLED')));
+    ctrl.expectOne(URL).flush(env(detail('CANCELLED')));
     f.detectChanges();
     expect(text(f)).toContain('Negociación cancelada.');
     expect(text(f)).toContain('Cancelada');
@@ -137,7 +138,7 @@ describe('NegotiationDetailPage', () => {
 
   it('Operador_VeReintentarYCerrarSoloEnDisbursementFailedConConfirmacion', () => {
     const f = setup('OPERATOR');
-    ctrl.expectOne(URL).flush(detail('DISBURSEMENT_FAILED', { paymentUnconfirmed: true }));
+    ctrl.expectOne(URL).flush(env(detail('DISBURSEMENT_FAILED', { paymentUnconfirmed: true })));
     f.detectChanges();
     expect(buttons(f)).toContain('Reintentar desembolso');
     expect(buttons(f)).toContain('Cerrar negociación');
@@ -151,13 +152,13 @@ describe('NegotiationDetailPage', () => {
     f.componentInstance.run();
     const req = ctrl.expectOne(`${URL}/retry`);
     expect(req.request.headers.get('Idempotency-Key')).toBeTruthy();
-    req.flush(detail('DISBURSING', { disbursementCycle: 2 }));
-    ctrl.expectOne(URL).flush(detail('DISBURSING', { disbursementCycle: 2 }));
+    req.flush(env(detail('DISBURSING', { disbursementCycle: 2 })));
+    ctrl.expectOne(URL).flush(env(detail('DISBURSING', { disbursementCycle: 2 })));
   });
 
   it('Proveedor_NoVeAccionesDeOperador', () => {
     const f = setup('SUPPLIER');
-    ctrl.expectOne(URL).flush(detail('DISBURSEMENT_FAILED'));
+    ctrl.expectOne(URL).flush(env(detail('DISBURSEMENT_FAILED')));
     f.detectChanges();
     expect(buttons(f)).not.toContain('Reintentar desembolso');
     expect(buttons(f)).not.toContain('Cerrar negociación');
@@ -165,14 +166,14 @@ describe('NegotiationDetailPage', () => {
 
   it('ErrorDeCierre_MuestraMotivoDelBackendYRefrescaElDetalle', () => {
     const f = setup('OPERATOR');
-    ctrl.expectOne(URL).flush(detail('DISBURSEMENT_FAILED'));
+    ctrl.expectOne(URL).flush(env(detail('DISBURSEMENT_FAILED')));
     f.componentInstance.ask('close');
     f.componentInstance.run();
     ctrl.expectOne(`${URL}/close`).flush(
       { code: 'TRANSITION_NOT_ALLOWED', message: 'El pago ya se aplicó.', correlationId: 'corr-8', context: { reason: 'PAYMENT_APPLIED' } },
       { status: 409, statusText: 'Conflict' },
     );
-    ctrl.expectOne(URL).flush(detail('DISBURSEMENT_FAILED'));
+    ctrl.expectOne(URL).flush(env(detail('DISBURSEMENT_FAILED')));
     f.detectChanges();
     expect(text(f)).toContain('El pago ya se aplicó.');
     expect(text(f)).toContain('corr-8');

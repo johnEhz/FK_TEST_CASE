@@ -4,6 +4,8 @@ import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 
 import { API_BASE_URL, LOGIN_PATH } from '../api/api-config';
+import { ApiResponse } from '../api/api-response';
+import { unwrap } from '../api/api-envelope';
 import { LoginResponse, Role } from '../api/models';
 import { IdempotencyKeyStore } from '../services/idempotency-key.store';
 import { QuoteStore } from '../services/quote.store';
@@ -49,7 +51,8 @@ export class AuthService {
   }
 
   login(email: string, password: string): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${this.base}${LOGIN_PATH}`, { email, password }).pipe(
+    return this.http.post<ApiResponse<LoginResponse>>(`${this.base}${LOGIN_PATH}`, { email, password }).pipe(
+      unwrap(),
       tap((r) =>
         this.set({
           accessToken: r.accessToken,
