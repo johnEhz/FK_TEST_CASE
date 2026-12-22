@@ -1,0 +1,48 @@
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using ProntoPago.Application.Ports;
+using ProntoPago.Infrastructure.Options;
+using ProntoPago.Infrastructure.Persistence;
+using ProntoPago.Infrastructure.Security;
+using ProntoPago.Infrastructure.Time;
+
+namespace ProntoPago.Infrastructure;
+
+public static class DependencyInjection
+{
+    /// <summary>La configuraciÃ³n se lee de forma diferida (al resolver), asÃ­ las pruebas pueden sobrescribirla.</summary>
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System); // reloj del sistema (ADR-004 punto 1)
+        services.AddSingleton<IClock, BusinessClock>();
+
+        services.AddOptions<ClockOptions>().BindConfiguration("Clock");
+        services.AddOptions<BusinessOptions>().BindConfiguration("Business");
+        services.AddOptions<IdempotencyOptions>().BindConfiguration("Idempotency").ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<AuthOptions>()
+            .BindConfiguration("Auth")
+            .Configure<IConfiguration>((o, cfg) => o.SigningKey ??= cfg["PRONTOPAGO_JWT_SIGNING_KEY"])
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
+        services.AddOptions<PasswordHashOptions>().BindConfiguration("Auth:Password").ValidateDataAnnotations();
+        services.AddOptions<SeedOptions>()
+            .BindConfiguration("Seed")
+            .Configure<IConfiguration>((o, cfg) => o.Password ??= cfg["PRONTOPAGO_SEED_PASSWORD"]);
+
+        services.AddDbContext<AppDbContext>((sp, o) => o
+            .UseSqlite(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default"))
+            .AddInterceptors(new SqlitePragmaInterceptor()));
+
+        services.AddScoped<DatabaseSeeder>();
+        services.AddScoped<IUserStore, EfUserStore>();
+        services.AddScoped<IIdempotencyStore, EfIdempotencyStore>();
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
+        return services;
+    }
+}
+
