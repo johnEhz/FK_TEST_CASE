@@ -82,4 +82,5 @@ describe('Tooltip', () => {
     btn().click();
     fixture.detectChanges();
     expect(tip().classList.contains('open')).toBe(true);
-  });});
+  });
+});

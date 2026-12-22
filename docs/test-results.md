@@ -77,3 +77,19 @@ Rama `test/api-env-qa` sobre `release` @64e86b5 más la fusión local de `docs/a
 Antes del ajuste, 55 de 65 pruebas de aceptación fallaban por el formato. El ajuste solo cambió dónde se leen los datos (`data` y `meta`); ninguna aserción se debilitó. Dos pruebas que comparaban el cuerpo crudo de dos GET distintos ahora comparan `data`, porque `meta.correlationId` cambia en cada solicitud. Las repeticiones idempotentes (RN-18) siguen comparando el cuerpo crudo completo, byte a byte.
 
 No ejecutado: `docs/requests/parallel.ps1` (pide PowerShell 7; `run-es.ps1` cubre ES-03 y ES-05 en paralelo), `ng build`, `dotnet build` de la solución completa, los `.http` (necesitan un cliente REST).
+
+## 10. Actualización VAL-2 (antes de promover `release` a `main`)
+
+Rama `test/val-2` sobre `feature/frontend-fix-n` @52aa435 (base `release` @20c1ab5). Detalle y hallazgos: `docs/reviews/val-2.md`.
+
+| Suite | Comando | Resultado |
+|---|---|---|
+| Compilación | `dotnet build backend/ProntoPago.sln` | 0 advertencias, 0 errores |
+| Unitarias | `dotnet test backend/tests/ProntoPago.UnitTests --no-build` | 91 superadas, 0 fallidas |
+| Integración | `dotnet test backend/tests/ProntoPago.IntegrationTests --no-build` | 161 superadas, 0 fallidas |
+| Aceptación | `dotnet test backend/tests/ProntoPago.AcceptanceTests --no-build` | 83 superadas, 0 fallidas, 2 omitidas (total 85) |
+| Frontend | `npx ng build`; `npx ng test --watch=false` | build correcto; 41 archivos, 156 superadas, 0 fallidas |
+| Docker | proyecto `prontopago-val2`, `CLOCK_MODE=Frozen`, `docs/requests/run-es.ps1` | 67/67 comprobaciones OK, 0 fallas; `down -v` hecho, 0 contenedores propios ni de Testcontainers |
+| Tooltip (Chrome headless) | `docs/reviews/val-2/walk.mjs` a 1280 y 360 px | 4 de 4 abren hacia arriba a 1280 px sin tapar encabezado, "Por página" ni el texto "Vence"; N-04 y N-05 bajos |
+
+Defectos: ninguno crítico, alto ni medio. Bajos: N-04 (primera fila tapa parte de la línea "Fecha valor" a 1280 px) y N-05 (a menos de 600 px el panel tapa el vencimiento de su fila). No ejecutado: `parallel.ps1` (PowerShell 7) y los `.http` (cliente REST).

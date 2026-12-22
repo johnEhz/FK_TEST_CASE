@@ -8,9 +8,9 @@
   box-shadow: 0 8px 24px rgba(11, 61, 46, 0.3); visibility: hidden; opacity: 0; transition: opacity 0.12s;
 }
 .tip.open { visibility: visible; opacity: 1; }
-/* Desde 600 px el panel va al lado del icono para no tapar los controles de abajo (p. ej. "Por página"). */
+/* Desde 600 px el panel se abre hacia arriba: no tapa la fila del icono ni los controles de abajo (p. ej. "Por página"). */
 @media (min-width: 600px) {
-  .tip { top: 50%; margin-left: 34px; transform: translateY(-50%); }
+  .tip { top: auto; bottom: calc(100% + 6px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .tip { transition: none; }

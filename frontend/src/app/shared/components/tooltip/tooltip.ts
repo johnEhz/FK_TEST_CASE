@@ -28,8 +28,8 @@ export class Tooltip {
   readonly tipId = input(`tip-${nextId++}`);
 
   readonly open = signal(false);
-  /** true cuando un clic dejo el panel fijo (ya no depende de hover ni foco). */
-  private pinned = false;
+  /** true cuando ya hubo un clic con el panel abierto: el siguiente clic lo cierra. Mouseleave, blur y Escape tambien lo cierran. */
+  private closesOnNextClick = false;
   /** Desplazamiento horizontal (px) que mantiene el panel dentro de la ventana. */
   readonly shift = signal(0);
 
@@ -41,24 +41,25 @@ export class Tooltip {
 
   close(): void {
     this.open.set(false);
-    this.pinned = false;
+    this.closesOnNextClick = false;
     this.shift.set(0);
   }
 
   /**
-   * Clic o toque. Si el panel ya se abrio por hover o foco, el primer clic lo deja fijo y no lo cierra;
+   * Clic o toque. Si el panel ya se abrio por hover o foco, el primer clic no lo cierra;
    * el siguiente clic lo cierra. Asi el toque en pantallas tactiles (foco y luego clic) no lo cierra al instante.
    */
   toggle(): void {
     if (!this.open()) {
       this.show();
-      this.pinned = true;
-    } else if (!this.pinned) {
-      this.pinned = true;
+      this.closesOnNextClick = true;
+    } else if (!this.closesOnNextClick) {
+      this.closesOnNextClick = true;
     } else {
       this.close();
     }
   }
+
   onDocumentClick(ev: Event): void {
     if (this.open() && !this.host.nativeElement.contains(ev.target as Node)) this.close();
   }
