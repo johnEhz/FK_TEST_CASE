@@ -21,6 +21,9 @@ Aplica a Conductor y a los cinco agentes `pp-*`. Prevalece sobre cualquier texto
 7. No sobrescribir ni descartar cambios de otros agentes.
 8. No ejecutar `git reset --hard`, `git clean -fd` ni force push.
 9. No fusionar ramas (ni a `release` ni a `main`) ni hacer push a `main` sin aprobación del usuario.
+   Aprobación permanente del usuario (2026-12-21): cada tarea aceptada por el Conductor se
+   fusiona en `release` con `git merge --no-ff`, la hace el Conductor o el trabajador que él
+   indique. Sigue prohibido fusionar o hacer push a `main` sin aprobación explícita.
 10. Al terminar cada tarea, informar rama, commits, archivos modificados y pruebas ejecutadas.
 
 ## Flujo de dos ramas largas: `release` y `main`
@@ -31,8 +34,11 @@ Aplica a Conductor y a los cinco agentes `pp-*`. Prevalece sobre cualquier texto
 - `main`: solo lo estable, probado y sin conflictos. Se actualiza **solo desde `release`**,
   tras pruebas en verde.
 - La regla 9 se mantiene: ninguna fusión (ni a `release` ni a `main`) y ningún push a
-  `main` sin aprobación del usuario. Conductor pide cada fusión con una puerta
+  `main` sin aprobación del usuario. Conductor pide cada fusión a `main` con una puerta
   `human_approval`.
+- Aprobación permanente del usuario (2026-12-21): cada tarea aceptada por el Conductor se
+  fusiona en `release` con `git merge --no-ff`, la hace el Conductor o el trabajador que él
+  indique. Sigue prohibido fusionar o hacer push a `main` sin aprobación explícita.
 - Los agentes solo hacen push de su propia rama de tarea. Nadie trabaja ni hace commit directo
   en `release` ni en `main` (salvo el commit base inicial).
 
