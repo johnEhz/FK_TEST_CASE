@@ -18,7 +18,7 @@ public sealed class EfIdempotencyScope(EfIdempotencyStore store) : IIdempotencyS
     {
         if (!await store.TryCompleteAsync(_caller!, _key!, responseStatus, responseBody, ct))
         {
-            throw new InvalidOperationException("La clave de idempotencia ya no está en curso; se revierte la operación.");
+            throw new IdempotencyKeyLostException();
         }
     }
 }
