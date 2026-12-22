@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<IInvoiceStore, EfInvoiceStore>();
         services.AddScoped<INegotiationStore, EfNegotiationStore>();
         services.AddScoped<ICreditStore, EfCreditStore>();
+        services.AddScoped<INegotiationOperations, EfNegotiationOperations>();
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<IUserStore, EfUserStore>();
         services.AddScoped<EfIdempotencyStore>();
