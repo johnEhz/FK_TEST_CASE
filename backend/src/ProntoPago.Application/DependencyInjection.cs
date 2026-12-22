@@ -1,5 +1,8 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using ProntoPago.Application.Auth;
+using ProntoPago.Application.Credit;
+using ProntoPago.Application.Invoices;
+using ProntoPago.Application.Negotiations;
 
 namespace ProntoPago.Application;
 
@@ -8,6 +11,9 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddScoped<AuthService>();
+        services.AddScoped<InvoiceQueryService>();
+        services.AddScoped<SimulateService>();
+        services.AddScoped<CreditService>();
         return services;
     }
 }
