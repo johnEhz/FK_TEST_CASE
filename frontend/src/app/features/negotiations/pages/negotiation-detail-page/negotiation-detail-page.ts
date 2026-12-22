@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
@@ -16,6 +16,7 @@ import { actionIntent } from './action-intent';
 import { FINAL_STATUSES } from './final-statuses';
 import { NegotiationAction } from './negotiation-action';
 import { POLL_INTERVAL_MS } from './poll-interval';
+import { stopsPolling } from './polling-stops';
 
 /**
  * Detalle de una negociación con su línea de tiempo (RF-F5), actualizado por sondeo, y las acciones
@@ -55,14 +56,37 @@ export class NegotiationDetailPage implements OnInit {
   readonly canCancel = computed(() => this.auth.role() === 'SUPPLIER' && this.detail()?.status === 'CONFIRMED');
   readonly canOperate = computed(() => this.auth.role() === 'OPERATOR' && this.detail()?.status === 'DISBURSEMENT_FAILED');
 
+  /** El estado detiene el sondeo (no la pestaña oculta): la vista ofrece actualizar a mano. */
+  readonly pollingStopped = computed(() => {
+    const d = this.detail();
+    return d !== null && stopsPolling(d.status);
+  });
+
   private timer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
+  /** Un sondeo quedó pendiente porque la pestaña está oculta; se retoma al volver a verla. */
+  private resumeOnVisible = false;
 
   constructor() {
     // Al salir de la vista el sondeo se detiene.
+    const onVisibility = (): void => {
+      if (!document.hidden && this.resumeOnVisible && !this.destroyed) {
+        this.resumeOnVisible = false;
+        this.fetch();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       this.stopPolling();
+      document.removeEventListener('visibilitychange', onVisibility);
+    });
+
+    // Si el estado cambia con el diálogo abierto y la acción ya no aplica, se descarta (B-03).
+    effect(() => {
+      const action = this.pending();
+      if (!action || this.busy()) return;
+      if (!(action === 'cancel' ? this.canCancel() : this.canOperate())) this.pending.set(null);
     });
   }
 
@@ -133,9 +157,15 @@ export class NegotiationDetailPage implements OnInit {
 
   private schedule(status: NegotiationStatus): void {
     this.stopPolling();
-    if (this.destroyed || FINAL_STATUSES.has(status)) return;
+    this.resumeOnVisible = false;
+    if (this.destroyed || stopsPolling(status)) return;
     // Un solo sondeo en vuelo: el siguiente se programa cuando llega la respuesta.
-    this.timer = setTimeout(() => this.fetch(), POLL_INTERVAL_MS);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      // Con la pestaña oculta no se consulta; visibilitychange lo retoma.
+      if (document.hidden) this.resumeOnVisible = true;
+      else this.fetch();
+    }, POLL_INTERVAL_MS);
   }
 
   private stopPolling(): void {
