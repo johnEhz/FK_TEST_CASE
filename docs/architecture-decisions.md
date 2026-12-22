@@ -253,7 +253,7 @@
   3. **Cuerpos estrictos** (R-08): se activa `JsonUnmappedMemberHandling.Disallow` (o un validador equivalente) en todos los DTO de entrada. Un cuerpo con `amount`, `rate`, `status`, `role`, `supplierId` u otra propiedad desconocida da `VALIDATION_ERROR` por el manejador estable, no 201. Prueba exigida con esos cinco campos.
   3b. **Errores**: `{ code, message, correlationId, fields?, invoices?, context? }` y los 11 tipos de `docs/api/errors.md`. Más `INTERNAL_ERROR` (500) para lo inesperado, sin traza ni detalle interno. Un único manejador global traduce las excepciones de dominio. Una factura con varios motivos genera **un elemento de `invoices` por motivo** (el mismo `invoiceId` repetido), en este orden de precedencia: `NOT_FOUND`, `INVOICE_NOT_AVAILABLE`, `IN_ACTIVE_NEGOTIATION`, `TERM_TOO_SHORT`, `TERM_TOO_LONG`, `AMOUNT_BELOW_MINIMUM`, `DUPLICATE_IN_BATCH` (R-04).
   4. **Cabeceras**: `Authorization`, `Idempotency-Key` (escrituras de negocio), `X-Correlation-Id` (opcional en la solicitud; siempre en la respuesta), `Idempotent-Replayed` (solo en repeticiones), `Retry-After` en `REQUEST_IN_PROGRESS`.
-  5. **Paginación**: `page` (base 1, por defecto 1) y `pageSize` (1..100, por defecto 20). Orden fijo por creación descendente, desempate por id. Respuesta `{ items, page, pageSize, totalItems, totalPages }`. Valores fuera de rango: `VALIDATION_ERROR` (SUP-06).
+  5. **Paginación**: `page` (base 1, por defecto 1) y `pageSize` (1..100, por defecto 20). Orden fijo por creación descendente, desempate por id. Respuesta `{ items, page, pageSize, totalItems, totalPages }` (reemplazada por el sobre `PagedResponse` de ADR-020). Valores fuera de rango: `VALIDATION_ERROR` (SUP-06).
   6. **Rutas**:
      - `GET /health`, `POST /auth/login`
      - `GET /invoices` (RF-01)
@@ -341,3 +341,40 @@
 - **Pruebas de integración.** Se usa **Testcontainers** (`Testcontainers.PostgreSql`, imagen `postgres:16-alpine`), no el contenedor de compose. Cada ejecución arranca una base limpia y aislada, con puerto aleatorio, sin depender de `.env` ni de datos de otra corrida. Requiere Docker en la máquina de pruebas. La prueba de M-02 levanta **dos instancias de la API** (dos procesos o dos `WebApplicationFactory`) contra el mismo contenedor, una con `Worker:Enabled=false`, repite ES-03 y ES-05 y comprueba que lo reservado es la suma de las facturas confirmadas y nunca negativo. Las pruebas de dominio y aplicación siguen sin base de datos.
 - **Consecuencias.** Quien ejecute la solución necesita Docker (el README debe explicarlo). La corrección con varias instancias ya no depende de que estén en la misma máquina. Cambia el código de BE-1 a BE-3 en: paquete de EF, conversores de `bool`, migraciones, triggers y reintento de transacción. Un ítem de backend lo aplica (propuesto: `REFAC-PG`). El contrato `docs/api/` no cambia. ADR-015 (Aurora PostgreSQL) queda alineado: local y producción usan el mismo motor.
 - **Reglas.** RN-08, RN-09, RN-11, RN-12, RN-15, RN-18, RN-20, `architecture.md` secciones 2 y 4, sección 7 puntos 1 y 3.
+
+## ADR-020. Sobre estándar de respuesta y paginación estándar
+
+- **Estado.** Aprobado por el usuario (pedido del 2026-12-21: respuestas estándar en todos los controladores y paginación estándar). Cambia el contrato aprobado en G2; el pedido del usuario es la aprobación. **Modifica** ADR-014 en la forma del cuerpo de éxito y de la página (la paginación `{ items, page, ... }` de ADR-014 y de `docs/api/README.md` queda reemplazada). El formato de error de `architecture.md` sección 5 y `errors.md` no cambia.
+- **Contexto.** Cada ruta devolvía una forma distinta: objeto suelto, `{ valueDate, items }`, `{ items }`, `{ items, page, ... }`, `{ messageId }`. El cliente no tenía un lugar fijo para el `correlationId` ni para los datos de paginación, y los controladores armaban cada forma a mano. Atiende RN-18 (la respuesta repetida debe ser igual) y `architecture.md` sección 5 (`correlationId` en toda respuesta).
+- **Opciones.**
+  1. Dejar las formas actuales. Sin cambio, pero cada ruta sigue distinta.
+  2. Sobre único `{ data, meta }` en todo éxito con cuerpo; lista paginada con `meta` ampliado. Una sola forma para el cliente y para las pruebas.
+  3. Sobre con `data`, `meta` y `links` (HATEOAS). Nadie lo pide (YAGNI). Descartada.
+  4. Paginación por cursor. La lista máxima es de decenas de filas y el orden es fijo; descartada.
+- **Decisión.** Opción 2.
+
+  | Tipo | Forma | Uso |
+  |---|---|---|
+  | `ApiResponse<T>` | `{ "data": T, "meta": { "correlationId": string } }` | Todo éxito con cuerpo de un solo recurso. |
+  | Lista sin paginar | `{ "data": T[], "meta": { "correlationId" } }` | `GET /invoices`, `GET /dev/treasury/payments`. |
+  | `PagedResponse<T>` | `{ "data": T[], "meta": { "correlationId", "page", "pageSize", "totalItems", "totalPages" } }` | `GET /negotiations`. Parámetros `?page=1&pageSize=20` (1 a 100), sin cambios. |
+  | Sin cuerpo | 204, sin sobre | `POST /dev/reset`. |
+  | Error | `ErrorResponse` (`Error` en el contrato), **sin envolver** | Todos los errores. |
+
+  Reglas del contrato:
+  1. Aplica a las 16 rutas de negocio con cuerpo de éxito, incluidas `POST /auth/login` y `/dev/*`, y a `GET /health`. Quedan fuera `GET /openapi/v1.json` y `GET /docs`: son los documentos de la propia API y deben ser OpenAPI y HTML puros.
+  2. `data` contiene el mismo objeto que antes (`Negotiation`, `NegotiationDetail`, `LoginResponse`, etc.), sin cambiar campos. `GET /credit` devuelve en `data` la `SupplierCreditView` o la `OperatorCreditView` (sigue el discriminador `view`). `POST .../republish-disbursement` devuelve `{ "data": { "messageId" }, "meta" }` con 202.
+  3. `GET /invoices` tenía `valueDate` junto a la lista. Pasa a `meta.valueDate` (`InvoiceListMeta`, que amplía `ResponseMeta`). La alternativa de repetirlo en cada factura se descartó por redundante.
+  4. `meta.correlationId` es el mismo de la cabecera `X-Correlation-Id`. El `meta` de una lista paginada se define como `PageMeta` (amplía `ResponseMeta`). Sin `links` ni otros campos.
+  5. El contrato define `ResponseMeta` y `PageMeta` en `components/schemas`, más un esquema `*Envelope` por cada tipo de `data` (OpenAPI 3.0 no tiene genéricos).
+  6. Idempotencia (RN-18, ADR-006): la respuesta guardada es el **sobre completo** (cuerpo serializado tal como se envió, con su `meta`). La repetición lo devuelve byte a byte igual, con `Idempotent-Replayed: true`. Por eso, en una repetición, `meta.correlationId` es el de la solicitud original y puede diferir de la cabecera `X-Correlation-Id` de la repetición. Es la única excepción a la regla 4. Los errores guardados no cambian.
+
+  Regla para backend (verificable en revisión):
+  - Un controlador solo recibe la solicitud, llama a **un servicio de aplicación** y devuelve el sobre. Sin lambdas, sin métodos privados, sin clases abstractas y sin lógica de dominio ni de cálculo.
+  - El servicio devuelve el resultado de dominio o de aplicación (por ejemplo `PagedResult<T>` con la página y los totales). Nunca devuelve el sobre ni lo conoce.
+  - El sobre se arma con tipos de `Api/Contracts/` (`ApiResponse<T>`, `PagedResponse<T>`, `ResponseMeta`, `PageMeta`, uno por archivo) y fábricas estáticas públicas (`ApiResponse.Ok(data, correlationId)`, `PagedResponse.From(page, correlationId)`). El `correlationId` sale del contexto de la solicitud; no se calcula en el controlador.
+  - Los errores siguen saliendo del manejador global y no pasan por el sobre.
+  - El middleware de idempotencia guarda el cuerpo ya envuelto y no lo vuelve a envolver.
+  - Una prueba compara las formas de las 16 rutas con `openapi.yaml`.
+- **Consecuencias.** Cambian todas las respuestas de éxito: **cambio incompatible** para el frontend (leer `body.data` y `body.meta`) y para las pruebas de aceptación y la colección `docs/requests/`. Se implementa en dos ítems en paralelo (backend y frontend) contra este contrato. La documentación generada en tiempo de ejecución (RF-11) debe coincidir. Las respuestas guardadas por idempotencia antes del cambio no se migran: la vigencia es de 24 h y la base de desarrollo se recrea con `dev/reset`. Cada respuesta pesa unos 40 bytes más. // shortcut: sin `links` ni cursor; agregarlos solo si aparece una lista que supere las páginas por número.
+- **Reglas.** RN-18, `architecture.md` secciones 5 y 6, `coding-standards.md` (controlador sin reglas, DTO uno por archivo).

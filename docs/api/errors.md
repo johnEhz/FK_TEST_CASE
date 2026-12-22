@@ -5,7 +5,7 @@
 
 ## 1. Formato estable
 
-Todo error, sin excepción, tiene este cuerpo (`Content-Type: application/json`):
+Todo error, sin excepción, tiene este cuerpo (`Content-Type: application/json`). **El error no se envuelve** en `{ data, meta }` (ADR-020): el sobre es solo para éxitos, y el `correlationId` del error va en el propio cuerpo.
 
 ```json
 {
