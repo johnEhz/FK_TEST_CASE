@@ -12,18 +12,17 @@ describe('InvoicesFilter', () => {
     fixture.detectChanges();
   });
 
-  it('render_Inicial_MuestraSelectorPropioYCasillaConEtiqueta', () => {
+  it('render_Inicial_MuestraUnSoloSelectorSinCasillaSoloElegibles', () => {
     expect(el().querySelector('app-select-field [role="combobox"]')).not.toBeNull();
     expect(el().querySelector('select')).toBeNull();
-    expect(el().querySelector('label[for="eligible-only"]')!.textContent).toContain('Solo elegibles');
+    expect(el().querySelector('input[type=checkbox]')).toBeNull();
   });
 
-  it('change_Casilla_EmiteSoloElegibles', () => {
-    const sent: boolean[] = [];
-    fixture.componentInstance.eligibleChange.subscribe((v) => sent.push(v));
-    const box = el().querySelector<HTMLInputElement>('#eligible-only')!;
-    box.click();
-    expect(sent).toEqual([true]);
+  it('render_Opciones_SonTodasMasLosSeisDisplayStatus', () => {
+    el().querySelector<HTMLButtonElement>('.trigger')!.click();
+    fixture.detectChanges();
+    const labels = Array.from(el().querySelectorAll('[role=option]')).map((o) => o.textContent?.trim());
+    expect(labels).toEqual(['Todas', 'Elegible', 'No elegible', 'Vencida', 'Reservada', 'Negociada', 'Bloqueada']);
   });
 
   it('opcion_Estado_EmiteElValor', () => {
@@ -32,6 +31,6 @@ describe('InvoicesFilter', () => {
     el().querySelector<HTMLButtonElement>('.trigger')!.click();
     fixture.detectChanges();
     el().querySelectorAll<HTMLElement>('[role="option"]')[1].click();
-    expect(sent).toEqual(['AVAILABLE']);
+    expect(sent).toEqual(['ELIGIBLE']);
   });
 });

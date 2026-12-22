@@ -9,6 +9,8 @@ export type ErrorCode =
   | 'VALIDATION_ERROR'
   | 'UNAUTHENTICATED'
   | 'FORBIDDEN'
+  | 'ROLE_NOT_ASSIGNED'
+  | 'TOO_MANY_ATTEMPTS'
   | 'NOT_FOUND'
   | 'INVOICES_NOT_ELIGIBLE'
   | 'INSUFFICIENT_CREDIT'
@@ -84,6 +86,9 @@ export interface DemoUser {
 
 export type InvoiceStatus = 'AVAILABLE' | 'RESERVED' | 'NEGOTIATED' | 'BLOCKED';
 
+/** Estado visible que calcula el backend (ADR-024). El cliente no lo recalcula. */
+export type InvoiceDisplayStatus = 'NEGOTIATED' | 'RESERVED' | 'BLOCKED' | 'PAST_DUE' | 'ELIGIBLE' | 'NOT_ELIGIBLE';
+
 export interface InvoiceReason {
   code: InvoiceReasonCode;
   message: string;
@@ -94,6 +99,7 @@ export interface Invoice {
   amount: Money;
   dueDate: string;
   status: InvoiceStatus;
+  displayStatus: InvoiceDisplayStatus;
   termDays?: number;
   eligible: boolean;
   ineligibleReasons: InvoiceReason[];
@@ -170,6 +176,23 @@ export interface Totals {
   net: Money;
 }
 
+/** Saldos proyectados de un cupo (ADR-024). limit solo viene en el del proveedor. */
+export interface CreditProjection {
+  limit?: Money;
+  availableBefore: Money;
+  /** Puede ser negativo solo en esta proyeccion (sufficient = false). */
+  availableAfter: Money;
+}
+
+/** Impacto informativo en el cupo de una cotizacion (QUOTED). Lo calcula el backend; no reserva nada (RN-10). */
+export interface CreditImpact {
+  asOf: string;
+  toReserve: Money;
+  payer: CreditProjection;
+  supplier: CreditProjection | null;
+  sufficient: boolean;
+}
+
 export interface Negotiation {
   id: string;
   status: NegotiationStatus;
@@ -183,6 +206,8 @@ export interface Negotiation {
   paymentReference?: string | null;
   disbursementCycle: number;
   paymentUnconfirmed: boolean;
+  /** Solo con status QUOTED; nulo en cualquier otro estado (ADR-024). */
+  creditImpact: CreditImpact | null;
 }
 
 export type TimelineEventType =

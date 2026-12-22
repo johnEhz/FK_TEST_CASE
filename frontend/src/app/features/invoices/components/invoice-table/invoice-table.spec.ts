@@ -4,9 +4,9 @@ import { Invoice } from '../../../../core/api/models';
 import { InvoiceTable } from './invoice-table';
 
 const invoices: Invoice[] = [
-  { id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', termDays: 45, eligible: true, ineligibleReasons: [] },
+  { id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', displayStatus: 'ELIGIBLE', termDays: 45, eligible: true, ineligibleReasons: [] },
   {
-    id: 'INV-005', amount: '500.00', dueDate: '2026-03-07', status: 'AVAILABLE', termDays: 5, eligible: false,
+    id: 'INV-005', amount: '500.00', dueDate: '2026-03-07', status: 'AVAILABLE', displayStatus: 'NOT_ELIGIBLE', termDays: 5, eligible: false,
     ineligibleReasons: [{ code: 'TERM_TOO_SHORT', message: 'El plazo es menor a 10 días.' }],
   },
 ];
@@ -46,6 +46,19 @@ describe('InvoiceTable', () => {
     expect(box('INV-001').disabled).toBe(false);
   });
 
+  it('render_Negociada_NoSeVeVencidaNiOfreceMotivoNiRepiteElEstado', () => {
+    fixture.componentRef.setInput('invoices', [
+      { id: 'INV-007', amount: '900.00', dueDate: '2026-02-01', status: 'NEGOTIATED', displayStatus: 'NEGOTIATED', termDays: -29, eligible: false,
+        ineligibleReasons: [{ code: 'INVOICE_PAST_DUE', message: 'La factura ya venció.' }] },
+    ]);
+    fixture.detectChanges();
+    expect(el().querySelector('.pill')!.textContent?.trim()).toBe('Negociada');
+    expect(el().textContent).not.toContain('Vencida');
+    expect(el().querySelector('[role="tooltip"]')).toBeNull();
+    expect(el().querySelector('.inv-id .small')).toBeNull();
+    expect(box('INV-007').disabled).toBe(true);
+  });
+
   it('label_Casilla_TieneEtiquetaAsociada', () => {
     expect(el().querySelector('label[for="sel-INV-001"]')?.textContent).toContain('Seleccionar INV-001');
   });
@@ -59,7 +72,7 @@ describe('InvoiceTable', () => {
 
   it('render_Vencida_MuestraInsigniaVencidaYPlazoSinSignoMenos', () => {
     fixture.componentRef.setInput('invoices', [
-      { id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', termDays: -250, eligible: false,
+      { id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', displayStatus: 'PAST_DUE', termDays: -250, eligible: false,
         ineligibleReasons: [{ code: 'INVOICE_PAST_DUE', message: 'La factura ya venció.' }] },
     ]);
     fixture.detectChanges();

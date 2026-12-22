@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { Subject, of } from 'rxjs';
 
 import { CreditView, InvoiceList, Negotiation } from '../../../../core/api/models';
+import { DialogService } from '../../../../core/ui/dialog.service';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditService } from '../../../credit/services/credit.service';
 import { NegotiationsService } from '../../../negotiations/services/negotiations.service';
@@ -13,9 +14,9 @@ const invoices: InvoiceList = {
   valueDate: '2026-03-02',
   page: 1, pageSize: 20, totalItems: 2, totalPages: 1,
   items: [
-    { id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', termDays: 45, eligible: true, ineligibleReasons: [] },
+    { id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', displayStatus: 'ELIGIBLE', termDays: 45, eligible: true, ineligibleReasons: [] },
     {
-      id: 'INV-005', amount: '500.00', dueDate: '2026-03-07', status: 'AVAILABLE', termDays: 5, eligible: false,
+      id: 'INV-005', amount: '500.00', dueDate: '2026-03-07', status: 'AVAILABLE', displayStatus: 'NOT_ELIGIBLE', termDays: 5, eligible: false,
       ineligibleReasons: [{ code: 'TERM_TOO_SHORT', message: 'El plazo es menor a 10 días.' }],
     },
   ],
@@ -29,12 +30,15 @@ describe('InvoicesPage', () => {
   let simulate$: Subject<Negotiation>;
   let simulate: ReturnType<typeof vi.fn>;
   let list: ReturnType<typeof vi.fn>;
+  let confirmSimulation: ReturnType<typeof vi.fn>;
+  const dialogError = vi.fn();
 
   beforeEach(() => {
     sessionStorage.clear();
     simulate$ = new Subject<Negotiation>();
     simulate = vi.fn(() => simulate$);
     list = vi.fn((..._args: unknown[]) => of(invoices));
+    confirmSimulation = vi.fn(() => Promise.resolve(true));
     TestBed.configureTestingModule({
       imports: [InvoicesPage],
       providers: [
@@ -42,6 +46,7 @@ describe('InvoicesPage', () => {
         { provide: InvoicesService, useValue: { list } },
         { provide: CreditService, useValue: { get: () => of(credit) } },
         { provide: NegotiationsService, useValue: { simulate } },
+        { provide: DialogService, useValue: { confirmSimulation, error: dialogError } },
       ],
     });
   });
@@ -52,7 +57,7 @@ describe('InvoicesPage', () => {
       page: 1, pageSize: 100, totalItems: 51, totalPages: 1,
       items: Array.from({ length: 51 }, (_, i) => ({
         id: `INV-${String(i + 1).padStart(3, '0')}`, amount: '100.00', dueDate: '2026-04-16',
-        status: 'AVAILABLE' as const, termDays: 45, eligible: true, ineligibleReasons: [],
+        status: 'AVAILABLE' as const, displayStatus: 'ELIGIBLE' as const, termDays: 45, eligible: true, ineligibleReasons: [],
       })),
     };
     list.mockReturnValue(of(many));
@@ -78,8 +83,11 @@ describe('InvoicesPage', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const page = fixture.componentInstance;
     page.toggle('INV-001');
-    page.simulate();
-    page.simulate();
+    const first = page.simulate();
+    const second = page.simulate();
+    await Promise.all([first, second]);
+    expect(confirmSimulation).toHaveBeenCalledTimes(1);
+    expect(confirmSimulation).toHaveBeenCalledWith(['INV-001']);
     expect(simulate).toHaveBeenCalledTimes(1);
     expect(simulate.mock.calls[0][0]).toEqual(['INV-001']);
     const quote = { id: 'n-1', createdAt: '2026-03-02T10:00:00-05:00', expiresAt: '2026-03-02T10:15:00-05:00' } as Negotiation;
@@ -87,6 +95,16 @@ describe('InvoicesPage', () => {
     simulate$.complete();
     expect(TestBed.inject(QuoteStore).load()?.quote.id).toBe('n-1');
     expect(navigate).toHaveBeenCalledWith(['/quote']);
+  });
+
+  it('Simular_SiCancelaLaVentana_NoLlamaALaApi', async () => {
+    confirmSimulation.mockResolvedValue(false);
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    fixture.componentInstance.toggle('INV-001');
+    await fixture.componentInstance.simulate();
+    expect(simulate).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.simulating()).toBe(false);
   });
 
   it('NoElegible_MuestraMotivoDelBackendYNoSeSelecciona', async () => {
@@ -111,23 +129,21 @@ describe('InvoicesPage', () => {
   it('Carga_SinParametrosEnUrl_PidePrimeraPaginaDe20', async () => {
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();
-    expect(list).toHaveBeenCalledWith({ status: null, eligible: null, page: 1, pageSize: 20 });
+    expect(list).toHaveBeenCalledWith({ status: null, page: 1, pageSize: 20 });
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Página 1 de 1 · 2 facturas');
   });
 
-  it('Filtros_CambiarEstadoYElegibles_VuelvenAPaginaUno', async () => {
+  it('Filtro_CambiarEstado_VuelveAPaginaUno', async () => {
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();
     const page = fixture.componentInstance;
     page.go(3);
-    expect(list).toHaveBeenLastCalledWith({ status: null, eligible: null, page: 3, pageSize: 20 });
-    page.setStatus('AVAILABLE');
-    expect(list).toHaveBeenLastCalledWith({ status: 'AVAILABLE', eligible: null, page: 1, pageSize: 20 });
+    expect(list).toHaveBeenLastCalledWith({ status: null, page: 3, pageSize: 20 });
+    page.setStatus('ELIGIBLE');
+    expect(list).toHaveBeenLastCalledWith({ status: 'ELIGIBLE', page: 1, pageSize: 20 });
     page.go(2);
-    page.setEligibleOnly(true);
-    expect(list).toHaveBeenLastCalledWith({ status: 'AVAILABLE', eligible: true, page: 1, pageSize: 20 });
     page.setPageSize(50);
-    expect(list).toHaveBeenLastCalledWith({ status: 'AVAILABLE', eligible: true, page: 1, pageSize: 50 });
+    expect(list).toHaveBeenLastCalledWith({ status: 'ELIGIBLE', page: 1, pageSize: 50 });
   });
 
   it('Url_ConFiltros_SeLeeAlCargarYSeEscribeAlCambiar', async () => {
@@ -136,10 +152,10 @@ describe('InvoicesPage', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();
-    expect(list).toHaveBeenCalledWith({ status: 'RESERVED', eligible: true, page: 2, pageSize: 10 });
+    expect(list).toHaveBeenCalledWith({ status: 'RESERVED', page: 2, pageSize: 10 });
     fixture.componentInstance.go(3);
     expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
-      queryParams: { status: 'RESERVED', eligible: 'true', page: 3, pageSize: 10 }, replaceUrl: true,
+      queryParams: { status: 'RESERVED', eligible: null, page: 3, pageSize: 10 }, replaceUrl: true,
     }));
   });
 
@@ -147,12 +163,10 @@ describe('InvoicesPage', () => {
     list.mockReturnValue(of({ ...invoices, items: [], totalItems: 0, totalPages: 0 }));
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();
-    fixture.componentInstance.setEligibleOnly(true);
-    fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No hay facturas elegibles.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No tiene facturas.');
     fixture.componentInstance.setStatus('BLOCKED');
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No hay facturas elegibles con ese estado.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No hay facturas con ese estado.');
   });
 
   it('Seleccion_CambiarDePagina_ConservaLoElegido', async () => {

@@ -8,6 +8,14 @@ export interface DisplayError {
   message: string;
   correlationId: string | null;
   body: ApiErrorBody | null;
+  /** Segundos de la cabecera Retry-After (429, 409 REQUEST_IN_PROGRESS), si vino. */
+  retryAfterSeconds?: number | null;
+}
+
+function retryAfter(headers: HttpErrorResponse['headers'] | undefined): number | null {
+  const raw = headers?.get('Retry-After');
+  const n = raw === null || raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null;
 }
 
 function isApiErrorBody(value: unknown): value is ApiErrorBody {
@@ -28,6 +36,7 @@ export function toDisplayError(err: unknown): DisplayError {
         message: err.error.message,
         correlationId: err.error.correlationId ?? headerId,
         body: err.error,
+        retryAfterSeconds: retryAfter(err.headers),
       };
     }
     if (err.status === 0) {

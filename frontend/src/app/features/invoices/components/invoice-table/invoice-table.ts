@@ -25,6 +25,11 @@ export class InvoiceTable {
   readonly limitReached = input(false);
   readonly toggled = output<string>();
 
+  /** El motivo se ofrece cuando no es elegible. En una negociada el estado ya lo explica y un motivo de vencida contradiría la insignia. */
+  showReasons(inv: Invoice): boolean {
+    return inv.displayStatus !== 'ELIGIBLE' && inv.displayStatus !== 'NEGOTIATED' && inv.ineligibleReasons.length > 0;
+  }
+
   isSelected(id: string): boolean {
     return this.selected().has(id);
   }

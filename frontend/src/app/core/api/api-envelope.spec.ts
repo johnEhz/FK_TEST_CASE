@@ -24,17 +24,17 @@ describe('Sobre de respuesta (ADR-020)', () => {
     let result: unknown;
     TestBed.inject(InvoicesService).list().subscribe((r) => (result = r));
     ctrl.expectOne(`${BASE}/api/v1/invoices`).flush({
-      data: [{ id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', eligible: true, ineligibleReasons: [] }],
+      data: [{ id: 'INV-001', amount: '10000.00', dueDate: '2026-04-16', status: 'AVAILABLE', displayStatus: 'ELIGIBLE', eligible: true, ineligibleReasons: [] }],
       meta: { correlationId: 'c-1', valueDate: '2026-03-02', page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
     });
     expect(result).toMatchObject({ valueDate: '2026-03-02', items: [{ id: 'INV-001' }], page: 1, pageSize: 20, totalItems: 1, totalPages: 1 });
   });
 
   it('Facturas_EnviaFiltrosYPaginaComoParametros', () => {
-    TestBed.inject(InvoicesService).list({ status: 'AVAILABLE', eligible: true, page: 2, pageSize: 10 }).subscribe();
+    TestBed.inject(InvoicesService).list({ status: 'ELIGIBLE', page: 2, pageSize: 10 }).subscribe();
     const req = ctrl.expectOne((r) => r.url === `${BASE}/api/v1/invoices`);
-    expect(req.request.params.get('status')).toBe('AVAILABLE');
-    expect(req.request.params.get('eligible')).toBe('true');
+    expect(req.request.params.get('status')).toBe('ELIGIBLE');
+    expect(req.request.params.has('eligible')).toBe(false);
     expect(req.request.params.get('page')).toBe('2');
     expect(req.request.params.get('pageSize')).toBe('10');
     req.flush({ data: [], meta: { correlationId: 'c', valueDate: '2026-03-02', page: 2, pageSize: 10, totalItems: 0, totalPages: 0 } });

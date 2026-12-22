@@ -1,17 +1,14 @@
-:host { position: relative; display: inline-flex; vertical-align: middle; }
+/* R-01: el host no tiene caja propia (display: contents). El icono es hijo directo del contenedor flex de la fila y no cambia de lugar al abrir;
+   solo el panel (flex: 1 0 100%) pasa a una linea nueva, en el flujo, debajo. Sin salto bajo el puntero, sin parpadeo con el raton. */
+:host { display: contents; }
 .info { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--muted); background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
 .info:hover { color: var(--deep); background: var(--primary-soft); }
 .info svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* El panel va en el flujo (no flota): ni arriba ni abajo tapa texto de la fila, de la cabecera ni de la pagina. */
 .tip {
-  position: absolute; z-index: 50; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(280px, calc(100vw - 16px));
-  padding: 10px 12px; font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; color: #fff; background: var(--deep); border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(11, 61, 46, 0.3); visibility: hidden; opacity: 0; transition: opacity 0.12s;
+  display: none; box-sizing: border-box; flex: 1 0 100%; max-width: min(280px, 100%); margin: 4px 0 2px; padding: 10px 12px;
+  font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; color: var(--tip-fg); background: var(--tip-bg); border-radius: 12px;
+  box-shadow: var(--shadow-pop);
 }
-.tip.open { visibility: visible; opacity: 1; }
-/* Desde 600 px el panel se abre hacia arriba: no tapa la fila del icono ni los controles de abajo (p. ej. "Por página"). */
-@media (min-width: 600px) {
-  .tip { top: auto; bottom: calc(100% + 6px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tip { transition: none; }
-}
+.tip.open { display: block; }
+@media (max-width: 860px) { .info { width: 40px; height: 40px; } }

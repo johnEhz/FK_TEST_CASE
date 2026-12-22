@@ -1,4 +1,5 @@
 <div class="stage">
+  <div class="stage-theme"><app-theme-toggle /></div>
   <div class="split">
     <aside class="hero">
       <p class="hero-brand"><span class="hero-mark"><app-icon name="logo" /></span>Pronto pago</p>
@@ -22,12 +23,9 @@
     <section class="panel" aria-labelledby="login-title">
       <div class="panel-box">
         <h1 id="login-title">Ingresar a Pronto pago</h1>
-        <p class="meta">Elija su usuario de demostración e ingrese la contraseña.</p>
-        @if (users(); as u) {
-          <app-login-form [users]="u" [loading]="loading()" (submitted)="submit($event)" />
-        } @else {
-          <p class="meta" role="status">Cargando cuentas…</p>
-        }
+        <p class="meta">Ingrese su correo y su contraseña.</p>
+        <app-login-form [initialEmail]="savedEmail" [loading]="loading()" [waitSeconds]="waitSeconds()"
+                        (submitted)="submit($event)" (rememberChange)="onRemember($event)" />
         <div aria-live="polite">
           @if (error(); as e) {
             <app-error-alert [error]="e" />

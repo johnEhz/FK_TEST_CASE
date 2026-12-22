@@ -83,6 +83,8 @@ describe('AuthService', () => {
     auth.login('proveedor1@demo.test', 'x').subscribe();
     TestBed.inject(IdempotencyKeyStore).keyFor('confirm:n-1');
     sessionStorage.setItem('pp.quote', '{}');
+    sessionStorage.setItem('pp.email', 'proveedor1@demo.test');
+    localStorage.setItem('pp.theme', 'dark');
     sessionStorage.setItem('otra.cosa', 'se queda');
     expect(sessionStorage.getItem('pp.session')).not.toBeNull();
 
@@ -91,6 +93,8 @@ describe('AuthService', () => {
     expect(sessionStorage.getItem('pp.session')).toBeNull();
     expect(sessionStorage.getItem('pp.idem.confirm:n-1')).toBeNull();
     expect(sessionStorage.getItem('pp.quote')).toBeNull();
+    expect(sessionStorage.getItem('pp.email')).toBeNull();
+    expect(localStorage.getItem('pp.theme')).toBe('dark'); // el tema no es dato de sesión
     expect(sessionStorage.getItem('otra.cosa')).toBe('se queda');
     expect(auth.isAuthenticated()).toBe(false);
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/login']);

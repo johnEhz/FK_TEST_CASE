@@ -140,7 +140,7 @@ describe('NegotiationsPage', () => {
       f.componentInstance.setStatus('CLOSED');
       const req = ctrl.expectOne((r) => r.url === LIST);
       expect(req.request.params.get('page')).toBe('1');
-      expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { status: 'CLOSED', eligible: null, page: null, pageSize: null }, replaceUrl: true }));
+      expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { status: 'CLOSED', page: null, pageSize: null }, replaceUrl: true }));
       req.flush(envPage(page));
     });
 

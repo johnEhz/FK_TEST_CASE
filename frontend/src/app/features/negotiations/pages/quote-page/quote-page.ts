@@ -13,6 +13,7 @@ import { Router, RouterLink } from '@angular/router';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
 import { CreditView } from '../../../../core/api/models';
+import { DialogService } from '../../../../core/ui/dialog.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { StoredQuote } from '../../../../core/services/stored-quote';
@@ -21,6 +22,7 @@ import { ErrorAlert } from '../../../../shared/components/error-alert/error-aler
 import { Steps } from '../../../../shared/components/steps/steps';
 import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-status-pipe';
 import { CreditService } from '../../../credit/services/credit.service';
+import { CreditImpactView } from '../../components/credit-impact/credit-impact';
 import { QuoteActions } from '../../components/quote-actions/quote-actions';
 import { QuoteHeader } from '../../components/quote-header/quote-header';
 import { QuoteTotals } from '../../components/quote-totals/quote-totals';
@@ -37,7 +39,7 @@ const RESIMULATE_CODES = new Set(['QUOTE_EXPIRED', 'INVOICES_NOT_ELIGIBLE', 'NOT
  */
 @Component({
   selector: 'app-quote-page',
-  imports: [RouterLink, CreditPanel, ErrorAlert, ItemsTable, QuoteActions, QuoteHeader, QuoteTotals, Steps, NegotiationStatusPipe],
+  imports: [RouterLink, CreditImpactView, CreditPanel, ErrorAlert, ItemsTable, QuoteActions, QuoteHeader, QuoteTotals, Steps, NegotiationStatusPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quote-page.html',
   styleUrl: './quote-page.css',
@@ -48,6 +50,9 @@ export class QuotePage implements OnInit, OnDestroy {
   private readonly quotes = inject(QuoteStore);
   private readonly keys = inject(IdempotencyKeyStore);
   private readonly router = inject(Router);
+  private readonly dialogs = inject(DialogService);
+  /** Ventana de confirmación abierta: evita abrir otra con un segundo clic. */
+  private asking = false;
 
   readonly stored = signal<StoredQuote | null>(this.quotes.load());
   readonly now = signal(Date.now());
@@ -78,9 +83,13 @@ export class QuotePage implements OnInit, OnDestroy {
     this.loadCredit();
   }
 
-  confirm(): void {
+  async confirm(): Promise<void> {
     const s = this.stored();
-    if (!s || this.confirming() || this.confirmed() || this.expired()) return;
+    if (!s || this.confirming() || this.asking || this.confirmed() || this.expired()) return;
+    this.asking = true;
+    const accepted = await this.dialogs.confirmNegotiation(s.quote);
+    this.asking = false;
+    if (!accepted) return;
     this.confirming.set(true);
     this.error.set(null);
     // La misma clave para este intento lógico en doble clic, recarga o reintento (RF-F4).
@@ -91,10 +100,13 @@ export class QuotePage implements OnInit, OnDestroy {
         this.keys.clear(confirmIntent(n.id));
         this.stored.set(this.quotes.load());
         this.confirming.set(false);
+        this.dialogs.success('Negociación confirmada. El desembolso sigue en curso.');
         this.loadCredit();
       },
       error: (err: unknown) => {
-        this.error.set(toDisplayError(err));
+        const shown = toDisplayError(err);
+        this.error.set(shown);
+        this.dialogs.error(shown);
         this.confirming.set(false);
         if (err instanceof HttpErrorResponse && err.status !== 0) this.loadCredit();
       },

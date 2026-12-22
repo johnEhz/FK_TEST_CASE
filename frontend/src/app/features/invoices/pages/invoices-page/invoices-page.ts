@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
-import { CreditView, InvoiceList, InvoiceStatus } from '../../../../core/api/models';
+import { CreditView, InvoiceDisplayStatus, InvoiceList } from '../../../../core/api/models';
+import { DialogService } from '../../../../core/ui/dialog.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
@@ -41,21 +42,21 @@ export class InvoicesPage implements OnInit {
   private readonly keys = inject(IdempotencyKeyStore);
   private readonly quotes = inject(QuoteStore);
   private readonly router = inject(Router);
+  private readonly dialogs = inject(DialogService);
   private readonly route = inject(ActivatedRoute);
   readonly simulating = signal(false);
+  /** La ventana de confirmación está abierta: evita abrir otra con un segundo clic. */
+  private asking = false;
   readonly simError = signal<DisplayError | null>(null);
   readonly max = MAX_SELECTION;
   readonly invoices = signal<InvoiceList | null>(null);
   readonly credit = signal<CreditView | null>(null);
   readonly loading = signal(false);
   readonly error = signal<DisplayError | null>(null);
-  readonly status = signal<InvoiceStatus | null>(null);
-  readonly eligibleOnly = signal(false);
+  readonly status = signal<InvoiceDisplayStatus | null>(null);
   readonly page = signal(1);
   readonly pageSize = signal(PAGE_SIZE);
   readonly emptyText = computed(() => {
-    if (this.eligibleOnly() && this.status()) return 'No hay facturas elegibles con ese estado.';
-    if (this.eligibleOnly()) return 'No hay facturas elegibles.';
     if (this.status()) return 'No hay facturas con ese estado.';
     return 'No tiene facturas.';
   });
@@ -67,7 +68,6 @@ export class InvoicesPage implements OnInit {
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
     this.status.set(enumParam(q, 'status', INVOICE_STATUSES));
-    this.eligibleOnly.set(q.get('eligible') === 'true');
     this.page.set(intParam(q, 'page', 1, 1, 100000));
     this.pageSize.set(intParam(q, 'pageSize', PAGE_SIZE, 1, 100));
     this.load();
@@ -80,13 +80,7 @@ export class InvoicesPage implements OnInit {
   }
 
   setStatus(value: string): void {
-    this.status.set(value ? (value as InvoiceStatus) : null);
-    this.page.set(1);
-    this.loadInvoices();
-  }
-
-  setEligibleOnly(value: boolean): void {
-    this.eligibleOnly.set(value);
+    this.status.set(value ? (value as InvoiceDisplayStatus) : null);
     this.page.set(1);
     this.loadInvoices();
   }
@@ -114,7 +108,7 @@ export class InvoicesPage implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     this.syncUrl();
-    const query = { status: this.status(), eligible: this.eligibleOnly() ? true : null, page: this.page(), pageSize: this.pageSize() };
+    const query = { status: this.status(), page: this.page(), pageSize: this.pageSize() };
     this.invoicesApi.list(query).subscribe({
       next: (invoices) => {
         // Página más allá de la última (p. ej. URL vieja): se vuelve a la última que existe.
@@ -125,7 +119,7 @@ export class InvoicesPage implements OnInit {
         }
         this.invoices.set(invoices);
         // La selección sobrevive al cambio de página. Solo se quita lo visible que dejó de ser elegible.
-        const ineligibleHere = new Set(invoices.items.filter((i) => !i.eligible).map((i) => i.id));
+        const ineligibleHere = new Set(invoices.items.filter((i) => i.displayStatus !== 'ELIGIBLE').map((i) => i.id));
         this.selected.update((s) => new Set([...s].filter((id) => !ineligibleHere.has(id))));
         this.loading.set(false);
       },
@@ -138,10 +132,10 @@ export class InvoicesPage implements OnInit {
 
   private syncUrl(): void {
     const queryParams = listQuery(
-      { status: this.status(), page: this.page(), pageSize: this.pageSize(), eligibleOnly: this.eligibleOnly() },
+      { status: this.status(), page: this.page(), pageSize: this.pageSize() },
       PAGE_SIZE,
     );
-    void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { ...queryParams, eligible: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
   isSelected(id: string): boolean {
     return this.selected().has(id);
@@ -149,7 +143,7 @@ export class InvoicesPage implements OnInit {
 
   toggle(id: string): void {
     const inv = this.invoices()?.items.find((i) => i.id === id);
-    if (!inv?.eligible) return;
+    if (inv?.displayStatus !== 'ELIGIBLE') return;
     this.selected.update((s) => {
       const next = new Set(s);
       if (next.has(id)) next.delete(id);
@@ -159,9 +153,13 @@ export class InvoicesPage implements OnInit {
   }
 
   /** Envía solo los ids elegidos (RN-19). El backend calcula y valida todo (RF-F3). */
-  simulate(): void {
-    if (this.simulating() || this.selectedCount() === 0) return;
+  async simulate(): Promise<void> {
+    if (this.simulating() || this.asking || this.selectedCount() === 0) return;
     const ids = [...this.selected()].sort();
+    this.asking = true;
+    const accepted = await this.dialogs.confirmSimulation(ids);
+    this.asking = false;
+    if (!accepted) return;
     // Mismo lote tras una falla de red: misma clave. Con respuesta del servidor, el intento termina.
     const intent = 'simulate:' + ids.join(',');
     this.simulating.set(true);
@@ -175,7 +173,9 @@ export class InvoicesPage implements OnInit {
       },
       error: (err: unknown) => {
         if (!(err instanceof HttpErrorResponse) || err.status !== 0) this.keys.clear(intent);
-        this.simError.set(toDisplayError(err));
+        const shown = toDisplayError(err);
+        this.simError.set(shown);
+        this.dialogs.error(shown);
         this.simulating.set(false);
       },
     });

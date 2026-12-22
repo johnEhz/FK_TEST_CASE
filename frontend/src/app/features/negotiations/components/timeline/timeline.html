@@ -4,21 +4,26 @@
   <ol class="timeline" aria-label="Línea de tiempo">
     @for (ev of events(); track ev.sequence) {
       <li [class.timeline-alert]="isAmbiguity(ev)">
-        <p class="timeline-head">
-          <strong>{{ ev.type | timelineEventType }}</strong>
-          @if (ev.fromStatus || ev.toStatus) {
-            <span>: {{ ev.fromStatus | negotiationStatus: '—' }} → {{ ev.toStatus | negotiationStatus: '—' }}</span>
-          }
-          <time class="meta" [attr.datetime]="ev.occurredAt"> · {{ ev.occurredAt | businessDate }} (UTC-5)</time>
-        </p>
-        <p class="timeline-note">{{ ev.note }}</p>
-        <p class="meta">
-          Actor: {{ ev.actor }}
-          @if (ev.attempt) { · Intento {{ ev.attempt }} }
-          @if (ev.outcome) { · Resultado: {{ ev.outcome }} }
-          @if (ev.creditMovement) { · Cupo {{ ev.creditMovement }} }
-          @if (ev.amount) { · {{ ev.amount | currency: 'USD' }} }
-        </p>
+        <details>
+          <summary>
+            <time class="when" [attr.datetime]="ev.occurredAt">{{ ev.occurredAt | businessDate }}</time>
+            <strong class="what">{{ ev.type | timelineEventType }}</strong>
+            @if (ev.fromStatus || ev.toStatus) {
+              <span class="change">{{ ev.fromStatus | negotiationStatus: '—' }} → {{ ev.toStatus | negotiationStatus: '—' }}</span>
+            }
+          </summary>
+          <div class="detail">
+            <p class="timeline-note">{{ ev.note }}</p>
+            <p class="meta">
+              Actor: {{ ev.actor }}
+              @if (ev.attempt) { · Intento {{ ev.attempt }} }
+              @if (ev.outcome) { · Resultado: {{ ev.outcome }} }
+              @if (ev.creditMovement) { · Cupo {{ ev.creditMovement }} }
+              @if (ev.amount) { · {{ ev.amount | currency: 'USD' }} }
+              · Hora de Colombia (UTC-5)
+            </p>
+          </div>
+        </details>
       </li>
     }
   </ol>

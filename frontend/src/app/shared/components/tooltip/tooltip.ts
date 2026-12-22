@@ -4,8 +4,8 @@ let nextId = 0;
 
 /**
  * Tooltip con ícono de información. Abre con hover, foco o toque (clic); cierra con Escape, al salir y al tocar fuera.
- * El contenido va proyectado (`<ng-content>`) y se asocia al botón con aria-describedby. El panel se desplaza en
- * horizontal para no salirse de la pantalla (360 px). Presentación pura.
+ * El contenido va proyectado (`<ng-content>`) y se asocia al botón con aria-describedby. El panel se abre en el flujo,
+ * bajo el icono, y empuja el contenido: nunca tapa texto. Presentación pura.
  */
 @Component({
   selector: 'app-tooltip',
@@ -16,6 +16,7 @@ let nextId = 0;
     '(keydown.escape)': 'close()',
     '(mouseenter)': 'show()',
     '(mouseleave)': 'close()',
+    '[class.is-open]': 'open()',
     '(document:click)': 'onDocumentClick($event)',
   },
 })
@@ -30,19 +31,15 @@ export class Tooltip {
   readonly open = signal(false);
   /** true cuando ya hubo un clic con el panel abierto: el siguiente clic lo cierra. Mouseleave, blur y Escape tambien lo cierran. */
   private closesOnNextClick = false;
-  /** Desplazamiento horizontal (px) que mantiene el panel dentro de la ventana. */
-  readonly shift = signal(0);
 
   show(): void {
     if (this.open()) return;
     this.open.set(true);
-    queueMicrotask(() => this.fit());
   }
 
   close(): void {
     this.open.set(false);
     this.closesOnNextClick = false;
-    this.shift.set(0);
   }
 
   /**
@@ -62,18 +59,5 @@ export class Tooltip {
 
   onDocumentClick(ev: Event): void {
     if (this.open() && !this.host.nativeElement.contains(ev.target as Node)) this.close();
-  }
-
-  private fit(): void {
-    const tip = this.host.nativeElement.querySelector<HTMLElement>('[role="tooltip"]');
-    if (!tip) return;
-    const margin = 8;
-    const rect = tip.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth;
-    const base = rect.left - this.shift();
-    let dx = 0;
-    if (base + rect.width > vw - margin) dx = vw - margin - (base + rect.width);
-    if (base + dx < margin) dx = margin - base;
-    this.shift.set(Math.round(dx));
   }
 }
