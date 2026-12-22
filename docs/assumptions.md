@@ -17,6 +17,7 @@
 | SUP-11 | Rutas sin JWT: salud, ingreso y documentación; el ingreso sin `Idempotency-Key` | **Aprobado** |
 | SUP-13 | Cierre del operador bloqueado si el pago podría haberse ejecutado | **Aprobado** (pago aplicado: no se cierra) |
 | SUP-21 | Límite, reservado y utilizado por proveedor, asignable por el operador | **Aprobado** por el usuario ("Si procede, con tus recomendaciones"). Extensión fuera del enunciado, de prioridad menor |
+| SUP-22 | RF-X1: un `OPERATOR` envía el límite de cupo de un proveedor (excepción al texto literal de RN-19) | **Aprobado** por el usuario en G2 (2026-12-21) |
 
 ## 2. Supuestos
 
@@ -164,15 +165,28 @@
   - Asignar o cambiar un límite es una escritura del operador: exige `Idempotency-Key`, queda en la auditoría inmutable (RN-20) y no toca negociaciones en curso.
   - La respuesta del proveedor solo incluye lo suyo (SUP-04, SUP-10).
 - Alcance: capacidad nueva, de prioridad menor que RN-01..RN-20 y RF-01..RF-11. Es la extensión `RF-X1` de `docs/requirements.md`. El usuario la aprobó con las recomendaciones de este supuesto (asigna el operador; sin límite asignado rige solo el cupo del pagador). Se implementa después de lo obligatorio y el arquitecto decide el contrato.
+- Excepción a RN-19: ver SUP-22 (aprobada por el usuario en G2).
 - Regla: RN-12 (sin cambiarla), RN-19, RN-20. Estado: aprobado.
 
+### SUP-22. RF-X1: el operador envía el límite de un proveedor - **aprobado por el usuario en G2**
+- Origen: ADR-012, punto 7, y revisión de arquitectura R-07. El usuario aprobó la puerta G2 el 2026-12-21 con el mensaje "Aprueba G2 con la excepción RF-X1".
+- Qué es: RF-X1 (SUP-21) deja que un `OPERATOR` envíe en el cuerpo el monto `limit` de un proveedor. Es una excepción administrativa al texto literal de RN-19 ("El cliente envía solo identificadores de facturas, nunca montos, tasas ni estados"). No se cambia el texto de RN-19: el propósito de la regla (que un proveedor no manipule montos, tasas ni estados del flujo de pronto pago) se conserva.
+- Barreras:
+  - Ruta solo de `OPERATOR`. Ningún `SUPPLIER` puede enviar el monto.
+  - El cuerpo rechaza propiedades extra (`additionalProperties: false`); el único campo es `limit`.
+  - Validación en el servidor: `limit` mayor o igual a reservado + utilizado del proveedor (SUP-21), y formato de monto válido.
+  - Exige `Idempotency-Key` (RN-18).
+  - Queda en la auditoría inmutable (RN-20): actor, valor anterior y nuevo.
+  - No toca el cálculo (RN-01..RN-07), los estados (RN-13, RN-14) ni las negociaciones en curso.
+- Cómo se prueba: un `SUPPLIER` recibe 403 (`FORBIDDEN`) en esa ruta con cualquier cuerpo, antes de leerlo.
+- Regla: RN-19 (excepción registrada, texto intacto), RN-18, RN-20. Estado: aprobado.
 ## 3. Decisiones de la sección 7 del enunciado
 
 Se deciden en `docs/architecture-decisions.md` por `pp-solution-architect`. Aquí queda la restricción funcional que deben cumplir.
 
 | Punto | Decisión pedida | Restricción funcional desde el análisis | Quién decide |
 |---|---|---|---|
-| 1 | Base de datos y atomicidad de reserva y unicidad de negociaciones | Una factura no está en dos negociaciones activas ni con muchas peticiones simultáneas (RN-08, RN-11) | Arquitecto en ADR |
+| 1 | Base de datos y atomicidad de reserva y unicidad de negociaciones | Una factura no está en dos negociaciones activas ni con muchas peticiones simultáneas (RN-08, RN-11). Nota: por pedido del usuario la base local pasa de SQLite a PostgreSQL 16 en Docker (ADR-019, en curso). Ningún supuesto SUP-01..SUP-22 cita SQLite; no cambia ninguna regla | Arquitecto en ADR |
 | 2 | Mecanismo de idempotencia y tiempo de claves | SUP-09: al menos 24 h, ES-03, ES-04 | Arquitecto en ADR |
 | 3 | Concurrencia del cupo y varias instancias | ES-05, RN-12: nunca negativo | Arquitecto en ADR |
 | 4 | Pago una sola vez y resultado desconocido | RN-15, RN-17, ES-07 | Arquitecto en ADR |
