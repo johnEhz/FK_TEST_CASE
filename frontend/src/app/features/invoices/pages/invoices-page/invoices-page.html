@@ -1,52 +1,50 @@
-<div class="row-between page-head">
-  <h1>Facturas</h1>
-  <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Actualizar</button>
-</div>
-<!-- Solo una línea de estado y los errores se anuncian; las tablas quedan fuera (B-05). -->
+<app-steps [current]="1" />
+
+<!-- Solo una línea de estado y los errores se anuncian; la lista queda fuera (B-05). -->
 <div aria-live="polite" class="live">
   @if (loading()) {
     <p>Cargando facturas…</p>
   } @else if (error(); as e) {
     <app-error-alert [error]="e" retryLabel="Reintentar" (retry)="load()" />
-  } @else if (invoices(); as list) {
-    <p class="meta">{{ list.items.length }} facturas cargadas. Seleccionadas: {{ selectedCount() }} de {{ max }} como máximo.</p>
   }
   @if (limitReached()) {
     <p class="notice">Alcanzó el máximo de {{ max }} facturas por negociación.</p>
   }
 </div>
 
-<section class="card" aria-labelledby="credit-title">
-  <h2 id="credit-title">Cupo</h2>
-  @if (credit(); as c) {
-    <app-credit-panel [credit]="c" />
-  } @else if (!loading() && !error()) {
-    <p>No hay datos de cupo.</p>
-  }
-</section>
+@if (credit(); as c) {
+  <app-credit-strip [credit]="c" [count]="selectedCount()" [busy]="simulating()" (simulate)="simulate()" />
+} @else if (!loading() && !error()) {
+  <p>No hay datos de cupo.</p>
+}
 
-<section class="card" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
-  <h2 id="inv-title">Sus facturas</h2>
-  <div>
-    @if (invoices(); as list) {
-      @if (list.items.length === 0) {
-        <p>No tiene facturas.</p>
-      } @else {
-        <p class="meta">Fecha valor: {{ list.valueDate }}.</p>
-        <app-invoice-table [invoices]="list.items" [selected]="selected()" [limitReached]="limitReached()"
-                           (toggled)="toggle($event)" />
-        <div class="actions">
-          <button type="button" class="btn btn-primary" (click)="simulate()"
-                  [disabled]="simulating() || selectedCount() === 0" [attr.aria-busy]="simulating()">
-            {{ simulateLabel() }}
-          </button>
-        </div>
-      }
-    }
+<section class="card list-card" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
+  <div class="row-between page-head">
+    <h1 id="inv-title">Sus facturas</h1>
+    <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Actualizar</button>
   </div>
+  @if (invoices(); as list) {
+    @if (list.items.length === 0) {
+      <p>No tiene facturas.</p>
+    } @else {
+      <p class="meta">
+        Fecha valor: {{ list.valueDate }}. {{ list.items.length }} facturas cargadas. Elegidas: {{ selectedCount() }} de
+        {{ max }} como máximo.
+      </p>
+      <app-invoice-table [invoices]="list.items" [selected]="selected()" [limitReached]="limitReached()"
+                         (toggled)="toggle($event)" />
+    }
+  }
   <div aria-live="polite" class="live">
     @if (simError(); as e) {
       <app-error-alert [error]="e" />
     }
   </div>
 </section>
+
+@if (credit(); as c) {
+  <details class="card credit-details">
+    <summary>Ver detalle del cupo</summary>
+    <app-credit-panel [credit]="c" />
+  </details>
+}
