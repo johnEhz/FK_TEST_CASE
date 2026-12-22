@@ -1,7 +1,7 @@
 <span class="lbl" [id]="uid + '-lbl'">{{ label() }}</span>
 <div class="wrap">
   <button type="button" class="trigger" role="combobox" [id]="uid + '-btn'"
-          aria-haspopup="listbox" [attr.aria-expanded]="open()" [attr.aria-controls]="uid + '-list'"
+          aria-haspopup="listbox" [attr.aria-expanded]="open()" [attr.aria-controls]="open() ? uid + '-list' : null"
           [attr.aria-activedescendant]="activeId()" [attr.aria-labelledby]="uid + '-lbl ' + uid + '-val'"
           (click)="toggle()" (keydown)="onKeydown($event)">
     @if (selected(); as s) {

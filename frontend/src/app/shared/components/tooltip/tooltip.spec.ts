@@ -64,4 +64,22 @@ describe('Tooltip', () => {
     fixture.detectChanges();
     expect(tip().classList.contains('open')).toBe(false);
   });
-});
+
+  it('clic_ConPanelAbiertoPorFoco_NoLoCierraYSegundoClicSi', () => {
+    btn().dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    btn().click();
+    fixture.detectChanges();
+    expect(btn().getAttribute('aria-expanded')).toBe('true');
+    btn().click();
+    fixture.detectChanges();
+    expect(btn().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('clic_ConPanelAbiertoPorHover_NoLoCierra', () => {
+    el().querySelector('app-tooltip')!.dispatchEvent(new Event('mouseenter'));
+    fixture.detectChanges();
+    btn().click();
+    fixture.detectChanges();
+    expect(tip().classList.contains('open')).toBe(true);
+  });});
