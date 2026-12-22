@@ -1,3 +1,4 @@
+using ProntoPago.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -344,7 +345,7 @@ public sealed class DisbursementProcessor(
         var occurred = clock.Now.ToUnixTimeMilliseconds();
         foreach (var e in events)
         {
-            db.AuditLog.Add(new AuditLogRow
+            db.AuditLog.Add(new AuditLogEntity
             {
                 NegotiationId = n.Id,
                 SupplierId = n.SupplierId,

@@ -3,8 +3,6 @@ using ProntoPago.Domain.Errors;
 
 namespace ProntoPago.Application.Auth;
 
-public sealed record LoginResult(string AccessToken, DateTimeOffset ExpiresAt, string Role, string UserId, string? SupplierId);
-
 public sealed class AuthService(IUserStore users, IPasswordHasher hasher, ITokenIssuer tokens)
 {
     public async Task<LoginResult> LoginAsync(string email, string password, CancellationToken ct)

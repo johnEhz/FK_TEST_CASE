@@ -1,7 +1,5 @@
 namespace ProntoPago.Domain.Finance;
 
-public sealed record PricedItem(decimal Discount, decimal Commission, decimal Net);
-
 /// <summary>RN-05, RN-06, RN-07. Cada componente se redondea una sola vez por factura.</summary>
 public static class PricingCalculator
 {

@@ -7,14 +7,14 @@ namespace ProntoPago.Infrastructure.Persistence;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
-    public DbSet<PayerRow> Payers => Set<PayerRow>();
-    public DbSet<SupplierRow> Suppliers => Set<SupplierRow>();
-    public DbSet<UserRow> Users => Set<UserRow>();
-    public DbSet<InvoiceRow> Invoices => Set<InvoiceRow>();
-    public DbSet<IdempotencyKeyRow> IdempotencyKeys => Set<IdempotencyKeyRow>();
-    public DbSet<NegotiationRow> Negotiations => Set<NegotiationRow>();
-    public DbSet<NegotiationItemRow> NegotiationItems => Set<NegotiationItemRow>();
-    public DbSet<AuditLogRow> AuditLog => Set<AuditLogRow>();
+    public DbSet<PayerEntity> Payers => Set<PayerEntity>();
+    public DbSet<SupplierEntity> Suppliers => Set<SupplierEntity>();
+    public DbSet<UserEntity> Users => Set<UserEntity>();
+    public DbSet<InvoiceEntity> Invoices => Set<InvoiceEntity>();
+    public DbSet<IdempotencyKeyEntity> IdempotencyKeys => Set<IdempotencyKeyEntity>();
+    public DbSet<NegotiationEntity> Negotiations => Set<NegotiationEntity>();
+    public DbSet<NegotiationItemEntity> NegotiationItems => Set<NegotiationItemEntity>();
+    public DbSet<AuditLogEntity> AuditLog => Set<AuditLogEntity>();
     public DbSet<OutboxMessageEntity> Outbox => Set<OutboxMessageEntity>();
     public DbSet<TreasuryPaymentEntity> TreasuryPayments => Set<TreasuryPaymentEntity>();
     public DbSet<TreasuryAttemptEntity> TreasuryAttempts => Set<TreasuryAttemptEntity>();
@@ -31,28 +31,28 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     protected override void OnModelCreating(ModelBuilder b)
     {
-        b.Entity<PayerRow>(e =>
+        b.Entity<PayerEntity>(e =>
         {
             e.ToTable("payers").HasKey(x => x.Id);
             e.Property(x => x.Limit).HasColumnName("limit_cents").HasConversion(Cents);
             e.Property(x => x.Reserved).HasColumnName("reserved_cents").HasConversion(Cents);
             e.Property(x => x.Used).HasColumnName("used_cents").HasConversion(Cents);
         });
-        b.Entity<SupplierRow>(e =>
+        b.Entity<SupplierEntity>(e =>
         {
             e.ToTable("suppliers").HasKey(x => x.Id);
             e.Property(x => x.Limit).HasColumnName("limit_cents").HasConversion(Cents);
             e.Property(x => x.Reserved).HasColumnName("reserved_cents").HasConversion(Cents);
             e.Property(x => x.Used).HasColumnName("used_cents").HasConversion(Cents);
         });
-        b.Entity<UserRow>().ToTable("users").HasKey(x => x.Id);
-        b.Entity<InvoiceRow>(e =>
+        b.Entity<UserEntity>().ToTable("users").HasKey(x => x.Id);
+        b.Entity<InvoiceEntity>(e =>
         {
             e.ToTable("invoices").HasKey(x => x.Id);
             e.Property(x => x.Amount).HasColumnName("amount_cents").HasConversion(Cents);
             e.Property(x => x.DueDate).HasConversion(IsoDate);
         });
-        b.Entity<NegotiationRow>(e =>
+        b.Entity<NegotiationEntity>(e =>
         {
             e.ToTable("negotiations").HasKey(x => x.Id);
             e.Property(x => x.ValueDate).HasConversion(IsoDate);
@@ -61,7 +61,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.TotalCommission).HasColumnName("total_commission_cents").HasConversion(Cents);
             e.Property(x => x.TotalNet).HasColumnName("total_net_cents").HasConversion(Cents);
         });
-        b.Entity<NegotiationItemRow>(e =>
+        b.Entity<NegotiationItemEntity>(e =>
         {
             e.ToTable("negotiation_items").HasKey(x => new { x.NegotiationId, x.InvoiceId });
             e.Property(x => x.Amount).HasColumnName("amount_cents").HasConversion(Cents);
@@ -69,12 +69,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Commission).HasColumnName("commission_cents").HasConversion(Cents);
             e.Property(x => x.Net).HasColumnName("net_cents").HasConversion(Cents);
         });
-        b.Entity<AuditLogRow>(e =>
+        b.Entity<AuditLogEntity>(e =>
         {
             e.ToTable("audit_log").HasKey(x => x.Id);
             e.Property(x => x.Amount).HasColumnName("amount_cents").HasConversion(Cents);
         });
-        b.Entity<IdempotencyKeyRow>(e =>
+        b.Entity<IdempotencyKeyEntity>(e =>
         {
             e.ToTable("idempotency_keys").HasKey(x => new { x.CallerId, x.Key });
         });

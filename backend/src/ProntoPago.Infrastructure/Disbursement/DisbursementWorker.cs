@@ -7,12 +7,6 @@ using ProntoPago.Infrastructure.Options;
 
 namespace ProntoPago.Infrastructure.Disbursement;
 
-/// <summary>Pausa del trabajador para operaciones que recrean la base (POST /dev/reset).</summary>
-public sealed class WorkerGate
-{
-    public SemaphoreSlim Lock { get; } = new(1, 1);
-}
-
 /// <summary>
 /// Sondea el outbox cada Worker:PollMilliseconds (ADR-007). Un solo hilo por instancia. También barre QUOTED a EXPIRED.
 /// shortcut: sin renovación del arrendamiento, renovarlo si la tesorería real tarda más que Worker:LeaseSeconds.

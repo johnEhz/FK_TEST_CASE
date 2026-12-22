@@ -4,14 +4,6 @@ using ProntoPago.Domain.Errors;
 
 namespace ProntoPago.Api.Http;
 
-public sealed record ErrorResponse(
-    string Code,
-    string Message,
-    string CorrelationId,
-    IReadOnlyList<FieldError>? Fields = null,
-    IReadOnlyList<InvoiceError>? Invoices = null,
-    IReadOnlyDictionary<string, string>? Context = null);
-
 /// <summary>Formato de error estable de docs/api/errors.md.</summary>
 public static class ErrorWriter
 {

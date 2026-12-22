@@ -4,14 +4,6 @@ using ProntoPago.Domain.Errors;
 
 namespace ProntoPago.Application.Credit;
 
-public sealed record PayerCreditView(string Id, string Name, decimal Limit, decimal Reserved, decimal Used, decimal Available);
-
-public sealed record SupplierCreditView(string SupplierId, string Name, decimal? Limit, decimal Reserved, decimal Used, decimal? Available);
-
-public sealed record CreditView(
-    string View, decimal? PayerLimit, decimal? PayerAvailable, SupplierCreditView? Supplier,
-    PayerCreditView? Payer, IReadOnlyList<SupplierCreditView>? Suppliers);
-
 /// <summary>RF-07 / SUP-10 (b): el proveedor ve el pagador (límite y disponible) y lo propio; el operador ve todo.</summary>
 public sealed class CreditService(ICreditStore store)
 {

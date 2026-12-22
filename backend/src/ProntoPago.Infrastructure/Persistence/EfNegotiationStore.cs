@@ -1,32 +1,9 @@
+using ProntoPago.Infrastructure.Persistence.Entities;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using ProntoPago.Application.Ports;
 
 namespace ProntoPago.Infrastructure.Persistence;
-
-public sealed class EfInvoiceStore(AppDbContext db) : IInvoiceStore
-{
-    public async Task<IReadOnlyList<InvoiceData>> ListBySupplierAsync(string supplierId, CancellationToken ct) =>
-        await Query(db.Invoices.Where(i => i.SupplierId == supplierId), ct);
-
-    public async Task<IReadOnlyList<InvoiceData>> FindBySupplierAsync(
-        string supplierId, IReadOnlyCollection<string> ids, CancellationToken ct) =>
-        await Query(db.Invoices.Where(i => i.SupplierId == supplierId && ids.Contains(i.Id)), ct);
-
-    private static async Task<IReadOnlyList<InvoiceData>> Query(IQueryable<InvoiceRow> q, CancellationToken ct) =>
-        await q.AsNoTracking().OrderBy(i => i.Id)
-            .Select(i => new InvoiceData(i.Id, i.Amount, i.DueDate, i.Status)).ToListAsync(ct);
-}
-
-public sealed class EfCreditStore(AppDbContext db) : ICreditStore
-{
-    public async Task<PayerCreditData> GetPayerAsync(CancellationToken ct) =>
-        await db.Payers.AsNoTracking().Select(p => new PayerCreditData(p.Id, p.Name, p.Limit, p.Reserved, p.Used)).SingleAsync(ct);
-
-    public async Task<IReadOnlyList<SupplierCreditData>> GetSuppliersAsync(CancellationToken ct) =>
-        await db.Suppliers.AsNoTracking().OrderBy(s => s.Id)
-            .Select(s => new SupplierCreditData(s.Id, s.Name, s.Limit, s.Reserved, s.Used)).ToListAsync(ct);
-}
 
 public sealed class EfNegotiationStore(AppDbContext db) : INegotiationStore
 {
@@ -34,7 +11,7 @@ public sealed class EfNegotiationStore(AppDbContext db) : INegotiationStore
         Func<CancellationToken, Task> beforeCommit, CancellationToken ct)
     {
         var id = q.Id.ToString("D");
-        db.Negotiations.Add(new NegotiationRow
+        db.Negotiations.Add(new NegotiationEntity
         {
             Id = id,
             SupplierId = q.SupplierId,
@@ -50,7 +27,7 @@ public sealed class EfNegotiationStore(AppDbContext db) : INegotiationStore
         // EF no conoce la dependencia (sin navegaciones): se guarda primero la negociación, dentro de la misma transacción.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.SaveChangesAsync(ct);
-        db.NegotiationItems.AddRange(q.Items.Select(i => new NegotiationItemRow
+        db.NegotiationItems.AddRange(q.Items.Select(i => new NegotiationItemEntity
         {
             NegotiationId = id,
             InvoiceId = i.InvoiceId,
@@ -62,7 +39,7 @@ public sealed class EfNegotiationStore(AppDbContext db) : INegotiationStore
             Net = i.Net,
             IsActive = false, // simular nunca activa la factura (ADR-005)
         }));
-        db.AuditLog.Add(new AuditLogRow
+        db.AuditLog.Add(new AuditLogEntity
         {
             NegotiationId = id,
             SupplierId = q.SupplierId,
@@ -78,6 +55,3 @@ public sealed class EfNegotiationStore(AppDbContext db) : INegotiationStore
         await tx.CommitAsync(ct);
     }
 }
-
-
-

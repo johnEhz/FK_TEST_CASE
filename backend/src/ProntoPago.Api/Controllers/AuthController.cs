@@ -5,13 +5,6 @@ using ProntoPago.Application.Auth;
 
 namespace ProntoPago.Api.Controllers;
 
-public sealed record LoginRequest(
-    [Required, StringLength(254)] string Email,
-    [Required, StringLength(200)] string Password);
-
-public sealed record LoginResponse(
-    string AccessToken, string TokenType, DateTimeOffset ExpiresAt, string Role, string UserId, string? SupplierId);
-
 [ApiController]
 [Route("api/v1/auth")]
 public sealed class AuthController(AuthService auth) : ControllerBase
@@ -26,4 +19,3 @@ public sealed class AuthController(AuthService auth) : ControllerBase
         return new LoginResponse(r.AccessToken, "Bearer", r.ExpiresAt, r.Role, r.UserId, r.SupplierId);
     }
 }
-

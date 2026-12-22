@@ -9,21 +9,6 @@ using ProntoPago.Domain;
 
 namespace ProntoPago.Api.Controllers;
 
-public sealed record TimelineEventDto(
-    int Sequence, DateTimeOffset OccurredAt, string Type, string? FromStatus, string? ToStatus, string Actor, string CorrelationId,
-    string Note, string? CreditScope, string? CreditMovement, string? Amount, int? Attempt, string? Outcome);
-
-public sealed record NegotiationDetailDto(
-    string Id, string Status, string SupplierId, string ValueDate, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
-    DateTimeOffset? ConfirmedAt, IReadOnlyList<NegotiationItemDto> Items, TotalsDto Totals, string? PaymentReference,
-    int DisbursementCycle, bool PaymentUnconfirmed, IReadOnlyList<TimelineEventDto> Timeline);
-
-public sealed record NegotiationSummaryDto(
-    string Id, string Status, string SupplierId, string ValueDate, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
-    int InvoiceCount, TotalsDto Totals, bool PaymentUnconfirmed);
-
-public sealed record NegotiationPageDto(IReadOnlyList<NegotiationSummaryDto> Items, int Page, int PageSize, int TotalItems, int TotalPages);
-
 [ApiController]
 [Route("api/v1/negotiations")]
 public sealed class NegotiationsController(NegotiationService negotiations, IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json) : ControllerBase

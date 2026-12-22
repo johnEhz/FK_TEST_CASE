@@ -15,46 +15,6 @@ using ProntoPago.Domain.Errors;
 
 namespace ProntoPago.Api.Controllers;
 
-/// <summary>Formato del contrato: montos con 2 decimales y tasas con 4, como texto (ADR-003).</summary>
-public static class Fmt
-{
-    public static string Money(decimal v) => v.ToString("0.00", CultureInfo.InvariantCulture);
-    public static string Rate(decimal v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
-    public static string Date(DateOnly v) => v.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-}
-
-public sealed record InvoiceReasonDto(string Code, string Message);
-
-public sealed record InvoiceDto(
-    string Id, string Amount, string DueDate, string Status, int TermDays, bool Eligible, IReadOnlyList<InvoiceReasonDto> IneligibleReasons);
-
-public sealed record InvoiceListDto(string ValueDate, IReadOnlyList<InvoiceDto> Items);
-
-public sealed record SimulateRequest([Required] List<string?>? InvoiceIds);
-
-public sealed record NegotiationItemDto(
-    string InvoiceId, string Amount, int TermDays, string AnnualRate, string Discount, string Commission, string Net);
-
-public sealed record TotalsDto(string Amount, string Discount, string Commission, string Net);
-
-public sealed record NegotiationDto(
-    string Id, string Status, string SupplierId, string ValueDate, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
-    DateTimeOffset? ConfirmedAt, IReadOnlyList<NegotiationItemDto> Items, TotalsDto Totals, string? PaymentReference,
-    int DisbursementCycle, bool PaymentUnconfirmed);
-
-public sealed record PayerCreditDto(string? Id, string? Name, string Limit, string Reserved, string Used, string Available);
-
-public sealed record SupplierCreditDto(string SupplierId, string Name, string? Limit, string Reserved, string Used, string? Available);
-
-/// <summary>SupplierCreditView u OperatorCreditView del contrato: los campos del otro rol se omiten, no van en null.</summary>
-public sealed record CreditDto(
-    string View,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PayerLimit,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PayerAvailable,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SupplierCreditDto? Supplier,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PayerCreditDto? Payer,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SupplierCreditDto>? Suppliers);
-
 [ApiController]
 [Route("api/v1")]
 public sealed class BusinessController(
@@ -116,5 +76,3 @@ public sealed class BusinessController(
         new TotalsDto(Fmt.Money(q.Totals.Amount), Fmt.Money(q.Totals.Discount), Fmt.Money(q.Totals.Commission), Fmt.Money(q.Totals.Net)),
         null, 0, false);
 }
-
-

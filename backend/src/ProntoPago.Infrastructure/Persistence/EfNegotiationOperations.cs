@@ -395,7 +395,7 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
         return view;
     }
 
-    private async Task AuditOnlyAsync(NegotiationRow row, string actor, long nowMs, string outcome, string note, string correlationId, CancellationToken ct)
+    private async Task AuditOnlyAsync(NegotiationEntity row, string actor, long nowMs, string outcome, string note, string correlationId, CancellationToken ct)
     {
         await AuditAsync(row.Id, row.SupplierId, "TREASURY_QUERY", null, null, actor, nowMs, null, null, null, note, correlationId, ct, outcome);
     }
