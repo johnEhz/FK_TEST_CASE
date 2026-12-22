@@ -103,6 +103,7 @@
   8. El JWT usa el reloj de negocio: `iat`, `exp` y la validación. Con el reloj fijado en 2026-03-02 el token vence pasados `Auth:TokenMinutes` (60). Para un token vencido (ES-11) se avanza el reloj con el gancho `/dev/clock`.
   9. Ningún código usa `DateTime.Now` ni `DateTime.UtcNow`.
   10. **Dónde vive el estado del gancho de reloj** (R-09): el modo y el instante fijados por `/dev/clock` se guardan en la tabla `dev_settings(key, value)` de la base (solo existe y se lee en Development) y `IClock` los lee en cada uso (con una caché de 500 ms como máximo). Así todas las instancias y el trabajador separado ven el mismo reloj. Fuera de Development la tabla no se consulta y rige la configuración.
+- **Nota (ADR-023).** La demo usa `Clock:Mode = Frozen` con `2026-03-02T10:00:00-05:00`: `.env.example` lo trae por defecto. El Anexo A está fechado en marzo de 2026 y con `System` casi ninguna factura es elegible (H-03). `System` sigue disponible.
 - **Consecuencias.** Cambiar el reloj por el gancho `/dev/clock` afecta a la vez cotizaciones, JWT y fecha valor, lo que reproduce ES-12 y ES-11 sin esperar. Las pruebas de integración inyectan un `FakeTimeProvider`.
 - **Reglas.** RN-02, RN-03, RN-10, ES-11, ES-12, SUP-03, SUP-15.
 
@@ -254,7 +255,7 @@
   1. **Versión**: prefijo `/api/v1`. Fuera del prefijo: `/health`, `/openapi/v1.json`, `/docs`.
   2. **Montos y tasas** como texto decimal (ADR-003). **Fechas de negocio** `YYYY-MM-DD`; **instantes** ISO 8601 con desfase (`2026-03-02T10:00:00-05:00`).
   3. **Cuerpos estrictos** (R-08): se activa `JsonUnmappedMemberHandling.Disallow` (o un validador equivalente) en todos los DTO de entrada. Un cuerpo con `amount`, `rate`, `status`, `role`, `supplierId` u otra propiedad desconocida da `VALIDATION_ERROR` por el manejador estable, no 201. Prueba exigida con esos cinco campos.
-  3b. **Errores**: `{ code, message, correlationId, fields?, invoices?, context? }` y los 11 tipos de `docs/api/errors.md`. Más `INTERNAL_ERROR` (500) para lo inesperado, sin traza ni detalle interno. Un único manejador global traduce las excepciones de dominio. Una factura con varios motivos genera **un elemento de `invoices` por motivo** (el mismo `invoiceId` repetido), en este orden de precedencia: `NOT_FOUND`, `INVOICE_NOT_AVAILABLE`, `IN_ACTIVE_NEGOTIATION`, `TERM_TOO_SHORT`, `TERM_TOO_LONG`, `AMOUNT_BELOW_MINIMUM`, `DUPLICATE_IN_BATCH` (R-04).
+  3b. **Errores**: `{ code, message, correlationId, fields?, invoices?, context? }` y los 11 tipos de `docs/api/errors.md`. Más `INTERNAL_ERROR` (500) para lo inesperado, sin traza ni detalle interno. Un único manejador global traduce las excepciones de dominio. Una factura con varios motivos genera **un elemento de `invoices` por motivo** (el mismo `invoiceId` repetido), en este orden de precedencia: `NOT_FOUND`, `INVOICE_NOT_AVAILABLE`, `IN_ACTIVE_NEGOTIATION`, `INVOICE_PAST_DUE`, `TERM_TOO_SHORT`, `TERM_TOO_LONG`, `AMOUNT_BELOW_MINIMUM`, `DUPLICATE_IN_BATCH` (R-04).
   4. **Cabeceras**: `Authorization`, `Idempotency-Key` (escrituras de negocio), `X-Correlation-Id` (opcional en la solicitud; siempre en la respuesta), `Idempotent-Replayed` (solo en repeticiones), `Retry-After` en `REQUEST_IN_PROGRESS`.
   5. **Paginación**: `page` (base 1, por defecto 1) y `pageSize` (1..100, por defecto 20). Orden fijo por creación descendente, desempate por id. Respuesta `{ items, page, pageSize, totalItems, totalPages }` (reemplazada por el sobre `PagedResponse` de ADR-020). Valores fuera de rango: `VALIDATION_ERROR` (SUP-06).
   6. **Rutas**:
@@ -466,3 +467,14 @@
   5. El frontend no calcula dinero ni elegibilidad: muestra `eligible` y `ineligibleReasons` del backend.
 - **Consecuencias.** Cambio compatible en la forma de los parámetros (todos opcionales) pero **incompatible en `meta`**: ahora trae campos de página, y un proveedor con más de 20 facturas ya no recibe todas sin pedirlas. Las pruebas de aceptación y `docs/requests/` deben pasar `pageSize` si esperan la lista completa. // shortcut: sin orden elegible, sin varios estados a la vez y sin búsqueda por texto; agregarlos solo si la vista lo exige.
 - **Reglas.** RN-08, RN-19, ES-11, RN-01 (el frontend no calcula), ADR-014, ADR-020.
+
+## ADR-023. Motivo INVOICE_PAST_DUE y reloj fijo en la demo
+
+- **Estado.** Aprobado por el usuario (2026-12-22). Cuenta como cambio aprobado del contrato de G2. Enmienda breve; no cambia RN-08.
+- **Contexto.** Con `CLOCK_MODE=System` la fecha valor es la de hoy y las facturas del Anexo A ya vencieron. La vista mostraba plazo negativo y el motivo "El plazo es menor a 10 días", que confunde. El estado `AVAILABLE` es el estado de la factura (condición de RN-08), distinto de "elegible".
+- **Decisión.**
+  1. Nuevo valor `INVOICE_PAST_DUE` en `InvoiceReasonCode` (`docs/api/openapi.yaml`), mensaje "La factura ya venció." Se informa cuando el vencimiento es anterior a la fecha valor, **en lugar de** `TERM_TOO_SHORT`. Un vencimiento igual a la fecha valor (plazo 0) sigue siendo `TERM_TOO_SHORT`.
+  2. Una factura vencida sigue sin ser elegible (RN-08, plazo de 10 a 120 días). Solo cambia el motivo informado. Precedencia: después de `IN_ACTIVE_NEGOTIATION` y antes de `TERM_TOO_SHORT`. Aplica a `invoices` de los errores y a `ineligibleReasons` de `GET /invoices`.
+  3. `.env.example` trae `CLOCK_MODE=Frozen` con `CLOCK_INSTANT=2026-03-02T10:00:00-05:00` (ver nota en ADR-004).
+- **Consecuencias.** Backend: nuevo motivo en el cálculo de elegibilidad (un solo lugar) y en la documentación generada (RF-11). Frontend: el pipe de motivos agrega el texto. Pruebas y `docs/requests/` que esperen `TERM_TOO_SHORT` para facturas vencidas deben esperar `INVOICE_PAST_DUE`.
+- **Reglas.** RN-02, RN-03, RN-08, ADR-004, ADR-022.

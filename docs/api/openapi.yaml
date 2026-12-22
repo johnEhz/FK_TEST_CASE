@@ -1023,10 +1023,12 @@ components:
       description: |
         Motivo por factura. `NOT_FOUND` cubre inexistente y ajena sin distinguirlas (SUP-04).
         `IN_ACTIVE_NEGOTIATION`: reservada por una negociacion `CONFIRMED`, `DISBURSING` o `DISBURSEMENT_FAILED`.
+        `INVOICE_PAST_DUE` ("La factura ya venció."): el vencimiento es anterior a la fecha valor; se informa en lugar de `TERM_TOO_SHORT` (ADR-023).
       enum:
         - NOT_FOUND
         - INVOICE_NOT_AVAILABLE
         - IN_ACTIVE_NEGOTIATION
+        - INVOICE_PAST_DUE
         - TERM_TOO_SHORT
         - TERM_TOO_LONG
         - AMOUNT_BELOW_MINIMUM

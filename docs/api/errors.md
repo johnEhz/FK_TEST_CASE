@@ -56,12 +56,13 @@ Los 11 tipos que exige el enunciado (sección 4.1) más uno para lo inesperado.
 | `NOT_FOUND` | El id no existe o es de otro proveedor. Mismo texto en ambos casos. |
 | `INVOICE_NOT_AVAILABLE` | Estado `BLOCKED` o `NEGOTIATED`. |
 | `IN_ACTIVE_NEGOTIATION` | La factura está `RESERVED` por una negociación `CONFIRMED`, `DISBURSING` o `DISBURSEMENT_FAILED`. |
-| `TERM_TOO_SHORT` | Plazo menor a 10 días (incluye vencidas). |
+| `INVOICE_PAST_DUE` | El vencimiento es anterior a la fecha valor. Texto: "La factura ya venció." Se informa en lugar de `TERM_TOO_SHORT`. |
+| `TERM_TOO_SHORT` | Plazo menor a 10 días (la factura no está vencida). |
 | `TERM_TOO_LONG` | Plazo mayor a 120 días. |
 | `AMOUNT_BELOW_MINIMUM` | Valor menor a 100,00. |
 | `DUPLICATE_IN_BATCH` | El id aparece más de una vez en el lote (RN-09). |
 
-Una factura puede tener más de un motivo y se informa **un elemento por motivo**, en este orden de precedencia: `NOT_FOUND`, `INVOICE_NOT_AVAILABLE`, `IN_ACTIVE_NEGOTIATION`, `TERM_TOO_SHORT`, `TERM_TOO_LONG`, `AMOUNT_BELOW_MINIMUM`, `DUPLICATE_IN_BATCH`. Un id `NOT_FOUND` no lleva más motivos (no se sabe nada de la factura). En `GET /invoices` los motivos salen en `ineligibleReasons` con los mismos códigos (menos `NOT_FOUND` y `DUPLICATE_IN_BATCH`).
+Una factura puede tener más de un motivo y se informa **un elemento por motivo**, en este orden de precedencia: `NOT_FOUND`, `INVOICE_NOT_AVAILABLE`, `IN_ACTIVE_NEGOTIATION`, `INVOICE_PAST_DUE`, `TERM_TOO_SHORT`, `TERM_TOO_LONG`, `AMOUNT_BELOW_MINIMUM`, `DUPLICATE_IN_BATCH`. Un id `NOT_FOUND` no lleva más motivos (no se sabe nada de la factura). En `GET /invoices` los motivos salen en `ineligibleReasons` con los mismos códigos (menos `NOT_FOUND` y `DUPLICATE_IN_BATCH`).
 
 ## 3. Reglas de decisión (orden en que se evalúa una solicitud)
 
