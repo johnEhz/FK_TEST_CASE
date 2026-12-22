@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using ProntoPago.Application.Idempotency;
@@ -9,11 +9,11 @@ using ProntoPago.Infrastructure.Options;
 namespace ProntoPago.Api.Http;
 
 /// <summary>
-/// RN-18 / ADR-006. Va después de autenticación y autorización (un 401 o 403 no consume la clave).
-/// Registra la clave de forma atómica antes del efecto, guarda la respuesta y repite la guardada.
-/// shortcut: la respuesta se guarda al terminar la solicitud, no en la transacción de los efectos (ADR-006 punto 6).
-/// Si el proceso muere entre ambas, la clave queda huérfana y otra solicitud idéntica la retoma tras LockSeconds.
-/// Mejorar cuando BE-2 tenga la transacción de confirmar: guardar la respuesta dentro de ella.
+/// RN-18 / ADR-006. Va despuÃ©s de autenticaciÃ³n y autorizaciÃ³n (un 401 o 403 no consume la clave).
+/// Registra la clave de forma atÃ³mica antes del efecto, guarda la respuesta y repite la guardada.
+/// shortcut: la respuesta se guarda al terminar la solicitud, no en la transacciÃ³n de los efectos (ADR-006 punto 6).
+/// Si el proceso muere entre ambas, la clave queda huÃ©rfana y otra solicitud idÃ©ntica la retoma tras LockSeconds.
+/// Mejorar cuando BE-2 tenga la transacciÃ³n de confirmar: guardar la respuesta dentro de ella.
 /// </summary>
 public sealed partial class IdempotencyMiddleware(
     RequestDelegate next,
@@ -29,7 +29,7 @@ public sealed partial class IdempotencyMiddleware(
     [GeneratedRegex("^[A-Za-z0-9._:-]{8,128}$")]
     private static partial Regex ValidKey();
 
-    public async Task InvokeAsync(HttpContext context, IIdempotencyStore store)
+    public async Task InvokeAsync(HttpContext context, IIdempotencyStore store, IIdempotencyScope scope)
     {
         if (!Applies(context))
         {
@@ -40,8 +40,8 @@ public sealed partial class IdempotencyMiddleware(
         var caller = context.User.FindFirst("sub")?.Value;
         if (caller is null)
         {
-            await next(context);
-            return;
+            // Falla cerrado: una escritura autenticada sin identidad no se ejecuta sin idempotencia (B-01).
+            throw new ProntoPagoException(ErrorCode.Unauthenticated, "Se requiere un token válido.");
         }
 
         var key = ReadKey(context);
@@ -57,19 +57,19 @@ public sealed partial class IdempotencyMiddleware(
                 now.AddSeconds(cfg.LockSeconds), now.AddHours(cfg.RetentionHours), ct);
             if (won)
             {
-                await ExecuteAsync(context, store, caller, key);
+                await ExecuteAsync(context, store, scope, caller, key);
                 return;
             }
 
             var existing = await store.GetAsync(caller, key, ct);
             if (existing is null)
             {
-                continue; // el ganador falló y liberó la clave: se intenta de nuevo como ganador
+                continue; // el ganador fallÃ³ y liberÃ³ la clave: se intenta de nuevo como ganador
             }
 
             if (existing.RequestHash != hash)
             {
-                throw new ProntoPagoException(ErrorCode.IdempotencyKeyReused, "La clave ya se usó con otro contenido.");
+                throw new ProntoPagoException(ErrorCode.IdempotencyKeyReused, "La clave ya se usÃ³ con otro contenido.");
             }
 
             if (existing.Status == IdempotencyStatus.Completed)
@@ -80,10 +80,10 @@ public sealed partial class IdempotencyMiddleware(
 
             if (existing.LockedUntil < now)
             {
-                // Clave huérfana: el ganador murió sin guardar la respuesta (ADR-006 punto 8).
+                // Clave huÃ©rfana: el ganador muriÃ³ sin guardar la respuesta (ADR-006 punto 8).
                 if (await store.TryTakeOverAsync(caller, key, hash, now, now.AddSeconds(cfg.LockSeconds), ct))
                 {
-                    await ExecuteAsync(context, store, caller, key);
+                    await ExecuteAsync(context, store, scope, caller, key);
                     return;
                 }
 
@@ -99,11 +99,11 @@ public sealed partial class IdempotencyMiddleware(
 
             if (await store.GetAsync(caller, key, ct) is not null)
             {
-                throw new ProntoPagoException(ErrorCode.RequestInProgress, "La solicitud idéntica sigue en proceso.");
+                throw new ProntoPagoException(ErrorCode.RequestInProgress, "La solicitud idÃ©ntica sigue en proceso.");
             }
         }
 
-        throw new ProntoPagoException(ErrorCode.RequestInProgress, "La solicitud idéntica sigue en proceso.");
+        throw new ProntoPagoException(ErrorCode.RequestInProgress, "La solicitud idÃ©ntica sigue en proceso.");
     }
 
     private static bool Applies(HttpContext context)
@@ -126,8 +126,8 @@ public sealed partial class IdempotencyMiddleware(
 
         if (values.Count > 1 || !ValidKey().IsMatch(values[0]!))
         {
-            throw new ProntoPagoException(ErrorCode.ValidationError, "La solicitud tiene datos inválidos.",
-                fields: [new FieldError(KeyHeader, "INVALID_FORMAT", "Use entre 8 y 128 caracteres: letras, números, . _ : -")]);
+            throw new ProntoPagoException(ErrorCode.ValidationError, "La solicitud tiene datos invÃ¡lidos.",
+                fields: [new FieldError(KeyHeader, "INVALID_FORMAT", "Use entre 8 y 128 caracteres: letras, nÃºmeros, . _ : -")]);
         }
 
         return values[0]!;
@@ -152,8 +152,9 @@ public sealed partial class IdempotencyMiddleware(
         return buffer.ToArray();
     }
 
-    private async Task ExecuteAsync(HttpContext context, IIdempotencyStore store, string caller, string key)
+    private async Task ExecuteAsync(HttpContext context, IIdempotencyStore store, IIdempotencyScope scope, string caller, string key)
     {
+        scope.Begin(caller, key);
         var original = context.Response.Body;
         await using var buffer = new MemoryStream();
         context.Response.Body = buffer;
@@ -208,7 +209,7 @@ public sealed partial class IdempotencyMiddleware(
         await context.Response.WriteAsync(record.ResponseBody ?? string.Empty, context.RequestAborted);
     }
 
-    /// <summary>Espera hasta WaitSeconds a que la solicitud en curso termine. Null si no llegó o si la fila desapareció.</summary>
+    /// <summary>Espera hasta WaitSeconds a que la solicitud en curso termine. Null si no llegÃ³ o si la fila desapareciÃ³.</summary>
     private async Task<IdempotencyRecord?> WaitAsync(IIdempotencyStore store, string caller, string key,
         IdempotencyOptions cfg, CancellationToken ct)
     {
@@ -231,3 +232,4 @@ public sealed partial class IdempotencyMiddleware(
         return null;
     }
 }
+
