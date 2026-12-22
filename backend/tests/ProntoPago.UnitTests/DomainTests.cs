@@ -1,4 +1,4 @@
-﻿using ProntoPago.Domain.Calendar;
+using ProntoPago.Domain.Calendar;
 using ProntoPago.Domain.Finance;
 using ProntoPago.Domain.Invoices;
 using ProntoPago.Domain.Negotiations;
@@ -9,18 +9,20 @@ public sealed class PricingTests
 {
     // Anexo B (fecha valor 2026-03-02).
     [Theory]
-    [InlineData(10000.00, 45, 0.105, 131.25, 50.00, 9818.75)]  // INV-001
-    [InlineData(2500.50, 30, 0.09, 18.75, 12.50, 2469.25)]     // INV-002
-    [InlineData(200.00, 10, 0.09, 0.50, 2.00, 197.50)]         // INV-004
-    [InlineData(1006.00, 30, 0.09, 7.55, 5.03, 993.42)]        // INV-003 (7,545 sube a 7,55)
-    public void Price_AnnexBVectors_MatchExactly(double amount, int term, double rate, double discount, double commission, double net)
+    [InlineData("10000.00", 45, "0.105", "131.25", "50.00", "9818.75")]  // INV-001
+    [InlineData("2500.50", 30, "0.09", "18.75", "12.50", "2469.25")]     // INV-002
+    [InlineData("200.00", 10, "0.09", "0.50", "2.00", "197.50")]         // INV-004
+    [InlineData("1006.00", 30, "0.09", "7.55", "5.03", "993.42")]        // INV-003 (7,545 sube a 7,55)
+    public void Price_AnnexBVectors_MatchExactly(string amount, int term, string rate, string discount, string commission, string net)
     {
-        var p = PricingCalculator.Price((decimal)amount, term, (decimal)rate);
+        var p = PricingCalculator.Price(D(amount), term, D(rate));
 
-        Assert.Equal((decimal)discount, p.Discount);
-        Assert.Equal((decimal)commission, p.Commission);
-        Assert.Equal((decimal)net, p.Net);
+        Assert.Equal(D(discount), p.Discount);
+        Assert.Equal(D(commission), p.Commission);
+        Assert.Equal(D(net), p.Net);
     }
+
+    private static decimal D(string value) => decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
 
     [Theory]
     [InlineData("0.005", "0.01")]
@@ -59,16 +61,16 @@ public sealed class RateTableTests
         new(10, 30, 0.09m), new(31, 60, 0.105m), new(61, 90, 0.12m), new(91, 120, 0.135m)]);
 
     [Theory]
-    [InlineData(10, 0.09)]
-    [InlineData(30, 0.09)]
-    [InlineData(31, 0.105)]
-    [InlineData(60, 0.105)]
-    [InlineData(61, 0.12)]
-    [InlineData(90, 0.12)]
-    [InlineData(91, 0.135)]
-    [InlineData(120, 0.135)]
-    public void RateFor_Boundaries_ReturnsTierRate(int term, double rate) =>
-        Assert.Equal((decimal)rate, Table.RateFor(term));
+    [InlineData(10, "0.09")]
+    [InlineData(30, "0.09")]
+    [InlineData(31, "0.105")]
+    [InlineData(60, "0.105")]
+    [InlineData(61, "0.12")]
+    [InlineData(90, "0.12")]
+    [InlineData(91, "0.135")]
+    [InlineData(120, "0.135")]
+    public void RateFor_Boundaries_ReturnsTierRate(int term, string rate) =>
+        Assert.Equal(decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture), Table.RateFor(term));
 
     [Theory]
     [InlineData(9)]
