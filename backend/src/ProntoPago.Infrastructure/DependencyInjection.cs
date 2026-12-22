@@ -8,7 +8,10 @@ using ProntoPago.Application.Ports;
 using ProntoPago.Domain.Calendar;
 using ProntoPago.Domain.Finance;
 using ProntoPago.Domain.Negotiations;
+using ProntoPago.Infrastructure.Dev;
+using ProntoPago.Infrastructure.Disbursement;
 using ProntoPago.Infrastructure.Options;
+using ProntoPago.Infrastructure.Treasury;
 using ProntoPago.Infrastructure.Persistence;
 using ProntoPago.Infrastructure.Security;
 using ProntoPago.Infrastructure.Time;
@@ -38,8 +41,7 @@ public static class DependencyInjection
             .Configure<IConfiguration>((o, cfg) => o.Password ??= cfg["PRONTOPAGO_SEED_PASSWORD"]);
 
         services.AddDbContext<AppDbContext>((sp, o) => o
-            .UseSqlite(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default"))
-            .AddInterceptors(new SqlitePragmaInterceptor()));
+            .UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
 
         services.AddOptions<QuoteOptions>().BindConfiguration("Quote").ValidateDataAnnotations();
         services.AddSingleton(sp =>
@@ -55,6 +57,15 @@ public static class DependencyInjection
         services.AddScoped<INegotiationStore, EfNegotiationStore>();
         services.AddScoped<ICreditStore, EfCreditStore>();
         services.AddScoped<INegotiationOperations, EfNegotiationOperations>();
+        services.AddOptions<WorkerOptions>().BindConfiguration("Worker").ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<TreasuryOptions>().BindConfiguration("Treasury").ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton<WorkerGate>();
+        services.AddScoped<DevSettings>();
+        services.AddScoped<SimulatedTreasuryGateway>();
+        services.AddScoped<ITreasuryGateway>(sp => sp.GetRequiredService<SimulatedTreasuryGateway>());
+        services.AddScoped<DisbursementProcessor>();
+        services.AddScoped<DevHooksService>();
+        services.AddHostedService<DisbursementWorker>();
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<IUserStore, EfUserStore>();
         services.AddScoped<EfIdempotencyStore>();

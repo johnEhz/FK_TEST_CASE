@@ -5,11 +5,6 @@ using ProntoPago.Domain.Invoices;
 
 namespace ProntoPago.Application.Invoices;
 
-public sealed record InvoiceView(
-    string Id, decimal Amount, DateOnly DueDate, string Status, int TermDays, bool Eligible, IReadOnlyList<InvoiceError> Reasons);
-
-public sealed record InvoiceListView(DateOnly ValueDate, IReadOnlyList<InvoiceView> Items);
-
 /// <summary>RF-01: facturas del proveedor con elegibilidad y motivos.</summary>
 public sealed class InvoiceQueryService(IInvoiceStore invoices, IClock clock, BusinessCalendar calendar)
 {

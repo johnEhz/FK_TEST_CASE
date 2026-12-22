@@ -2,34 +2,6 @@ using ProntoPago.Domain.Errors;
 
 namespace ProntoPago.Domain.Invoices;
 
-public static class InvoiceStatuses
-{
-    public const string Available = "AVAILABLE";
-    public const string Reserved = "RESERVED";
-    public const string Negotiated = "NEGOTIATED";
-    public const string Blocked = "BLOCKED";
-}
-
-public static class InvoiceReasons
-{
-    public const string NotFound = "NOT_FOUND";
-    public const string NotAvailable = "INVOICE_NOT_AVAILABLE";
-    public const string InActiveNegotiation = "IN_ACTIVE_NEGOTIATION";
-    public const string TermTooShort = "TERM_TOO_SHORT";
-    public const string TermTooLong = "TERM_TOO_LONG";
-    public const string AmountBelowMinimum = "AMOUNT_BELOW_MINIMUM";
-    public const string DuplicateInBatch = "DUPLICATE_IN_BATCH";
-}
-
-public static class BusinessLimits
-{
-    public const int MinTermDays = 10;
-    public const int MaxTermDays = 120;
-    public const decimal MinAmount = 100.00m;
-    public const int MinBatch = 1;
-    public const int MaxBatch = 50;
-}
-
 /// <summary>RN-08. Devuelve un motivo por condición incumplida, en el orden de precedencia de errors.md.</summary>
 public static class Eligibility
 {

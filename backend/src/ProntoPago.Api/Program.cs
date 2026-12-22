@@ -17,9 +17,15 @@ using ProntoPago.Infrastructure.Persistence;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication().AddInfrastructure();
+builder.Services.AddScoped<ProntoPago.Api.Responses.ApiResponder>();
+
+// Las rutas /dev existen solo con Development y Dev:EnableHooks (ADR-014 punto 10). Se evalúa al descubrir controladores.
+WebApplication? built = null;
+bool DevHooksEnabled() => built is not null && built.Environment.IsDevelopment() && built.Configuration.GetValue<bool>("Dev:EnableHooks");
 
 // Cuerpos estrictos (ADR-014 punto 3): una propiedad desconocida es VALIDATION_ERROR.
 builder.Services.AddControllers()
+    .ConfigureApplicationPartManager(m => m.FeatureProviders.Add(new DevControllerFeatureProvider(DevHooksEnabled)))
     .AddJsonOptions(o => o.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)
     .ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = ctx =>
     {
@@ -98,6 +104,7 @@ builder.Services.AddSwaggerGen(o =>
 });
 
 var app = builder.Build();
+built = app;
 
 if (app.Configuration.GetValue<bool>("Dev:EnableHooks") && !app.Environment.IsDevelopment())
 {

@@ -6,6 +6,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.*" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.*" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="8.*" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="3.*" />
     <ProjectReference Include="..\..\src\ProntoPago.Api\ProntoPago.Api.csproj" />
   </ItemGroup>
   <ItemGroup><Using Include="Xunit" /></ItemGroup>

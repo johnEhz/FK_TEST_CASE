@@ -1,7 +1,5 @@
 namespace ProntoPago.Domain.Finance;
 
-public sealed record RateTier(int FromDays, int ToDays, decimal Rate);
-
 /// <summary>RN-04: tasa anual por tramo de plazo (Anexo A). Aplica a la factura completa.</summary>
 public sealed class RateTable
 {

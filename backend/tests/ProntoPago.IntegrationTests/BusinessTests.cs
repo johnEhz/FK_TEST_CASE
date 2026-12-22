@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
+using Npgsql;
 using Microsoft.Extensions.DependencyInjection;
 using ProntoPago.Application.Ports;
 
@@ -111,8 +111,8 @@ public sealed class BusinessTests : IDisposable
         // RN-10: sin reserva. Facturas disponibles, cupo igual, ítems inactivos, una fila de auditoría.
         Assert.Equal(0, Scalar("SELECT COUNT(*) FROM invoices WHERE status = 'RESERVED'"));
         Assert.Equal(0, Scalar("SELECT SUM(reserved_cents) FROM payers"));
-        Assert.Equal(3, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 0"));
-        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 1"));
+        Assert.Equal(3, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE NOT is_active"));
+        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active"));
         Assert.Equal(1, Scalar("SELECT COUNT(*) FROM audit_log WHERE kind = 'STATE_CHANGE' AND to_status = 'QUOTED' AND actor = 'SUPPLIER:S-001'"));
         var creditAfter = await Json(await client.GetAsync("/api/v1/credit"));
         Assert.Equal(creditBefore.ToString(), creditAfter.ToString());
@@ -369,26 +369,4 @@ public sealed class BusinessTests : IDisposable
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Equal("http://localhost:4200", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
     }
-
-    /// <summary>Descarta la finalización del middleware para probar que la respuesta ya se guardó con los efectos.</summary>
-    private sealed class CompletionDroppedStore(ProntoPago.Infrastructure.Persistence.EfIdempotencyStore inner) : IIdempotencyStore
-    {
-        public Task<bool> TryBeginAsync(string callerId, string key, string requestHash, string correlationId,
-            DateTimeOffset now, DateTimeOffset lockedUntil, DateTimeOffset expiresAt, CancellationToken ct) =>
-            inner.TryBeginAsync(callerId, key, requestHash, correlationId, now, lockedUntil, expiresAt, ct);
-
-        public Task<IdempotencyRecord?> GetAsync(string callerId, string key, CancellationToken ct) => inner.GetAsync(callerId, key, ct);
-
-        public Task<bool> TryTakeOverAsync(string callerId, string key, string requestHash,
-            DateTimeOffset now, DateTimeOffset lockedUntil, CancellationToken ct) =>
-            inner.TryTakeOverAsync(callerId, key, requestHash, now, lockedUntil, ct);
-
-        public Task CompleteAsync(string callerId, string key, int responseStatus, string responseBody, CancellationToken ct) =>
-            Task.CompletedTask;
-
-        public Task ReleaseAsync(string callerId, string key, CancellationToken ct) => inner.ReleaseAsync(callerId, key, ct);
-
-        public Task<int> PurgeExpiredAsync(DateTimeOffset now, CancellationToken ct) => inner.PurgeExpiredAsync(now, ct);
-    }
 }
-

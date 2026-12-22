@@ -4,14 +4,6 @@ using ProntoPago.Domain.Errors;
 
 namespace ProntoPago.Api.Http;
 
-public sealed record ErrorResponse(
-    string Code,
-    string Message,
-    string CorrelationId,
-    IReadOnlyList<FieldError>? Fields = null,
-    IReadOnlyList<InvoiceError>? Invoices = null,
-    IReadOnlyDictionary<string, string>? Context = null);
-
 /// <summary>Formato de error estable de docs/api/errors.md.</summary>
 public static class ErrorWriter
 {
@@ -44,11 +36,11 @@ public static class ErrorWriter
 
     public static Task WriteAsync(HttpContext http, ErrorCode code, string message,
         IReadOnlyList<FieldError>? fields = null, IReadOnlyList<InvoiceError>? invoices = null,
-        IReadOnlyDictionary<string, string>? context = null)
+        IReadOnlyDictionary<string, string>? context = null, int? status = null)
     {
         var response = http.Response;
         response.Clear();
-        response.StatusCode = StatusOf(code);
+        response.StatusCode = status ?? StatusOf(code);
         response.ContentType = "application/json; charset=utf-8";
         if (code == ErrorCode.Unauthenticated)
         {

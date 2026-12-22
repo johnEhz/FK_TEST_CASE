@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+**/appsettings.Local.json
+**/.env
+**/.env.*
+**/*.db
+**/*.db-wal
+**/*.db-shm
+tests/
+Dockerfile
+.dockerignore

@@ -26,6 +26,17 @@ public sealed class NegotiationService(
         return await negotiations.CancelAsync(command, (view, token) => SaveResponse(view, render, token), ct);
     }
 
+    public async Task<NegotiationView> RetryAsync(
+        string operatorId, string id, string correlationId, Func<NegotiationView, StoredResponse> render, CancellationToken ct) =>
+        await negotiations.RetryAsync(Operator(operatorId, id, correlationId), (view, token) => SaveResponse(view, render, token), ct);
+
+    public async Task<NegotiationView> CloseAsync(
+        string operatorId, string id, string correlationId, Func<NegotiationView, StoredResponse> render, CancellationToken ct) =>
+        await negotiations.CloseAsync(Operator(operatorId, id, correlationId), (view, token) => SaveResponse(view, render, token), ct);
+
+    private OperatorCommand Operator(string operatorId, string id, string correlationId) =>
+        new(ParseId(id), operatorId, clock.Now, systemClock.GetUtcNow(), correlationId);
+
     public async Task<NegotiationDetailView> GetAsync(string role, string? supplierId, string id, string correlationId, CancellationToken ct) =>
         await negotiations.GetAsync(Scope(role, supplierId), ParseId(id), clock.Now, correlationId, ct)
             ?? throw NegotiationErrors.NotFound();

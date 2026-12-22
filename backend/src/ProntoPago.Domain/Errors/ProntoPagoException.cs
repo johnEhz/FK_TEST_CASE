@@ -1,9 +1,5 @@
 namespace ProntoPago.Domain.Errors;
 
-public sealed record FieldError(string Field, string Code, string Message);
-
-public sealed record InvoiceError(string InvoiceId, string Code, string Message);
-
 /// <summary>Error de negocio o de entrada que el manejador global traduce al formato estable.</summary>
 public sealed class ProntoPagoException : Exception
 {

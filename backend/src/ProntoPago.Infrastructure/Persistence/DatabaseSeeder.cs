@@ -1,3 +1,4 @@
+using ProntoPago.Infrastructure.Persistence.Entities;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -29,16 +30,16 @@ public sealed class DatabaseSeeder(
         }
 
         var hash = hasher.Hash(password);
-        db.Payers.Add(new PayerRow { Id = "P-001", Name = "Corporación Ancla Demo S.A.", Limit = 50_000.00m });
+        db.Payers.Add(new PayerEntity { Id = "P-001", Name = "Corporación Ancla Demo S.A.", LimitCents = 5_000_000 });
         db.Suppliers.AddRange(
-            new SupplierRow { Id = "S-001", PayerId = "P-001", Name = "Proveedor Andino Demo S.A." },
-            new SupplierRow { Id = "S-002", PayerId = "P-001", Name = "Distribuciones Litoral Demo Cía. Ltda." });
+            new SupplierEntity { Id = "S-001", PayerId = "P-001", Name = "Proveedor Andino Demo S.A." },
+            new SupplierEntity { Id = "S-002", PayerId = "P-001", Name = "Distribuciones Litoral Demo Cía. Ltda." });
         await db.SaveChangesAsync(ct); // proveedores antes que usuarios y facturas (FK)
 
         db.Users.AddRange(
-            new UserRow { Id = "U-001", Email = "proveedor1@demo.test", PasswordHash = hash, Role = Roles.Supplier, SupplierId = "S-001" },
-            new UserRow { Id = "U-002", Email = "proveedor2@demo.test", PasswordHash = hash, Role = Roles.Supplier, SupplierId = "S-002" },
-            new UserRow { Id = "U-003", Email = "operador@demo.test", PasswordHash = hash, Role = Roles.Operator });
+            new UserEntity { Id = "U-001", Email = "proveedor1@demo.test", PasswordHash = hash, Role = Roles.Supplier, SupplierId = "S-001" },
+            new UserEntity { Id = "U-002", Email = "proveedor2@demo.test", PasswordHash = hash, Role = Roles.Supplier, SupplierId = "S-002" },
+            new UserEntity { Id = "U-003", Email = "operador@demo.test", PasswordHash = hash, Role = Roles.Operator });
         db.Invoices.AddRange(
             Inv("INV-001", "S-001", 10_000.00m, "2026-04-16"),
             Inv("INV-002", "S-001", 2_500.50m, "2026-04-01"),
@@ -58,7 +59,7 @@ public sealed class DatabaseSeeder(
         return true;
     }
 
-    private static InvoiceRow Inv(string id, string supplier, decimal amount, string due, string status = "AVAILABLE") => new()
+    private static InvoiceEntity Inv(string id, string supplier, decimal amount, string due, string status = "AVAILABLE") => new()
     {
         Id = id,
         SupplierId = supplier,

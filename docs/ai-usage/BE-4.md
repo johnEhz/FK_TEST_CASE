@@ -1,0 +1,8 @@
+# Uso de IA: BE-4
+
+- **Herramienta y modelo:** Kiro Crew (agente `kirocrew-worker`, rol `pp-backend-engineer`), modelo seleccionado dinámicamente por el servidor (Auto).
+- **Prompt recibido (anonimizado):** ítem BE-4 con presupuesto de 75 min: worker de desembolso con arrendamiento en base, referencia determinista, tesorería simulada de 4 modos con registro de pagos, 3 intentos con espera creciente, consulta por referencia tras timeout, consumidor idempotente, recuperación tras reinicio, RF-09, RF-10 y OpenAPI en ejecución. Instrucciones añadidas durante el trabajo: GET /credit por rol según contrato, B-04 (verificar estado antes de pagar), estructura EF Core (entidades y configuraciones por archivo, un tipo público por archivo) y aviso de la futura migración a PostgreSQL.
+- **Objetivo y contexto:** completar la línea backend sobre `feature/backend-be-3` (SQLite) respetando ADR-007, ADR-008, ADR-009 y ADR-017.
+- **Resultado:** `DisbursementWorker` y `DisbursementProcessor` (un mensaje = un intento, espera en `outbox.available_at`), `SimulatedTreasuryGateway` con `treasury_payments` único por referencia, rutas `retry` y `close`, controlador `/dev` solo con Development y `Dev:EnableHooks`, migración `Treasury`, corrección de `GET /credit`.
+- **Verificación hecha por el agente:** `dotnet build backend/ProntoPago.sln` sin advertencias; `dotnet test` de UnitTests e IntegrationTests en verde (ES-06..ES-10, consulta sin respuesta con gateway falso, reinicio a mitad de desembolso, B-04, OpenAPI/ganchos, esquema de GET /credit).
+- **Decisión del candidato:** (vacío; lo escribe el candidato al consolidar en `AI_USAGE.md`).
