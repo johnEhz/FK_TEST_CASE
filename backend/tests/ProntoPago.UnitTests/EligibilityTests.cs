@@ -15,7 +15,9 @@ public sealed class EligibilityTests
 
     [Theory]
     [InlineData(9, "TERM_TOO_SHORT")]
-    [InlineData(-2, "TERM_TOO_SHORT")]
+    [InlineData(0, "TERM_TOO_SHORT")]
+    [InlineData(-1, "INVOICE_PAST_DUE")]
+    [InlineData(-2, "INVOICE_PAST_DUE")]
     [InlineData(121, "TERM_TOO_LONG")]
     public void Evaluate_TermOutOfRange_ReportsReason(int term, string code) =>
         Assert.Equal([code], Codes("AVAILABLE", 500m, term));
@@ -25,6 +27,15 @@ public sealed class EligibilityTests
     {
         Assert.Empty(Codes("AVAILABLE", 500m, 10));
         Assert.Empty(Codes("AVAILABLE", 500m, 120));
+    }
+
+    [Fact]
+    public void Evaluate_PastDue_ReplacesTermTooShortButKeepsOtherReasons()
+    {
+        var reasons = Eligibility.Evaluate("INV-X", "AVAILABLE", 50m, -3);
+
+        Assert.Equal(["INVOICE_PAST_DUE", "AMOUNT_BELOW_MINIMUM"], reasons.Select(r => r.Code));
+        Assert.Equal("La factura ya venció.", reasons[0].Message);
     }
 
     [Fact]

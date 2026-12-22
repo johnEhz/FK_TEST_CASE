@@ -17,7 +17,12 @@ public static class Eligibility
             reasons.Add(new(invoiceId, InvoiceReasons.InActiveNegotiation, "La factura está en una negociación activa."));
         }
 
-        if (termDays < BusinessLimits.MinTermDays)
+        // Vencida (dueDate < valueDate, plazo negativo): se informa como vencida y no como plazo corto. Sigue sin ser elegible (RN-08).
+        if (termDays < 0)
+        {
+            reasons.Add(new(invoiceId, InvoiceReasons.PastDue, "La factura ya venció."));
+        }
+        else if (termDays < BusinessLimits.MinTermDays)
         {
             reasons.Add(new(invoiceId, InvoiceReasons.TermTooShort, "El plazo es menor a 10 días."));
         }
