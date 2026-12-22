@@ -5,7 +5,7 @@
 - Reloj de referencia en todos los criterios: lunes 2026-03-02 10:00 (UTC-5), fecha valor 2026-03-02, cupo 50.000,00 / reservado 0,00 / utilizado 0,00, salvo que se indique otro. Ids de datos: Anexo A. Valores del Anexo B marcados "Anexo B"; los demás son **derivados** y muestran el cálculo en `docs/requirements.md` sección 4.
 - Los códigos de error (por ejemplo `INVOICE_NOT_FOUND`) son nombres de referencia. Los códigos finales los fija el contrato de `docs/api/`; el criterio exige que cada caso sea distinguible.
 - Los criterios que dependen de un supuesto lo citan. Si el usuario no aprueba el supuesto en G1, el criterio se ajusta a la alternativa indicada en `docs/assumptions.md`.
-- SUP-03 y SUP-10 están resueltos por el usuario. Los criterios AC-082 y AC-083 dependen de SUP-21 (extensión que requiere aprobación en G1).
+- SUP-03 y SUP-10 están resueltos por el usuario. Los criterios AC-082 y AC-083 dependen de SUP-21 (extensión aprobada por el usuario, de prioridad menor).
 - Estado de verificación de todos los criterios: **no verificado** (aún no hay código). QA registra la evidencia en `docs/test-results.md`.
 
 ## 1. Cálculo (RN-01..RN-07)

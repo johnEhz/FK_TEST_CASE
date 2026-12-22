@@ -259,11 +259,11 @@ Requisitos transversales de la API (enunciado 4.1, 4.4, RN-18..RN-20):
 - **Semilla**: el Anexo A se carga con un comando.
 - **Tesorería simulada** (enunciado 4.3): ejecuta un pago con referencia, consulta estado por referencia, cuatro modos por configuración y registro persistente de pagos realmente ejecutados para comprobar que no hubo pagos dobles.
 
-### 5.1 Extensión pendiente de aprobación: límite por proveedor (SUP-21)
+### 5.1 Extensión aprobada: límite por proveedor (SUP-21)
 
 | Id | Capacidad | Actor | Reglas | Resultado observable |
 |---|---|---|---|---|
-| RF-X1 | Asignar o cambiar el límite de cupo de un proveedor | OPERATOR | RN-12, RN-18, RN-19, RN-20 | El proveedor queda con un límite propio. Confirmar exige cumplir el disponible del proveedor y el del pagador. Sin límite asignado, solo cuenta el del pagador. Se audita. No es una capacidad del enunciado: prioridad menor y solo con aprobación en G1. |
+| RF-X1 | Asignar o cambiar el límite de cupo de un proveedor | OPERATOR | RN-12, RN-18, RN-19, RN-20 | El proveedor queda con un límite propio. Confirmar exige cumplir el disponible del proveedor y el del pagador. Sin límite asignado, solo cuenta el del pagador. Se audita. No es una capacidad del enunciado: aprobada por el usuario, con prioridad menor que lo obligatorio. |
 
 ## 6. Requisitos de frontend (RF-F1..RF-F6)
 

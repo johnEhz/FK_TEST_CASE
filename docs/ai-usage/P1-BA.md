@@ -27,5 +27,6 @@ ame y description; alidate-orchestration.ps1 dio 182 comprobaciones y 0 errores
   - Qué hice: SUP-03 resuelto sin corte a mediodía (vence en el menor entre 15 min y las 00:00 UTC-5); AC-080 para que simular nunca reserve ni descuente cupo (aclaración en SUP-19); SUP-10 con la opción (b); nuevo SUP-21 y RF-X1 (límite, reservado y utilizado por proveedor, asignable por el operador) marcados como extensión que requiere aprobación, porque el enunciado no lo pide; AC-081..AC-083.
   - Interpretación mía, a confirmar por el usuario: "se les pueda asignar" se leyó como que el operador asigna un límite a cada proveedor, con reservado y utilizado derivados de sus negociaciones; sin límite asignado rige solo el cupo del pagador.
   - Verificación: script de trazabilidad (100 AC definidos, ninguno sin fila, ninguna referencia a un AC inexistente, todos los SUP citados existen) y búsqueda de rutas locales sin resultados. No se renderizaron los diagramas.
+- Cuarta interacción: el usuario respondió "Si procede, con tus recomendaciones" a SUP-21. Marqué SUP-21 y RF-X1 como aprobados en `docs/assumptions.md`, `docs/requirements.md` y `docs/acceptance-criteria.md`. Sin otros cambios.
 - Decisión del candidato: <lo completa el humano>
 - Cómo lo verificó el candidato: <lo completa el humano>

@@ -4,7 +4,7 @@
 - El enunciado dice: "Lo que no esté definido lo decide usted y lo anota como supuesto en el `README.md`". Este archivo es la fuente; el ítem de documentación de la Fase 7 los consolida en `README.md`.
 - Ningún supuesto cambia el texto ni el alcance de RN-01..RN-20 (`.kiro/steering/business-rules.md`). Los marcados **requiere aprobación** rozan el texto de una regla o un comportamiento visible y esperan la puerta G1. Si el usuario no aprueba, se aplica la "Alternativa si no se aprueba".
 - Estado: `propuesto` hasta que el usuario apruebe en G1; luego `aprobado`.
-- Decisiones del usuario (mensaje posterior a la entrega de P1-BA): SUP-04 ajustado y aprobado; SUP-05, SUP-11 y SUP-13 aprobados; SUP-03 y SUP-10 resueltos en una segunda respuesta (RN-10 al pie de la letra; cupo según la recomendación (b) más un límite por proveedor, SUP-21, que requiere aprobación).
+- Decisiones del usuario (mensaje posterior a la entrega de P1-BA): SUP-04 ajustado y aprobado; SUP-05, SUP-11 y SUP-13 aprobados; SUP-03 y SUP-10 resueltos en una segunda respuesta (RN-10 al pie de la letra; cupo según la recomendación (b) más un límite por proveedor, SUP-21, aprobado por el usuario).
 
 ## 1. Supuestos que requieren aprobación del usuario
 
@@ -16,7 +16,7 @@
 | SUP-10 | Quién ve qué del cupo compartido | **Resuelto**: opción (b) de la recomendación, con límite, reservado y utilizado por proveedor (SUP-21) |
 | SUP-11 | Rutas sin JWT: salud, ingreso y documentación; el ingreso sin `Idempotency-Key` | **Aprobado** |
 | SUP-13 | Cierre del operador bloqueado si el pago podría haberse ejecutado | **Aprobado** (pago aplicado: no se cierra) |
-| SUP-21 | Límite, reservado y utilizado por proveedor, asignable por el operador | **Requiere aprobación**: agrega una capacidad que el enunciado no pide |
+| SUP-21 | Límite, reservado y utilizado por proveedor, asignable por el operador | **Aprobado** por el usuario ("Si procede, con tus recomendaciones"). Extensión fuera del enunciado, de prioridad menor |
 
 ## 2. Supuestos
 
@@ -155,7 +155,7 @@
 - Decisión propuesta: 3 intentos por ciclo; espera creciente configurable, por defecto 1 s, 2 s y 4 s, y valores menores para pruebas; `TRANSIENT_ERROR` falla N veces con N configurable, por defecto 2 (ES-06). Un ciclo agotado pasa a `DISBURSEMENT_FAILED`.
 - Regla: RN-16, 4.3 del enunciado. Estado: propuesto.
 
-### SUP-21. Límite, reservado y utilizado por proveedor — **requiere aprobación**
+### SUP-21. Límite, reservado y utilizado por proveedor — **aprobado por el usuario**
 - Origen: respuesta del usuario a SUP-10: "quiero que se les pueda asignar un límite, reservado y utilizado". El enunciado solo define el cupo del pagador (RN-12). Esto es una extensión.
 - Interpretación: cada proveedor tiene su propio límite, reservado y utilizado.
   - Reservado y utilizado del proveedor se derivan de sus propias negociaciones, con las mismas reglas de RN-12 y RN-14 (suma del valor de las facturas). La suma por proveedor coincide con el agregado del pagador.
@@ -163,8 +163,8 @@
   - Con límite asignado, confirmar exige las dos condiciones en la misma operación atómica: valor del lote menor o igual al disponible del proveedor (límite − reservado − utilizado) y al disponible del pagador. Si falla cualquiera, error de cupo insuficiente sin efectos; el detalle indica cuál. Un límite nunca puede ser menor a reservado + utilizado del proveedor.
   - Asignar o cambiar un límite es una escritura del operador: exige `Idempotency-Key`, queda en la auditoría inmutable (RN-20) y no toca negociaciones en curso.
   - La respuesta del proveedor solo incluye lo suyo (SUP-04, SUP-10).
-- Alcance: capacidad nueva, de prioridad menor que RN-01..RN-20 y RF-01..RF-11. Se propone como extensión (`RF-X1` en `docs/requirements.md`) y se implementa solo si el usuario la aprueba en G1 y lo obligatorio está aceptado. El arquitecto decide el contrato.
-- Regla: RN-12 (sin cambiarla), RN-19, RN-20. Estado: propuesto.
+- Alcance: capacidad nueva, de prioridad menor que RN-01..RN-20 y RF-01..RF-11. Es la extensión `RF-X1` de `docs/requirements.md`. El usuario la aprobó con las recomendaciones de este supuesto (asigna el operador; sin límite asignado rige solo el cupo del pagador). Se implementa después de lo obligatorio y el arquitecto decide el contrato.
+- Regla: RN-12 (sin cambiarla), RN-19, RN-20. Estado: aprobado.
 
 ## 3. Decisiones de la sección 7 del enunciado
 
