@@ -1,1 +1,11 @@
 .row-alert { background: var(--err-bg); }
+.actions { justify-content: space-between; }
+@media (max-width: 640px) {
+  /* Móvil: cada fila pasa a tarjeta, con el rótulo de la columna antes del valor. */
+  table { min-width: 0; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  tr, td { display: block; }
+  tr { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  td { border: 0; padding: 2px 0; text-align: left; }
+  td.num { text-align: left; }
+}

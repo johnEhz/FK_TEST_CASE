@@ -28,7 +28,11 @@ bool DevHooksEnabled() => built is not null && built.Environment.IsDevelopment()
 // Cuerpos estrictos (ADR-014 punto 3): una propiedad desconocida es VALIDATION_ERROR.
 builder.Services.AddControllers()
     .ConfigureApplicationPartManager(m => m.FeatureProviders.Add(new DevControllerFeatureProvider(DevHooksEnabled)))
-    .AddJsonOptions(o => o.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)
+    .AddJsonOptions(o =>
+    {
+        o.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+        o.JsonSerializerOptions.Encoder = ApiJson.Encoder;
+    })
     .ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = ctx =>
     {
         var fields = ctx.ModelState

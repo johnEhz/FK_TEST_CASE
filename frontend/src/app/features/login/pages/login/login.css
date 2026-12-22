@@ -1,1 +1,3 @@
-:host { display: block; }
+.card { padding: 24px; }
+h1 { font-size: 1.6rem; }
+.card .btn { width: 100%; }

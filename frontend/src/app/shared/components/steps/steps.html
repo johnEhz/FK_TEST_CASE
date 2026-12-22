@@ -1,0 +1,15 @@
+<nav class="steps" aria-label="Pasos del pronto pago">
+  <ol class="segments">
+    @for (label of labels; track label; let i = $index) {
+      <li [class.done]="i + 1 < current()" [class.now]="i + 1 === current()"
+          [attr.aria-current]="i + 1 === current() ? 'step' : null">
+        <span class="step-no">Paso {{ i + 1 }}</span>
+        <span class="step-name">{{ label }}</span>
+      </li>
+    }
+  </ol>
+  <div class="compact">
+    <p class="compact-text">Paso {{ current() }} de 3: {{ labels[current() - 1] }}</p>
+    <progress class="compact-bar" max="3" [value]="current()" [attr.aria-label]="'Paso ' + current() + ' de 3'"></progress>
+  </div>
+</nav>
