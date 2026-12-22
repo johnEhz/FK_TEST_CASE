@@ -58,6 +58,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
                 ["ConnectionStrings:Default"] = ConnectionString,
                 ["Auth:SigningKey"] = SigningKey,
                 ["Auth:Password:Iterations"] = "1000",
+                ["Auth:LoginRateLimit:PermitLimit"] = "1000", // las pruebas inician sesion muchas veces; las del limite lo bajan
                 ["Seed:Password"] = Password,
                 ["Clock:Mode"] = _fake is null ? "Frozen" : "Running",
                 ["Clock:Instant"] = "2026-03-02T10:00:00-05:00",

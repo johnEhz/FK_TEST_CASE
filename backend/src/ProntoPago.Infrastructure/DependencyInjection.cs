@@ -72,6 +72,8 @@ public static class DependencyInjection
         services.AddScoped<IIdempotencyStore>(sp => sp.GetRequiredService<EfIdempotencyStore>());
         services.AddScoped<IIdempotencyScope, EfIdempotencyScope>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddOptions<LoginRateLimitOptions>().BindConfiguration("Auth:LoginRateLimit").ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton<ILoginRateLimiter, InMemoryLoginRateLimiter>();
         services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
         return services;
     }

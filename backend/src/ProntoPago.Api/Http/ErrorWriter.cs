@@ -12,6 +12,7 @@ public static class ErrorWriter
         ErrorCode.Unauthenticated => StatusCodes.Status401Unauthorized,
         ErrorCode.Forbidden or ErrorCode.RoleNotAssigned => StatusCodes.Status403Forbidden,
         ErrorCode.NotFound => StatusCodes.Status404NotFound,
+        ErrorCode.TooManyAttempts => StatusCodes.Status429TooManyRequests,
         ErrorCode.InvoicesNotEligible or ErrorCode.IdempotencyKeyReused => StatusCodes.Status422UnprocessableEntity,
         ErrorCode.InsufficientCredit or ErrorCode.QuoteExpired or ErrorCode.TransitionNotAllowed
             or ErrorCode.RequestInProgress => StatusCodes.Status409Conflict,
@@ -26,11 +27,11 @@ public static class ErrorWriter
         http.Items.TryGetValue(CorrelationMiddleware.ItemKey, out var v) && v is string s ? s : http.TraceIdentifier;
 
     public static Task WriteAsync(HttpContext http, ProntoPagoException ex) =>
-        WriteAsync(http, ex.Code, ex.Message, ex.Fields, ex.Invoices, ex.Context);
+        WriteAsync(http, ex.Code, ex.Message, ex.Fields, ex.Invoices, ex.Context, retryAfterSeconds: ex.RetryAfterSeconds);
 
     public static Task WriteAsync(HttpContext http, ErrorCode code, string message,
         IReadOnlyList<FieldError>? fields = null, IReadOnlyList<InvoiceError>? invoices = null,
-        IReadOnlyDictionary<string, string>? context = null, int? status = null)
+        IReadOnlyDictionary<string, string>? context = null, int? status = null, int? retryAfterSeconds = null)
     {
         var response = http.Response;
         response.Clear();
@@ -39,6 +40,11 @@ public static class ErrorWriter
         if (code == ErrorCode.Unauthenticated)
         {
             response.Headers.WWWAuthenticate = "Bearer"; // sin error_description: no distingue la causa
+        }
+
+        if (code == ErrorCode.TooManyAttempts)
+        {
+            response.Headers.RetryAfter = Math.Max(1, retryAfterSeconds ?? 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         if (code == ErrorCode.RequestInProgress)
