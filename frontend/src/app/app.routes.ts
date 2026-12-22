@@ -18,6 +18,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/invoices/invoices-page').then((m) => m.InvoicesPage),
   },
   {
+    path: 'quote',
+    canActivate: [authGuard],
+    data: { roles: ['SUPPLIER'] },
+    title: 'Cotización | Pronto pago',
+    loadComponent: () => import('./features/quote/quote-page').then((m) => m.QuotePage),
+  },
+  {
     path: 'credit',
     canActivate: [authGuard],
     data: { roles: ['OPERATOR'] },

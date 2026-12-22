@@ -1,6 +1,11 @@
 import { CurrencyPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
+
+import { IdempotencyKeyStore } from '../../core/http/idempotency-key.store';
+import { QuoteStore } from '../../core/negotiation/quote.store';
 
 import { DisplayError, toDisplayError } from '../../core/api/api-error';
 import { ApiService } from '../../core/api/api.service';
@@ -27,6 +32,24 @@ const STATUS_LABELS: Record<InvoiceStatus, string> = {
   imports: [CurrencyPipe, CreditPanel, ErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <div class="row-between page-head">
+      <h1>Facturas</h1>
+      <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Actualizar</button>
+    </div>
+    <!-- Solo una línea de estado y los errores se anuncian; las tablas quedan fuera (B-05). -->
+    <div aria-live="polite" class="live">
+      @if (loading()) {
+        <p>Cargando facturas…</p>
+      } @else if (error(); as e) {
+        <app-error-alert [error]="e" retryLabel="Reintentar" (retry)="load()" />
+      } @else if (invoices(); as list) {
+        <p class="meta">{{ list.items.length }} facturas cargadas. Seleccionadas: {{ selectedCount() }} de {{ max }} como máximo.</p>
+      }
+      @if (limitReached()) {
+        <p class="notice">Alcanzó el máximo de {{ max }} facturas por negociación.</p>
+      }
+    </div>
+
     <section class="card" aria-labelledby="credit-title">
       <h2 id="credit-title">Cupo</h2>
       @if (credit(); as c) {
@@ -37,24 +60,18 @@ const STATUS_LABELS: Record<InvoiceStatus, string> = {
     </section>
 
     <section class="card" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
-      <div class="row-between">
-        <h1 id="inv-title">Facturas</h1>
-        <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Actualizar</button>
-      </div>
-      <div aria-live="polite">
-        @if (loading() && !invoices()) {
-          <p>Cargando facturas…</p>
-        } @else if (error(); as e) {
-          <app-error-alert [error]="e" retryLabel="Reintentar" (retry)="load()" />
-        } @else if (invoices(); as list) {
+      <h2 id="inv-title">Sus facturas</h2>
+      <div>
+        @if (invoices(); as list) {
           @if (list.items.length === 0) {
             <p>No tiene facturas.</p>
           } @else {
+            <p class="meta">Fecha valor: {{ list.valueDate }}.</p>
             <p class="meta">Fecha valor: {{ list.valueDate }}. Seleccionadas: {{ selectedCount() }} de {{ max }} como máximo.</p>
             @if (limitReached()) {
               <p class="notice">Alcanzó el máximo de {{ max }} facturas por negociación.</p>
             }
-            <div class="table-wrap">
+            <div class="table-wrap" role="region" tabindex="0" aria-label="Facturas (desplazable)">
               <table>
                 <caption class="visually-hidden">Facturas del proveedor</caption>
                 <thead>
@@ -100,7 +117,18 @@ const STATUS_LABELS: Record<InvoiceStatus, string> = {
                 </tbody>
               </table>
             </div>
+            <div class="actions">
+              <button type="button" class="btn btn-primary" (click)="simulate()"
+                      [disabled]="simulating() || selectedCount() === 0" [attr.aria-busy]="simulating()">
+                {{ simulating() ? 'Simulando…' : 'Simular' }}
+              </button>
+            </div>
           }
+        }
+      </div>
+      <div aria-live="polite" class="live">
+        @if (simError(); as e) {
+          <app-error-alert [error]="e" />
         }
       </div>
     </section>
@@ -108,6 +136,11 @@ const STATUS_LABELS: Record<InvoiceStatus, string> = {
 })
 export class InvoicesPage implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly keys = inject(IdempotencyKeyStore);
+  private readonly quotes = inject(QuoteStore);
+  private readonly router = inject(Router);
+  readonly simulating = signal(false);
+  readonly simError = signal<DisplayError | null>(null);
   readonly max = MAX_SELECTION;
   readonly invoices = signal<InvoiceList | null>(null);
   readonly credit = signal<CreditView | null>(null);
@@ -157,5 +190,28 @@ export class InvoicesPage implements OnInit {
 
   statusLabel(s: InvoiceStatus): string {
     return STATUS_LABELS[s] ?? s;
+  }
+
+  /** Envía solo los ids elegidos (RN-19). El backend calcula y valida todo (RF-F3). */
+  simulate(): void {
+    if (this.simulating() || this.selectedCount() === 0) return;
+    const ids = [...this.selected()].sort();
+    // Mismo lote tras una falla de red: misma clave. Con respuesta del servidor, el intento termina.
+    const intent = 'simulate:' + ids.join(',');
+    this.simulating.set(true);
+    this.simError.set(null);
+    this.api.simulate(ids, intent).subscribe({
+      next: (quote) => {
+        this.keys.clear(intent);
+        this.quotes.save(quote, Date.now());
+        this.simulating.set(false);
+        void this.router.navigate(['/quote']);
+      },
+      error: (err: unknown) => {
+        if (!(err instanceof HttpErrorResponse) || err.status !== 0) this.keys.clear(intent);
+        this.simError.set(toDisplayError(err));
+        this.simulating.set(false);
+      },
+    });
   }
 }
