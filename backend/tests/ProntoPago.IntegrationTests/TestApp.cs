@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -106,7 +106,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
 
 public sealed record EchoRequest([Required] string Name);
 
-/// <summary>Escritura de prueba bajo /api/v1 para ejercitar el middleware de idempotencia. Cuenta cuÃ¡ntas veces se ejecuta el efecto.</summary>
+/// <summary>Escritura de prueba bajo /api/v1 para ejercitar el middleware de idempotencia. Cuenta cuántas veces se ejecuta el efecto.</summary>
 [ApiController]
 [Route("api/v1/test")]
 public sealed class TestEchoController : ControllerBase

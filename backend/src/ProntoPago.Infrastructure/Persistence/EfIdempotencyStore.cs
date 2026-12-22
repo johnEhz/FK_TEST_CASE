@@ -66,7 +66,7 @@ public sealed class EfIdempotencyStore(AppDbContext db) : IIdempotencyStore
     }
 }
 
-/// <summary>Guarda la respuesta usando el mismo DbContext (y por tanto la misma transacción) que los efectos.</summary>
+/// <summary>Guarda la respuesta usando el mismo DbContext (y por tanto la misma transacciÃ³n) que los efectos.</summary>
 public sealed class EfIdempotencyScope(EfIdempotencyStore store) : IIdempotencyScope
 {
     private string? _caller;

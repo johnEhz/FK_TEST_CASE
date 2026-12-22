@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -69,7 +69,7 @@ public sealed class BusinessTests : IDisposable
     [Fact]
     public async Task Invoices_OnNonBusinessDay_UsesNextBusinessDayAsValueDate()
     {
-        using var app = new TestApp(extra: new() { ["Clock:Instant"] = "2026-03-07T10:00:00-05:00" }); // sÃ¡bado; lunes 9 festivo
+        using var app = new TestApp(extra: new() { ["Clock:Instant"] = "2026-03-07T10:00:00-05:00" }); // sábado; lunes 9 festivo
         var client = await app.ClientAsync("proveedor1@demo.test");
 
         var json = await Json(await client.GetAsync("/api/v1/invoices"));
@@ -108,7 +108,7 @@ public sealed class BusinessTests : IDisposable
         Assert.Equal("64.50", totals.GetProperty("commission").GetString());
         Assert.Equal("12485.50", totals.GetProperty("net").GetString());
 
-        // RN-10: sin reserva. Facturas disponibles, cupo igual, Ã­tems inactivos, una fila de auditorÃ­a.
+        // RN-10: sin reserva. Facturas disponibles, cupo igual, ítems inactivos, una fila de auditoría.
         Assert.Equal(0, Scalar("SELECT COUNT(*) FROM invoices WHERE status = 'RESERVED'"));
         Assert.Equal(0, Scalar("SELECT SUM(reserved_cents) FROM payers"));
         Assert.Equal(3, Scalar("SELECT COUNT(*) FROM negotiation_items WHERE is_active = 0"));
@@ -248,8 +248,8 @@ public sealed class BusinessTests : IDisposable
     [Fact]
     public async Task Simulate_ResponseSavedInSameTransaction_SurvivesMiddlewareCompletionFailure()
     {
-        // A-01: el middleware no puede guardar la respuesta (simula una caÃ­da tras el commit);
-        // la fila ya estÃ¡ COMPLETED porque se guardÃ³ dentro de la transacciÃ³n de los efectos.
+        // A-01: el middleware no puede guardar la respuesta (simula una caída tras el commit);
+        // la fila ya está COMPLETED porque se guardó dentro de la transacción de los efectos.
         using var app = new TestApp(configure: s =>
             s.AddScoped<IIdempotencyStore>(sp => new CompletionDroppedStore(sp.GetRequiredService<ProntoPago.Infrastructure.Persistence.EfIdempotencyStore>())));
         var client = await app.ClientAsync("proveedor1@demo.test");
@@ -370,7 +370,7 @@ public sealed class BusinessTests : IDisposable
         Assert.Equal("http://localhost:4200", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
     }
 
-    /// <summary>Descarta la finalizaciÃ³n del middleware para probar que la respuesta ya se guardÃ³ con los efectos.</summary>
+    /// <summary>Descarta la finalización del middleware para probar que la respuesta ya se guardó con los efectos.</summary>
     private sealed class CompletionDroppedStore(ProntoPago.Infrastructure.Persistence.EfIdempotencyStore inner) : IIdempotencyStore
     {
         public Task<bool> TryBeginAsync(string callerId, string key, string requestHash, string correlationId,

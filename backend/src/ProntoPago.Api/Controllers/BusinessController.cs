@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -56,7 +56,7 @@ public sealed class BusinessController(
     IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json) : ControllerBase
 {
     private string SupplierId => User.FindFirst("supplier_id")?.Value
-        ?? throw new ProntoPagoException(ErrorCode.Forbidden, "No tiene permiso para esta operaciÃ³n.");
+        ?? throw new ProntoPagoException(ErrorCode.Forbidden, "No tiene permiso para esta operación.");
 
     /// <summary>RF-01.</summary>
     [HttpGet("invoices")]
@@ -69,7 +69,7 @@ public sealed class BusinessController(
             i.Reasons.Select(x => new InvoiceReasonDto(x.Code, x.Message)).ToList())).ToList());
     }
 
-    /// <summary>RF-02. Crea la cotizaciÃ³n en QUOTED. No reserva cupo ni facturas.</summary>
+    /// <summary>RF-02. Crea la cotización en QUOTED. No reserva cupo ni facturas.</summary>
     [HttpPost("negotiations/simulate")]
     [Authorize(Roles = Roles.Supplier)]
     [ProducesResponseType(typeof(NegotiationDto), StatusCodes.Status201Created)]

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using ProntoPago.Application.Ports;
 
@@ -70,7 +70,7 @@ public sealed class EfNegotiationStore(AppDbContext db) : INegotiationStore
             ToStatus = "QUOTED",
             Actor = actor,
             OccurredAt = q.CreatedAt.ToUnixTimeMilliseconds(),
-            Note = "CotizaciÃ³n creada",
+            Note = "Cotización creada",
             CorrelationId = correlationId,
         });
         await db.SaveChangesAsync(ct);

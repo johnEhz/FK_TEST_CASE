@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +17,7 @@ namespace ProntoPago.Infrastructure;
 
 public static class DependencyInjection
 {
-    /// <summary>La configuraciÃ³n se lee de forma diferida (al resolver), asÃ­ las pruebas pueden sobrescribirla.</summary>
+    /// <summary>La configuración se lee de forma diferida (al resolver), así las pruebas pueden sobrescribirla.</summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System); // reloj del sistema (ADR-004 punto 1)
