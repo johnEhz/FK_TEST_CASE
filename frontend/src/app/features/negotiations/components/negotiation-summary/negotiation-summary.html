@@ -1,5 +1,5 @@
 <p class="meta">
-  Estado: <strong>{{ detail().status | negotiationStatus }}</strong>. Proveedor: {{ detail().supplierId }}.
+  Estado: <span class="badge" [attr.data-status]="detail().status">{{ detail().status | negotiationStatus }}</span>. Proveedor: {{ detail().supplierId }}.
   Fecha valor: {{ detail().valueDate }}.
   @if (detail().paymentReference) { Referencia de pago: <code>{{ detail().paymentReference }}</code>. }
 </p>

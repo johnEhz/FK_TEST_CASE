@@ -19,7 +19,7 @@
         <tr [class.row-alert]="n.status === 'DISBURSEMENT_FAILED'">
           <td>{{ n.createdAt | businessDate: 'yyyy-MM-dd HH:mm' }}</td>
           <td>
-            <span class="badge">{{ n.status | negotiationStatus }}</span>
+            <span class="badge" [attr.data-status]="n.status">{{ n.status | negotiationStatus }}</span>
             @if (n.status === 'DISBURSEMENT_FAILED' && isOperator()) {
               <span class="strong"> · Requiere atención</span>
             }
