@@ -10,8 +10,18 @@ namespace ProntoPago.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/negotiations")]
-public sealed class NegotiationsController(NegotiationService negotiations, ApiResponder responder) : ControllerBase
+public sealed class NegotiationsController(
+    NegotiationService negotiations, SimulateService simulate, ApiResponder responder) : ControllerBase
 {
+    /// <summary>RF-02. Crea la cotización en QUOTED. No reserva cupo ni facturas.</summary>
+    [HttpPost("simulate")]
+    [Authorize(Roles = Roles.Supplier)]
+    [ProducesResponseType<NegotiationDto>(StatusCodes.Status201Created)]
+    public Task<IActionResult> Simulate(SimulateRequest request, CancellationToken ct) =>
+        responder.StoredAsync<Quote, NegotiationDto>(StatusCodes.Status201Created,
+            render => simulate.SimulateAsync(User.RequiredSupplierId(), request.InvoiceIds!, HttpContext.CorrelationId(), render, ct),
+            NegotiationDtoMapper.ToDto);
+
     /// <summary>RF-03. Responde sin esperar el desembolso.</summary>
     [HttpPost("{negotiationId}/confirm")]
     [Authorize(Roles = Roles.Supplier)]
@@ -59,9 +69,9 @@ public sealed class NegotiationsController(NegotiationService negotiations, ApiR
     /// <summary>RF-05 y RF-08: el alcance lo fija el rol.</summary>
     [HttpGet]
     [Authorize(Roles = $"{Roles.Supplier},{Roles.Operator}")]
-    [ProducesResponseType<NegotiationPageDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PagedResponse<NegotiationSummaryDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
-        [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        [FromQuery] string? status, [FromQuery] PaginationQuery paging, CancellationToken ct) =>
         responder.Ok(NegotiationDtoMapper.ToPage(
-            await negotiations.ListAsync(User.Role(), User.SupplierId(), status, page, pageSize, HttpContext.CorrelationId(), ct)));
+            await negotiations.ListAsync(User.Role(), User.SupplierId(), status, paging.Page, paging.PageSize, HttpContext.CorrelationId(), ct)));
 }
