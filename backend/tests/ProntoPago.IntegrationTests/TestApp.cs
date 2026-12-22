@@ -26,9 +26,12 @@ public sealed class TestApp : WebApplicationFactory<Program>
     private readonly FakeTimeProvider? _fake;
     private readonly Dictionary<string, string?> _extra;
     private readonly Action<IServiceCollection>? _configure;
+    private readonly string _environment;
 
-    public TestApp(FakeTimeProvider? fake = null, Dictionary<string, string?>? extra = null, Action<IServiceCollection>? configure = null)
+    public TestApp(FakeTimeProvider? fake = null, Dictionary<string, string?>? extra = null, Action<IServiceCollection>? configure = null,
+        string environment = "Testing")
     {
+        _environment = environment;
         _configure = configure;
         _fake = fake;
         _extra = extra ?? [];
@@ -40,7 +43,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(_environment);
         builder.ConfigureAppConfiguration((_, cfg) =>
         {
             var values = new Dictionary<string, string?>
@@ -52,6 +55,8 @@ public sealed class TestApp : WebApplicationFactory<Program>
                 ["Clock:Mode"] = _fake is null ? "Frozen" : "Running",
                 ["Clock:Instant"] = "2026-03-02T10:00:00-05:00",
                 ["Cors:AllowedOrigins:0"] = "http://localhost:4200",
+                ["Worker:Enabled"] = "false", // las pruebas de desembolso lo activan; el resto observa CONFIRMED
+                ["Worker:PollMilliseconds"] = "20",
             };
             foreach (var (k, v) in _extra)
             {
