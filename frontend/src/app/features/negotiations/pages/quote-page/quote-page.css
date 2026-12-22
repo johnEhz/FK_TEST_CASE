@@ -13,7 +13,8 @@
 .quote-totals { grid-area: totals; }
 .quote-actions { grid-area: actions; }
 .quote-live { grid-area: live; }
-@media (max-width: 860px) {
+/* R-01: con el menú lateral, a 1280 px la tabla no cabe junto al resumen; el neto debe verse entero. */
+@media (max-width: 1500px) {
   .quote-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'title' 'notice' 'meta' 'items' 'totals' 'actions' 'live';
