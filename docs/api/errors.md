@@ -35,7 +35,7 @@ Los 11 tipos que exige el enunciado (sección 4.1) más uno para lo inesperado.
 
 | # | Código | HTTP | Cuándo ocurre | Escenario que lo prueba |
 |---|---|---|---|---|
-| 1 | `VALIDATION_ERROR` | 400 | Cuerpo mal formado o con propiedades desconocidas (por ejemplo `amount`, `rate`, `status`, `role`, `supplierId`; se rechazan con `JsonUnmappedMemberHandling.Disallow`), lote vacío o de más de 50 ids, id vacío, `page` o `pageSize` fuera de rango, clave con formato inválido, límite de proveedor menor que reservado + utilizado, modo de tesorería desconocido. | ES-02 (lote sin ids), AC de validación |
+| 1 | `VALIDATION_ERROR` | 400 | Cuerpo mal formado o con propiedades desconocidas (por ejemplo `amount`, `rate`, `status`, `role`, `supplierId`; se rechazan salvo `role` en login y switch-role (ADR-021); con `JsonUnmappedMemberHandling.Disallow`), lote vacío o de más de 50 ids, id vacío, `page` o `pageSize` fuera de rango, clave con formato inválido, límite de proveedor menor que reservado + utilizado, modo de tesorería desconocido. | ES-02 (lote sin ids), AC de validación |
 | 2 | `UNAUTHENTICATED` | 401 | Sin `Authorization`, token vencido, token alterado, firma o emisor inválidos, credencial de login incorrecta. Mismo cuerpo en todos los casos, sin pista de la causa. Lleva `WWW-Authenticate: Bearer`. | ES-11 (b) y (c) |
 | 3 | `FORBIDDEN` | 403 | Token válido con un rol que no puede usar la ruta. Se decide antes de mirar el recurso, así que no revela si existe. | ES-10 (c) |
 | 4 | `NOT_FOUND` | 404 | El recurso no existe **o** es de otro proveedor. Código, mensaje, forma y estado idénticos en ambos casos. También es el motivo por factura de un id ajeno o inexistente dentro de un lote. | ES-11 (a), ES-02 |
@@ -47,6 +47,7 @@ Los 11 tipos que exige el enunciado (sección 4.1) más uno para lo inesperado.
 | 10 | `IDEMPOTENCY_KEY_REUSED` | 422 | La misma clave del mismo llamador con otro método, ruta o cuerpo. Sin efectos. | ES-04 |
 | 11 | `REQUEST_IN_PROGRESS` | 409 | La solicitud idéntica anterior sigue ejecutándose y no terminó dentro de la espera acotada (5 s). Lleva `Retry-After: 1`. Sin efectos. | ES-03 (paralelas) |
 | 12 | `INTERNAL_ERROR` | 500 | Error inesperado. Mensaje genérico. El detalle queda solo en logs, con el `correlationId`. La clave de idempotencia se libera. | n/a |
+| 13 | `ROLE_NOT_ASSIGNED` | 403 | Solo en `POST /auth/login` y `POST /auth/switch-role` (ADR-021): el usuario ya está autenticado y pide un `role` que no tiene. En login se evalúa **después** de verificar la credencial, así que no revela nada a quien no se autenticó. Distinto de `FORBIDDEN` (rol del token que no puede usar la ruta). No emite token. | ADR-021 |
 
 ### 2.1 Motivos por factura (`invoices[].code`)
 
