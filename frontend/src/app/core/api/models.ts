@@ -26,7 +26,8 @@ export type InvoiceReasonCode =
   | 'TERM_TOO_SHORT'
   | 'TERM_TOO_LONG'
   | 'AMOUNT_BELOW_MINIMUM'
-  | 'DUPLICATE_IN_BATCH';
+  | 'DUPLICATE_IN_BATCH'
+  | 'INVOICE_PAST_DUE';
 
 export interface FieldError {
   field: string;
@@ -101,6 +102,10 @@ export interface Invoice {
 export interface InvoiceList {
   valueDate: string;
   items: Invoice[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
 }
 
 export interface PayerCredit {

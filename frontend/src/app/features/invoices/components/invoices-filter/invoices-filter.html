@@ -1,0 +1,5 @@
+<app-select-field label="Filtrar por estado" [options]="options" [value]="status() ?? ''" (valueChange)="statusChange.emit($event)" />
+<label class="check" for="eligible-only">
+  <input id="eligible-only" type="checkbox" [checked]="eligibleOnly()" (change)="eligibleChange.emit($any($event.target).checked)" />
+  Solo elegibles
+</label>

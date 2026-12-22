@@ -11,17 +11,27 @@
       </span>
       <span class="inv-id">
         <strong>{{ inv.id }}</strong>
-        <span class="muted">{{ inv.termDays ?? '-' }} días · {{ inv.status | invoiceStatus }}</span>
+        <span class="muted small">{{ inv.status | invoiceStatus }}</span>
       </span>
-      <span class="inv-due"><span class="muted">Vence</span> {{ inv.dueDate }}</span>
+      <span class="inv-state">
+        @if (inv | invoiceBadge; as b) {
+          <span class="pill" [attr.data-tone]="b.tone">{{ b.label }}</span>
+        }
+        @if (!inv.eligible && inv.ineligibleReasons.length > 0) {
+          <app-tooltip [tipId]="'why-' + inv.id" label="Ver motivos de la factura {{ inv.id }}">
+            <ul class="reasons">
+              @for (r of inv.ineligibleReasons; track r.code) {
+                <li>{{ r | ineligibleReason }}</li>
+              }
+            </ul>
+          </app-tooltip>
+        }
+      </span>
+      <span class="inv-due">
+        <span><span class="muted">Vence</span> {{ inv.dueDate }}</span>
+        <span class="muted small">{{ inv.termDays | term }}</span>
+      </span>
       <span class="inv-amount num">{{ inv.amount | currency: 'USD' }}</span>
-      @if (!inv.eligible) {
-        <ul class="reasons inv-why" [id]="'why-' + inv.id">
-          @for (r of inv.ineligibleReasons; track r.code) {
-            <li>{{ r | ineligibleReason }}</li>
-          }
-        </ul>
-      }
     </li>
   }
 </ul>

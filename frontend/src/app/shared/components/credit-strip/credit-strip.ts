@@ -2,6 +2,7 @@ import { CurrencyPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import { CreditView, Money } from '../../../core/api/models';
+import { Spinner } from '../spinner/spinner';
 
 interface Bar {
   used: Money;
@@ -16,7 +17,7 @@ interface Bar {
  */
 @Component({
   selector: 'app-credit-strip',
-  imports: [CurrencyPipe],
+  imports: [CurrencyPipe, Spinner],
   templateUrl: './credit-strip.html',
   styleUrl: './credit-strip.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
