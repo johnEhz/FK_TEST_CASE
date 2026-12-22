@@ -31,7 +31,7 @@ public sealed class DevController(DevHooksService hooks, IClock clock, ApiRespon
     }
 
     [HttpGet("treasury/payments")]
-    [ProducesResponseType<TreasuryPaymentListDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ListResponse<TreasuryPaymentDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Payments(CancellationToken ct) =>
         responder.Ok(DevDtoMapper.ToDto(await hooks.ListPaymentsAsync(ct), clock.Now.Offset));
 
