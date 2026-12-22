@@ -19,6 +19,12 @@ const page: NegotiationPage = {
   page: 1, pageSize: 20, totalItems: 1, totalPages: 1,
 };
 
+/** Sobre PagedResponse (ADR-020): lista en data, paginación en meta. */
+const envPage = (p: NegotiationPage) => ({
+  data: p.items,
+  meta: { correlationId: 'corr-ok', page: p.page, pageSize: p.pageSize, totalItems: p.totalItems, totalPages: p.totalPages },
+});
+
 describe('NegotiationsPage', () => {
   let ctrl: HttpTestingController;
 
@@ -44,7 +50,7 @@ describe('NegotiationsPage', () => {
     const f = setup('OPERATOR');
     const req = ctrl.expectOne((r) => r.url === LIST);
     expect(req.request.params.get('page')).toBe('1');
-    req.flush(page);
+    req.flush(envPage(page));
     f.detectChanges();
     expect(text(f)).toContain('Todas las negociaciones');
     expect(text(f)).toContain('S-002');
@@ -55,7 +61,7 @@ describe('NegotiationsPage', () => {
 
   it('Proveedor_NoVeColumnaProveedorNiAvisoDeOperador', () => {
     const f = setup('SUPPLIER');
-    ctrl.expectOne((r) => r.url === LIST).flush(page);
+    ctrl.expectOne((r) => r.url === LIST).flush(envPage(page));
     f.detectChanges();
     expect(text(f)).toContain('Mis negociaciones');
     expect(text(f)).not.toContain('S-002');
@@ -64,7 +70,7 @@ describe('NegotiationsPage', () => {
 
   it('Vacio_MuestraMensaje', () => {
     const f = setup('SUPPLIER');
-    ctrl.expectOne((r) => r.url === LIST).flush({ ...page, items: [], totalItems: 0, totalPages: 0 });
+    ctrl.expectOne((r) => r.url === LIST).flush(envPage({ ...page, items: [], totalItems: 0, totalPages: 0 }));
     f.detectChanges();
     expect(text(f)).toContain('No hay negociaciones');
   });
@@ -79,7 +85,7 @@ describe('NegotiationsPage', () => {
 
   it('FiltroPorEstado_PideLaPaginaUnoConEseEstado', () => {
     const f = setup('OPERATOR');
-    ctrl.expectOne((r) => r.url === LIST).flush(page);
+    ctrl.expectOne((r) => r.url === LIST).flush(envPage(page));
     f.componentInstance.setStatus('DISBURSEMENT_FAILED');
     const req = ctrl.expectOne((r) => r.url === LIST);
     expect(req.request.params.get('status')).toBe('DISBURSEMENT_FAILED');
