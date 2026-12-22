@@ -77,4 +77,12 @@ describe('SelectField', () => {
     fixture.detectChanges();
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
   });
-});
+ it('ariaControls_SoloExisteConLaListaAbierta', () => {
+    expect(trigger().hasAttribute('aria-controls')).toBe(false);
+    trigger().click();
+    fixture.detectChanges();
+    const list = el().querySelector('[role="listbox"]')!;
+    expect(trigger().getAttribute('aria-controls')).toBe(list.id);
+    key('Escape');
+    expect(trigger().hasAttribute('aria-controls')).toBe(false);
+  });});

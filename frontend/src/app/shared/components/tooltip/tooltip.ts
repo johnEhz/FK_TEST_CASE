@@ -28,6 +28,8 @@ export class Tooltip {
   readonly tipId = input(`tip-${nextId++}`);
 
   readonly open = signal(false);
+  /** true cuando un clic dejo el panel fijo (ya no depende de hover ni foco). */
+  private pinned = false;
   /** Desplazamiento horizontal (px) que mantiene el panel dentro de la ventana. */
   readonly shift = signal(0);
 
@@ -39,15 +41,24 @@ export class Tooltip {
 
   close(): void {
     this.open.set(false);
+    this.pinned = false;
     this.shift.set(0);
   }
 
-  /** Toque o clic: alterna (en pantallas táctiles no hay hover). */
+  /**
+   * Clic o toque. Si el panel ya se abrio por hover o foco, el primer clic lo deja fijo y no lo cierra;
+   * el siguiente clic lo cierra. Asi el toque en pantallas tactiles (foco y luego clic) no lo cierra al instante.
+   */
   toggle(): void {
-    if (this.open()) this.close();
-    else this.show();
+    if (!this.open()) {
+      this.show();
+      this.pinned = true;
+    } else if (!this.pinned) {
+      this.pinned = true;
+    } else {
+      this.close();
+    }
   }
-
   onDocumentClick(ev: Event): void {
     if (this.open() && !this.host.nativeElement.contains(ev.target as Node)) this.close();
   }
