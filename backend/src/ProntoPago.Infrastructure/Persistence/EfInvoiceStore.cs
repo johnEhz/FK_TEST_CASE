@@ -8,30 +8,29 @@ namespace ProntoPago.Infrastructure.Persistence;
 public sealed class EfInvoiceStore(AppDbContext db) : IInvoiceStore
 {
     /// <summary>
-    /// El proveedor del token filtra primero. "Elegible" (RN-08) se expresa en LINQ con los limites de BusinessLimits: AVAILABLE,
-    /// vencimiento entre valueDate + 10 y + 120 dias (plazo 10..120) y valor >= 100,00. Eligibility.Evaluate sigue dando los motivos.
+    /// El proveedor del token filtra primero. El filtro por estado visible (ADR-024) es el mismo predicado que
+    /// <see cref="InvoiceDisplay.Compute"/>, escrito en LINQ con los limites de BusinessLimits: plazo 10..120 es vencimiento entre
+    /// valueDate + 10 y + 120 dias. Eligibility.Evaluate sigue dando los motivos.
     /// </summary>
     public async Task<PageView<InvoiceData>> PageAsync(InvoiceFilter filter, int page, int pageSize, CancellationToken ct)
     {
-        var minDue = filter.ValueDate.AddDays(BusinessLimits.MinTermDays);
-        var maxDue = filter.ValueDate.AddDays(BusinessLimits.MaxTermDays);
+        var valueDate = filter.ValueDate;
+        var minDue = valueDate.AddDays(BusinessLimits.MinTermDays);
+        var maxDue = valueDate.AddDays(BusinessLimits.MaxTermDays);
         var query = db.Invoices.AsNoTracking().Where(i => i.SupplierId == filter.SupplierId);
-        if (filter.Status is not null)
+        query = filter.DisplayStatus switch
         {
-            query = query.Where(i => i.Status == filter.Status);
-        }
-
-        if (filter.Eligible is true)
-        {
-            query = query.Where(i => i.Status == InvoiceStatuses.Available && i.DueDate >= minDue && i.DueDate <= maxDue
-                && i.Amount >= BusinessLimits.MinAmount);
-        }
-        else if (filter.Eligible is false)
-        {
-            query = query.Where(i => !(i.Status == InvoiceStatuses.Available && i.DueDate >= minDue && i.DueDate <= maxDue
-                && i.Amount >= BusinessLimits.MinAmount));
-        }
-
+            null => query,
+            InvoiceDisplayStatuses.Negotiated => query.Where(i => i.Status == InvoiceStatuses.Negotiated),
+            InvoiceDisplayStatuses.Reserved => query.Where(i => i.Status == InvoiceStatuses.Reserved),
+            InvoiceDisplayStatuses.Blocked => query.Where(i => i.Status == InvoiceStatuses.Blocked),
+            InvoiceDisplayStatuses.PastDue => query.Where(i => i.Status == InvoiceStatuses.Available && i.DueDate < valueDate),
+            InvoiceDisplayStatuses.Eligible => query.Where(i => i.Status == InvoiceStatuses.Available
+                && i.DueDate >= minDue && i.DueDate <= maxDue && i.Amount >= BusinessLimits.MinAmount),
+            InvoiceDisplayStatuses.NotEligible => query.Where(i => i.Status == InvoiceStatuses.Available && i.DueDate >= valueDate
+                && !(i.DueDate >= minDue && i.DueDate <= maxDue && i.Amount >= BusinessLimits.MinAmount)),
+            _ => throw new ArgumentOutOfRangeException(nameof(filter), filter.DisplayStatus, "Estado visible desconocido."),
+        };
         var total = await query.CountAsync(ct);
         var rows = await query.OrderBy(i => i.DueDate).ThenBy(i => i.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
