@@ -1,0 +1,67 @@
+import { Component } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+
+import { Tooltip } from './tooltip';
+
+@Component({
+  imports: [Tooltip],
+  template: `<app-tooltip label="Motivos" tipId="why-1"><ul><li>El plazo es menor a 10 días.</li></ul></app-tooltip>`,
+})
+class Host {}
+
+describe('Tooltip', () => {
+  let fixture: ComponentFixture<Host>;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const btn = () => el().querySelector<HTMLButtonElement>('.info')!;
+  const tip = () => el().querySelector<HTMLElement>('[role="tooltip"]')!;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({ imports: [Host] }).compileComponents();
+    fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+  });
+
+  it('render_Cerrado_AsociaElPanelConAriaDescribedby', () => {
+    expect(btn().getAttribute('aria-describedby')).toBe('why-1');
+    expect(tip().id).toBe('why-1');
+    expect(tip().classList.contains('open')).toBe(false);
+    expect(tip().textContent).toContain('El plazo es menor a 10 días.');
+  });
+
+  it('foco_AbreYBlurCierra', () => {
+    btn().dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(tip().classList.contains('open')).toBe(true);
+    btn().dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(tip().classList.contains('open')).toBe(false);
+  });
+
+  it('teclado_Escape_CierraElPanelAbierto', () => {
+    btn().click();
+    fixture.detectChanges();
+    expect(btn().getAttribute('aria-expanded')).toBe('true');
+    btn().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(btn().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('hover_EntraAbreYSalirCierra', () => {
+    const host = el().querySelector('app-tooltip')!;
+    host.dispatchEvent(new Event('mouseenter'));
+    fixture.detectChanges();
+    expect(tip().classList.contains('open')).toBe(true);
+    host.dispatchEvent(new Event('mouseleave'));
+    fixture.detectChanges();
+    expect(tip().classList.contains('open')).toBe(false);
+  });
+
+  it('toque_ClicAlternaYClicFueraCierra', () => {
+    btn().click();
+    fixture.detectChanges();
+    expect(tip().classList.contains('open')).toBe(true);
+    document.body.click();
+    fixture.detectChanges();
+    expect(tip().classList.contains('open')).toBe(false);
+  });
+});

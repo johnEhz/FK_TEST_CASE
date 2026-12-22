@@ -1,0 +1,13 @@
+:host { position: relative; display: inline-flex; vertical-align: middle; }
+.info { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--muted); background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
+.info:hover { color: var(--deep); background: var(--primary-soft); }
+.info svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tip {
+  position: absolute; z-index: 50; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(280px, calc(100vw - 16px));
+  padding: 10px 12px; font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; color: #fff; background: var(--deep); border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(11, 61, 46, 0.3); visibility: hidden; opacity: 0; transition: opacity 0.12s;
+}
+.tip.open { visibility: visible; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .tip { transition: none; }
+}
