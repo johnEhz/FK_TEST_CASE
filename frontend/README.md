@@ -1,11 +1,11 @@
-# Frontend de Pronto pago (Angular 21)
+﻿# Frontend de Pronto pago (Angular 21)
 
 Cliente de la API de `docs/api/`. No calcula dinero: muestra los valores del backend con `CurrencyPipe` USD.
 
 ## Comandos (desde `frontend/`)
 
 ```powershell
-npm install        # .npmrc usa legacy-peer-deps
+npm ci             # sin legacy-peer-deps; el lock está completo
 npx ng build
 npx ng test --watch=false   # Vitest con jsdom, sin navegador
 npx ng serve       # http://localhost:4200 (la API en http://localhost:5080)

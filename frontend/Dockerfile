@@ -1,7 +1,7 @@
 # Etapa 1: compilar la SPA de Angular (producción).
 FROM node:22-alpine AS build
 WORKDIR /app
-COPY package.json package-lock.json .npmrc ./
+COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npx ng build --configuration production
