@@ -1,4 +1,4 @@
-import { NegotiationAction } from './negotiation-action';
+import { NegotiationAction } from '../../components/negotiation-actions/negotiation-action';
 
 export const ACTION_TEXTS: Record<NegotiationAction, { title: string; detail: string; confirm: string; success: string }> = {
   cancel: {

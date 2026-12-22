@@ -23,7 +23,7 @@ describe('QuoteActions', () => {
     fixture.detectChanges();
     const b = el().querySelector<HTMLButtonElement>('button')!;
     expect(b.disabled).toBe(true);
-    expect(b.textContent).toContain('Confirmando.');
+    expect(b.textContent).toContain('Confirmando…');
   });
 
   it('click_Invalida_OfreceSimularDeNuevo', () => {
