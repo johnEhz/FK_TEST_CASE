@@ -14,10 +14,11 @@ namespace ProntoPago.Infrastructure.Dev;
 
 /// <summary>Operaciones de los ganchos de desarrollo (ADR-014 punto 10). Solo las expone el controlador /dev.</summary>
 public sealed class DevHooksService(
-    AppDbContext db, DevSettings settings, SimulatedTreasuryGateway treasury, IClock clock, TimeProvider system, WorkerGate gate, IServiceScopeFactory scopes)
+    AppDbContext db, DevSettings settings, SimulatedTreasuryGateway treasury, IClock clock, TimeProvider system, WorkerGate gate, IServiceScopeFactory scopes,
+    ICorrelationContext correlation)
 {
     /// <summary>Publica de nuevo el mensaje de desembolso del ciclo vigente (ES-09). Devuelve el id del mensaje o NOT_FOUND.</summary>
-    public async Task<string> RepublishAsync(string rawNegotiationId, string correlationId, CancellationToken ct)
+    public async Task<string> RepublishAsync(string rawNegotiationId, CancellationToken ct)
     {
         var negotiationId = Guid.TryParse(rawNegotiationId, out var guid) ? guid.ToString("D") : null;
         var cycle = negotiationId is null ? null : await db.Negotiations.AsNoTracking().Where(n => n.Id == negotiationId)
@@ -32,7 +33,7 @@ public sealed class DevHooksService(
         db.Outbox.Add(new OutboxMessageEntity
         {
             MessageId = messageId.ToString("N"), Type = "DISBURSE", NegotiationId = negotiationId, Cycle = cycle.Value, Attempt = 0,
-            Status = "PENDING", AvailableAt = now, CorrelationId = correlationId, CreatedAt = now,
+            Status = "PENDING", AvailableAt = now, CorrelationId = correlation.Id, CreatedAt = now,
         });
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
@@ -40,7 +41,7 @@ public sealed class DevHooksService(
     }
 
     /// <summary>PUT /dev/clock: valida y fija el reloj de negocio.</summary>
-    public ClockMode ApplyClock(string? rawMode, DateTimeOffset? instant)
+    public ClockView ApplyClock(string? rawMode, DateTimeOffset? instant)
     {
         if (!Enum.TryParse<ClockMode>(rawMode, out var mode) || !Enum.IsDefined(mode))
         {
@@ -53,7 +54,7 @@ public sealed class DevHooksService(
         }
 
         SetClock(mode, instant ?? clock.Now);
-        return mode;
+        return new ClockView(mode, clock.Now);
     }
 
     /// <summary>PUT /dev/treasury: valida y guarda el modo en dev_settings.</summary>
@@ -74,7 +75,9 @@ public sealed class DevHooksService(
         return new TreasurySettings(mode, failures);
     }
 
-    public Task<IReadOnlyList<TreasuryPaymentRecord>> ListPaymentsAsync(CancellationToken ct) => treasury.ListAsync(ct);
+    /// <summary>Los instantes salen en el desplazamiento del reloj de negocio.</summary>
+    public async Task<IReadOnlyList<TreasuryPaymentRecord>> ListPaymentsAsync(CancellationToken ct) =>
+        (await treasury.ListAsync(ct)).Select(p => p with { ExecutedAt = p.ExecutedAt.ToOffset(clock.Now.Offset) }).ToList();
 
     private static ProntoPagoException Invalid(string field, string code, string message) =>
         new(ErrorCode.ValidationError, "La solicitud tiene datos inválidos.", [new FieldError(field, code, message)]);

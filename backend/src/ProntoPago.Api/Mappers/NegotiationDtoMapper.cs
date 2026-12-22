@@ -21,8 +21,8 @@ public static class NegotiationDtoMapper
             n.PaymentUnconfirmed, d.Timeline.Select(ToEvent).ToList());
     }
 
-    public static PagedResponse<NegotiationSummaryDto> ToPage(PageView<NegotiationSummary> p) =>
-        PagedResponseMapper.ToPaged(p, ToSummary);
+    public static PageView<NegotiationSummaryDto> ToPage(PageView<NegotiationSummary> p) =>
+        new(p.Items.Select(ToSummary).ToList(), p.Page, p.PageSize, p.TotalItems, p.TotalPages);
 
     private static NegotiationSummaryDto ToSummary(NegotiationSummary n) => new(n.Id.ToString("D"), n.Status, n.SupplierId,
         Fmt.Date(n.ValueDate), n.CreatedAt, n.ExpiresAt, n.InvoiceCount, ToTotals(n.Totals), n.PaymentUnconfirmed);

@@ -13,7 +13,7 @@ public sealed class CreditContractTests : IDisposable
     private static async Task<string[]> FieldsAsync(HttpClient client)
     {
         var json = await client.GetFromJsonAsync<JsonElement>("/api/v1/credit");
-        return json.EnumerateObject().Select(p => p.Name).Order().ToArray();
+        return json.GetProperty("data").EnumerateObject().Select(p => p.Name).Order().ToArray();
     }
 
     [Fact]
