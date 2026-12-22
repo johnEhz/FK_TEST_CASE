@@ -119,6 +119,8 @@ public sealed class AcceptanceApp : WebApplicationFactory<Program>
                 ["ConnectionStrings:Default"] = _connection,
                 ["Auth:SigningKey"] = SigningKey,
                 ["Auth:Password:Iterations"] = "1000",
+                // Las pruebas ingresan muchas veces con el mismo correo; el limite de ADR-024 (5/min) se sube aqui y se prueba aparte con extra.
+                ["Auth:LoginRateLimit:PermitLimit"] = "1000",
                 ["Seed:Password"] = Password,
                 ["Clock:Mode"] = "Frozen",
                 ["Clock:Instant"] = RefClock,

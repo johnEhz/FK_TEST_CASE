@@ -5,8 +5,8 @@ using System.Text.Json;
 namespace ProntoPago.AcceptanceTests;
 
 /// <summary>
-/// ADR-022 y ADR-023: el filtro eligible de GET /invoices se calcula en SQL y debe coincidir con la regla RN-08 escrita aparte aqui
-/// (AVAILABLE, plazo 10..120, valor 100,00 o mas), en bordes de plazo y de monto, y con RESERVED.
+/// ADR-022, ADR-023 y ADR-024: el filtro status (estado visible) de GET /invoices se calcula en SQL y debe coincidir con la regla
+/// RN-08 y la precedencia del contrato escritas aparte aqui, en bordes de plazo y de monto, y con RESERVED y NEGOTIATED.
 /// </summary>
 public sealed class InvoiceListScenarioTests : IDisposable
 {
@@ -14,23 +14,47 @@ public sealed class InvoiceListScenarioTests : IDisposable
 
     public void Dispose() => _app.Dispose();
 
+    /// <summary>RN-08 escrita aparte de la implementacion: AVAILABLE, plazo 10..120, valor 100,00 o mas.</summary>
     private static bool Rn08(JsonElement i) =>
         i.GetProperty("status").GetString() == "AVAILABLE"
         && i.GetProperty("termDays").GetInt32() is >= 10 and <= 120
         && decimal.Parse(i.GetProperty("amount").GetString()!, CultureInfo.InvariantCulture) >= 100.00m;
 
+    /// <summary>
+    /// Estado visible esperado (ADR-024), calculado aqui desde los datos crudos de la fila y con la precedencia del contrato:
+    /// NEGOTIATED, RESERVED, BLOCKED, PAST_DUE (plazo negativo), ELIGIBLE, NOT_ELIGIBLE.
+    /// </summary>
+    private static string ExpectedDisplay(JsonElement i)
+    {
+        var status = i.GetProperty("status").GetString()!;
+        if (status != "AVAILABLE")
+        {
+            return status;
+        }
+
+        if (i.GetProperty("termDays").GetInt32() < 0)
+        {
+            return "PAST_DUE";
+        }
+
+        return Rn08(i) ? "ELIGIBLE" : "NOT_ELIGIBLE";
+    }
+
+    private static readonly string[] AllDisplay = ["NEGOTIATED", "RESERVED", "BLOCKED", "PAST_DUE", "ELIGIBLE", "NOT_ELIGIBLE"];
+
     private static string[] Ids(Resp r) => r.Json.EnumerateArray().Select(e => e.GetProperty("id").GetString()!).ToArray();
 
     [Fact]
-    public async Task EligibleFilter_MatchesRn08_AtTermAndAmountBordersAndWithReservedInvoices()
+    public async Task DisplayStatusFilter_MatchesRn08AndPrecedence_AtTermAndAmountBordersAndWithReservedInvoices()
     {
-        // Bordes de monto (99,99 / 100,00) y un estado RESERVED (IN_ACTIVE_NEGOTIATION).
+        // Bordes de monto (99,99 / 100,00) y un RESERVED. La semilla ya trae un NEGOTIATED (INV-007) y un BLOCKED (INV-013).
         _app.Scalar("UPDATE invoices SET amount_cents = 9999 WHERE id = 'INV-009'");
         _app.Scalar("UPDATE invoices SET amount_cents = 10000 WHERE id = 'INV-008'");
         _app.Scalar("UPDATE invoices SET status = 'RESERVED' WHERE id = 'INV-012'");
         var termsSeen = new HashSet<int>();
+        var displaySeen = new HashSet<string>();
 
-        // Cada dia habil de marzo a junio mueve el plazo de las 11 facturas y cruza los bordes 10 y 120.
+        // Cada dia habil de marzo a junio mueve el plazo de las facturas y cruza los bordes 10 y 120 y el vencimiento.
         for (var day = new DateOnly(2026, 3, 2); day <= new DateOnly(2026, 6, 30); day = day.AddDays(1))
         {
             if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
@@ -44,50 +68,80 @@ public sealed class InvoiceListScenarioTests : IDisposable
             Assert.Equal(HttpStatusCode.OK, clock.Status);
             var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
             var all = await s1.Get("/api/v1/invoices?pageSize=100");
-            var yes = await s1.Get("/api/v1/invoices?eligible=true&pageSize=100");
-            var no = await s1.Get("/api/v1/invoices?eligible=false&pageSize=100");
 
             Assert.True(all.Status == HttpStatusCode.OK, all.Raw);
             var items = all.Json.EnumerateArray().ToList();
             items.ForEach(i => termsSeen.Add(i.GetProperty("termDays").GetInt32()));
-            var expectedYes = items.Where(Rn08).Select(i => i.GetProperty("id").GetString()!).Order().ToArray();
-            var expectedNo = items.Where(i => !Rn08(i)).Select(i => i.GetProperty("id").GetString()!).Order().ToArray();
-            Assert.True(expectedYes.SequenceEqual(Ids(yes).Order()), $"{day}: filtro eligible=true {string.Join(",", Ids(yes))} vs regla {string.Join(",", expectedYes)}");
-            Assert.True(expectedNo.SequenceEqual(Ids(no).Order()), $"{day}: filtro eligible=false difiere de la regla");
-            // La bandera de cada fila tambien coincide con la regla y los motivos estan vacios solo si es elegible.
+
+            // Cada fila trae el estado visible que dicta la regla, y la bandera eligible sigue siendo RN-08.
             Assert.All(items, i =>
             {
+                var expected = ExpectedDisplay(i);
+                displaySeen.Add(expected);
+                Assert.True(expected == i.GetProperty("displayStatus").GetString(),
+                    $"{day} {i.GetProperty("id")}: displayStatus {i.GetProperty("displayStatus")} vs regla {expected}");
                 Assert.Equal(Rn08(i), i.GetProperty("eligible").GetBoolean());
                 Assert.Equal(Rn08(i), i.GetProperty("ineligibleReasons").GetArrayLength() == 0);
             });
-            Assert.Equal(expectedYes.Length, yes.Meta.GetProperty("totalItems").GetInt32());
-            Assert.Equal(expectedNo.Length, no.Meta.GetProperty("totalItems").GetInt32());
+
+            // El filtro en la base devuelve exactamente las filas de ese estado, y los seis conjuntos son disjuntos y suman todo.
+            var union = new List<string>();
+            foreach (var display in AllDisplay)
+            {
+                var r = await s1.Get($"/api/v1/invoices?status={display}&pageSize=100");
+                Assert.True(r.Status == HttpStatusCode.OK, r.Raw);
+                var expectedIds = items.Where(i => ExpectedDisplay(i) == display).Select(i => i.GetProperty("id").GetString()!).Order().ToArray();
+                Assert.True(expectedIds.SequenceEqual(Ids(r).Order()), $"{day}: status={display} devolvio {string.Join(",", Ids(r))} vs regla {string.Join(",", expectedIds)}");
+                Assert.Equal(expectedIds.Length, r.Meta.GetProperty("totalItems").GetInt32());
+                union.AddRange(Ids(r));
+            }
+
+            Assert.Equal(items.Count, union.Count);
+            Assert.Equal(items.Count, union.Distinct().Count());
         }
 
-        // La prueba solo vale si realmente toco los bordes.
+        // La prueba solo vale si realmente toco los bordes y vio todos los estados.
         Assert.Contains(10, termsSeen);
         Assert.Contains(9, termsSeen);
         Assert.Contains(120, termsSeen);
         Assert.Contains(121, termsSeen);
         Assert.Contains(termsSeen, t => t < 0);
+        Assert.Superset(new HashSet<string>(["NEGOTIATED", "RESERVED", "BLOCKED", "PAST_DUE", "ELIGIBLE", "NOT_ELIGIBLE"]), displaySeen);
     }
 
     [Fact]
-    public async Task ReservedInvoice_IsReportedAsInActiveNegotiationAndNotEligible()
+    public async Task ReservedInvoice_IsReportedAsReservedWithInActiveNegotiationReasonAndNotEligible()
     {
         var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
         var negotiation = await AcceptanceApp.Simulate(s1, "INV-001");
         var confirm = await AcceptanceApp.Confirm(s1, negotiation);
         Assert.Equal(HttpStatusCode.OK, confirm.Status);
 
-        var r = await s1.Get("/api/v1/invoices?status=RESERVED");
-        var no = await s1.Get("/api/v1/invoices?eligible=false&status=RESERVED");
+        var reserved = await s1.Get("/api/v1/invoices?status=RESERVED");
 
-        Assert.Equal(["INV-001"], Ids(r));
-        var reasons = r.Json[0].GetProperty("ineligibleReasons").EnumerateArray().Select(e => e.GetProperty("code").GetString()!).ToArray();
+        Assert.Equal(["INV-001"], Ids(reserved));
+        Assert.Equal("RESERVED", reserved.Json[0].GetProperty("displayStatus").GetString());
+        Assert.False(reserved.Json[0].GetProperty("eligible").GetBoolean());
+        var reasons = reserved.Json[0].GetProperty("ineligibleReasons").EnumerateArray().Select(e => e.GetProperty("code").GetString()!).ToArray();
         Assert.Equal(["IN_ACTIVE_NEGOTIATION"], reasons);
-        Assert.Equal(["INV-001"], Ids(no));
-        Assert.DoesNotContain("INV-001", Ids(await s1.Get("/api/v1/invoices?eligible=true&pageSize=100")));
+        // Una reservada no aparece en ningun otro filtro (un solo estado visible por factura).
+        foreach (var other in AllDisplay.Where(d => d != "RESERVED"))
+        {
+            Assert.DoesNotContain("INV-001", Ids(await s1.Get($"/api/v1/invoices?status={other}&pageSize=100")));
+        }
+    }
+
+    [Fact]
+    public async Task RemovedEligibleParameterAndUnknownStatus_AreRejectedWithoutBeingMorePermissive()
+    {
+        var s1 = await _app.LoginAsync(AcceptanceApp.Supplier1);
+
+        foreach (var query in new[] { "eligible=true", "eligible=false", "eligible=maybe", "status=AVAILABLE", "status=eligible", "status=PAST" })
+        {
+            var r = await s1.Get($"/api/v1/invoices?{query}");
+            Assert.True(r.Status == HttpStatusCode.BadRequest, $"{query}: {(int)r.Status} {r.Raw}");
+            Assert.Equal("VALIDATION_ERROR", r.Code);
+        }
     }
 
     [Fact]
@@ -133,6 +187,6 @@ public sealed class InvoiceListScenarioTests : IDisposable
         Assert.Equal(11, seen.Distinct().Count());
         Assert.Equal((await s1.Get("/api/v1/invoices?pageSize=100")).Json.EnumerateArray().Select(e => e.GetProperty("id").GetString()), seen);
         Assert.Equal(HttpStatusCode.BadRequest, (await s1.Get("/api/v1/invoices?pageSize=101")).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await s1.Get("/api/v1/invoices?eligible=maybe")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await s1.Get("/api/v1/invoices?status=BOGUS")).Status);
     }
 }
