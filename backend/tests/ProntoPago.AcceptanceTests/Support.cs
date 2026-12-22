@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
@@ -90,6 +90,7 @@ public sealed class AcceptanceApp : WebApplicationFactory<Program>
     public const string Supplier1 = "proveedor1@demo.test";
     public const string Supplier2 = "proveedor2@demo.test";
     public const string Operator = "operador@demo.test";
+    public const string Mixed = "mixto@demo.test";
     public const string RefClock = "2026-03-02T10:00:00-05:00";
 
     private readonly string _dbName = "acc_" + Guid.NewGuid().ToString("N");
@@ -133,10 +134,10 @@ public sealed class AcceptanceApp : WebApplicationFactory<Program>
         });
     }
 
-    public async Task<Api> LoginAsync(string email)
+    public async Task<Api> LoginAsync(string email, string? role = null)
     {
         var http = CreateClient();
-        var r = await http.PostAsJsonAsync("/api/v1/auth/login", new { email, password = Password });
+        var r = await http.PostAsJsonAsync("/api/v1/auth/login", new { email, password = Password, role });
         r.EnsureSuccessStatusCode();
         var token = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("accessToken").GetString();
         return new Api(http, token, email);

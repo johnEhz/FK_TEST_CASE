@@ -21,7 +21,8 @@ public sealed class FoundationTests : IDisposable
         Assert.Equal(5_000_000, _app.Scalar("SELECT limit_cents FROM payers WHERE id = 'P-001'")); // 50.000,00
         Assert.Equal(0, _app.Scalar("SELECT reserved_cents + used_cents FROM payers"));
         Assert.Equal(2, _app.Scalar("SELECT COUNT(*) FROM suppliers"));
-        Assert.Equal(3, _app.Scalar("SELECT COUNT(*) FROM users"));
+        Assert.Equal(4, _app.Scalar("SELECT COUNT(*) FROM users"));
+        Assert.Equal(5, _app.Scalar("SELECT COUNT(*) FROM user_roles")); // ADR-021: mixto tiene SUPPLIER y OPERATOR
         Assert.Equal(13, _app.Scalar("SELECT COUNT(*) FROM invoices"));
         Assert.Equal(11, _app.Scalar("SELECT COUNT(*) FROM invoices WHERE status = 'AVAILABLE'"));
         Assert.Equal(1, _app.Scalar("SELECT COUNT(*) FROM invoices WHERE status = 'NEGOTIATED' AND id = 'INV-007'"));
@@ -56,7 +57,8 @@ public sealed class FoundationTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, r.Status);
         Assert.Equal("Bearer", r.Str("tokenType"));
-        Assert.Equal(role, r.Str("role"));
+        Assert.Equal(role, r.Str("activeRole"));
+        Assert.Equal([role], r.Json.GetProperty("roles").EnumerateArray().Select(e => e.GetString()!).ToArray());
         Assert.Equal(supplierId, r.Json.TryGetProperty("supplierId", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null);
         Assert.False(string.IsNullOrWhiteSpace(r.Str("accessToken")));
     }
@@ -78,7 +80,7 @@ public sealed class FoundationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("role")]
+    [InlineData("roles")]
     [InlineData("supplierId")]
     [InlineData("amount")]
     public async Task Login_ExtraProperty_Returns400ValidationError(string extra)
