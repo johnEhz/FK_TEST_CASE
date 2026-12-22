@@ -1,0 +1,40 @@
+<div class="table-wrap" role="region" tabindex="0" [attr.aria-label]="label() + ' (desplazable)'">
+  <table>
+    <caption class="visually-hidden">{{ label() }}</caption>
+    <thead>
+      <tr>
+        <th scope="col">Factura</th>
+        <th scope="col">Valor</th>
+        <th scope="col">Plazo (días)</th>
+        <th scope="col">Tasa anual</th>
+        <th scope="col">Descuento</th>
+        <th scope="col">Comisión</th>
+        <th scope="col">Neto</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (it of items(); track it.invoiceId) {
+        <tr>
+          <th scope="row">{{ it.invoiceId }}</th>
+          <td class="num">{{ it.amount | currency: 'USD' }}</td>
+          <td class="num">{{ it.termDays }}</td>
+          <td class="num">{{ it.annualRate | ratePercent }}</td>
+          <td class="num">{{ it.discount | currency: 'USD' }}</td>
+          <td class="num">{{ it.commission | currency: 'USD' }}</td>
+          <td class="num">{{ it.net | currency: 'USD' }}</td>
+        </tr>
+      }
+    </tbody>
+    <tfoot>
+      <tr>
+        <th scope="row">Totales</th>
+        <td class="num">{{ totals().amount | currency: 'USD' }}</td>
+        <td></td>
+        <td></td>
+        <td class="num">{{ totals().discount | currency: 'USD' }}</td>
+        <td class="num">{{ totals().commission | currency: 'USD' }}</td>
+        <td class="num strong">{{ totals().net | currency: 'USD' }}</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>

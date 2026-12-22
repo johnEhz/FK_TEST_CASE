@@ -10,6 +10,7 @@ import { AuthService } from './core/auth/auth.service';
   imports: [RouterOutlet, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
+  styleUrl: './app.css',
 })
 export class App {
   protected readonly auth = inject(AuthService);

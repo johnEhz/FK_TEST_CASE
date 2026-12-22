@@ -3,7 +3,7 @@ import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/
 import { provideRouter } from '@angular/router';
 
 import { routes } from './app.routes';
-import { apiInterceptor } from './core/http/api.interceptor';
+import { apiInterceptor } from './core/interceptors/api-interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [

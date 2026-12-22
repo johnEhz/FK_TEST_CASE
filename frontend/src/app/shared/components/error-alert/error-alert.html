@@ -1,0 +1,23 @@
+<div class="alert alert-error">
+  <p class="alert-message">{{ error().message }}</p>
+  @if (error().body?.invoices?.length) {
+    <ul class="reasons">
+      @for (r of error().body?.invoices; track $index) {
+        <li><strong>{{ r.invoiceId }}</strong>: {{ r.message }}</li>
+      }
+    </ul>
+  }
+  @if (error().body?.fields?.length) {
+    <ul class="reasons">
+      @for (f of error().body?.fields; track $index) {
+        <li>{{ f.message }}</li>
+      }
+    </ul>
+  }
+  @if (error().correlationId) {
+    <p class="alert-meta">Identificador de correlación: <code>{{ error().correlationId }}</code></p>
+  }
+  @if (retryLabel()) {
+    <button type="button" class="btn btn-secondary" (click)="retry.emit()">{{ retryLabel() }}</button>
+  }
+</div>

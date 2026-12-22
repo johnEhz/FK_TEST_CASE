@@ -161,3 +161,52 @@ export interface Negotiation {
   disbursementCycle: number;
   paymentUnconfirmed: boolean;
 }
+
+export type TimelineEventType =
+  | 'STATE_CHANGE'
+  | 'CREDIT_MOVEMENT'
+  | 'PAYMENT_ATTEMPT'
+  | 'TREASURY_QUERY'
+  | 'AMBIGUITY_DETECTED'
+  | 'AMBIGUITY_RESOLVED'
+  | 'RESUMED_AFTER_RESTART';
+
+export interface TimelineEvent {
+  sequence: number;
+  occurredAt: string;
+  type: TimelineEventType;
+  fromStatus?: NegotiationStatus | null;
+  toStatus?: NegotiationStatus | null;
+  actor: string;
+  correlationId: string;
+  note: string;
+  creditScope?: 'PAYER' | 'SUPPLIER' | null;
+  creditMovement?: 'RESERVE' | 'RELEASE' | 'USE' | null;
+  amount?: Money | null;
+  attempt?: number | null;
+  outcome?: 'OK' | 'TRANSIENT_ERROR' | 'TIMEOUT' | 'REJECTED' | 'PAID' | 'NOT_FOUND' | null;
+}
+
+export interface NegotiationDetail extends Negotiation {
+  timeline: TimelineEvent[];
+}
+
+export interface NegotiationSummary {
+  id: string;
+  status: NegotiationStatus;
+  supplierId: string;
+  valueDate: string;
+  createdAt: string;
+  expiresAt: string;
+  invoiceCount: number;
+  totals: Totals;
+  paymentUnconfirmed?: boolean;
+}
+
+export interface NegotiationPage {
+  items: NegotiationSummary[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}

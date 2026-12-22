@@ -1,10 +1,10 @@
+import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import { ApiService } from '../api/api.service';
 import { LoginResponse } from '../api/models';
-import { IdempotencyKeyStore } from '../http/idempotency-key.store';
+import { IdempotencyKeyStore } from '../services/idempotency-key.store';
 import { AuthService, sessionDeadline } from './auth.service';
 
 /** JWT sin firma válida: solo importa el `iat` del payload (reloj de negocio). */
@@ -24,17 +24,23 @@ const response: LoginResponse = {
 };
 
 describe('AuthService', () => {
+  const post = vi.fn((..._args: unknown[]) => of(response));
   beforeEach(() => {
     sessionStorage.clear();
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-21T20:00:00-05:00')); // navegador lejos del reloj de negocio
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: ApiService, useValue: { login: () => of(response) } }],
+      providers: [provideRouter([]), { provide: HttpClient, useValue: { post } }],
     });
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
 
   afterEach(() => vi.useRealTimers());
+
+  it('Login_EnviaCredencialesALaRutaDelContrato', () => {
+    TestBed.inject(AuthService).login('proveedor1@demo.test', 'x').subscribe();
+    expect(post).toHaveBeenCalledWith('http://localhost:5080/api/v1/auth/login', { email: 'proveedor1@demo.test', password: 'x' });
+  });
 
   it('sessionDeadline_UsaLaDuracionDelBackendNoSuReloj', () => {
     expect(sessionDeadline(response, 1_000)).toBe(1_000 + 3_600_000);

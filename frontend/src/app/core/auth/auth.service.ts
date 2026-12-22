@@ -1,11 +1,12 @@
+import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 
-import { ApiService } from '../api/api.service';
+import { API_BASE_URL, LOGIN_PATH } from '../api/api-config';
 import { LoginResponse, Role } from '../api/models';
-import { IdempotencyKeyStore } from '../http/idempotency-key.store';
-import { QuoteStore } from '../negotiation/quote.store';
+import { IdempotencyKeyStore } from '../services/idempotency-key.store';
+import { QuoteStore } from '../services/quote.store';
 
 export interface Session {
   accessToken: string;
@@ -48,7 +49,8 @@ function readIssuedAt(token: string): number | null {
 /** Sesión en sessionStorage (no localStorage). El rol viene de la respuesta del backend. */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly api = inject(ApiService);
+  private readonly http = inject(HttpClient);
+  private readonly base = inject(API_BASE_URL);
   private readonly router = inject(Router);
   private readonly keys = inject(IdempotencyKeyStore);
   private readonly quotes = inject(QuoteStore);
@@ -80,7 +82,7 @@ export class AuthService {
   }
 
   login(email: string, password: string): Observable<LoginResponse> {
-    return this.api.login({ email, password }).pipe(
+    return this.http.post<LoginResponse>(`${this.base}${LOGIN_PATH}`, { email, password }).pipe(
       tap((r) =>
         this.set({
           accessToken: r.accessToken,

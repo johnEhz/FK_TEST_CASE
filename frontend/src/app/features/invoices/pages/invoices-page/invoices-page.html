@@ -1,0 +1,96 @@
+<div class="row-between page-head">
+  <h1>Facturas</h1>
+  <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Actualizar</button>
+</div>
+<!-- Solo una línea de estado y los errores se anuncian; las tablas quedan fuera (B-05). -->
+<div aria-live="polite" class="live">
+  @if (loading()) {
+    <p>Cargando facturas…</p>
+  } @else if (error(); as e) {
+    <app-error-alert [error]="e" retryLabel="Reintentar" (retry)="load()" />
+  } @else if (invoices(); as list) {
+    <p class="meta">{{ list.items.length }} facturas cargadas. Seleccionadas: {{ selectedCount() }} de {{ max }} como máximo.</p>
+  }
+  @if (limitReached()) {
+    <p class="notice">Alcanzó el máximo de {{ max }} facturas por negociación.</p>
+  }
+</div>
+
+<section class="card" aria-labelledby="credit-title">
+  <h2 id="credit-title">Cupo</h2>
+  @if (credit(); as c) {
+    <app-credit-panel [credit]="c" />
+  } @else if (!loading() && !error()) {
+    <p>No hay datos de cupo.</p>
+  }
+</section>
+
+<section class="card" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
+  <h2 id="inv-title">Sus facturas</h2>
+  <div>
+    @if (invoices(); as list) {
+      @if (list.items.length === 0) {
+        <p>No tiene facturas.</p>
+      } @else {
+        <p class="meta">Fecha valor: {{ list.valueDate }}.</p>
+        <div class="table-wrap" role="region" tabindex="0" aria-label="Facturas (desplazable)">
+          <table>
+            <caption class="visually-hidden">Facturas del proveedor</caption>
+            <thead>
+              <tr>
+                <th scope="col"><span class="visually-hidden">Seleccionar</span></th>
+                <th scope="col">Factura</th>
+                <th scope="col">Valor</th>
+                <th scope="col">Vencimiento</th>
+                <th scope="col">Plazo (días)</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Elegibilidad</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (inv of list.items; track inv.id) {
+                <tr [class.row-disabled]="!inv.eligible" [class.row-selected]="isSelected(inv.id)">
+                  <td>
+                    <input type="checkbox" [id]="'sel-' + inv.id"
+                           [checked]="isSelected(inv.id)"
+                           [disabled]="!inv.eligible || (limitReached() && !isSelected(inv.id))"
+                           [attr.aria-describedby]="inv.eligible ? null : 'why-' + inv.id"
+                           (change)="toggle(inv.id)" />
+                    <label class="visually-hidden" [for]="'sel-' + inv.id">Seleccionar {{ inv.id }}</label>
+                  </td>
+                  <th scope="row">{{ inv.id }}</th>
+                  <td class="num">{{ inv.amount | currency: 'USD' }}</td>
+                  <td>{{ inv.dueDate }}</td>
+                  <td class="num">{{ inv.termDays ?? '-' }}</td>
+                  <td>{{ inv.status | invoiceStatus }}</td>
+                  <td>
+                    @if (inv.eligible) {
+                      <span class="badge badge-ok">Elegible</span>
+                    } @else {
+                      <ul class="reasons" [id]="'why-' + inv.id">
+                        @for (r of inv.ineligibleReasons; track r.code) {
+                          <li>{{ r | ineligibleReason }}</li>
+                        }
+                      </ul>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" (click)="simulate()"
+                  [disabled]="simulating() || selectedCount() === 0" [attr.aria-busy]="simulating()">
+            {{ simulating() ? 'Simulando…' : 'Simular' }}
+          </button>
+        </div>
+      }
+    }
+  </div>
+  <div aria-live="polite" class="live">
+    @if (simError(); as e) {
+      <app-error-alert [error]="e" />
+    }
+  </div>
+</section>

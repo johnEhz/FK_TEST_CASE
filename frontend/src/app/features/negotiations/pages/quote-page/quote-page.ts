@@ -1,0 +1,118 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+
+import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
+import { CreditView } from '../../../../core/api/models';
+import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
+import { QuoteStore, StoredQuote } from '../../../../core/services/quote.store';
+import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
+import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
+import { CountdownPipe } from '../../../../shared/pipes/countdown-pipe';
+import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-status-pipe';
+import { CreditService } from '../../../credit/services/credit.service';
+import { ItemsTable } from '../../components/items-table/items-table';
+import { NegotiationsService } from '../../services/negotiations.service';
+
+export function confirmIntent(negotiationId: string): string {
+  return `confirm:${negotiationId}`;
+}
+
+/** Códigos que significan que la cotización ya no sirve y hay que simular de nuevo. */
+const RESIMULATE_CODES = new Set(['QUOTE_EXPIRED', 'INVOICES_NOT_ELIGIBLE', 'NOT_FOUND']);
+
+/**
+ * Cotización con el desglose del backend y su vigencia restante (RF-F3), y confirmación sin doble envío (RF-F4).
+ * No calcula dinero: muestra los textos decimales del backend con CurrencyPipe USD.
+ */
+@Component({
+  selector: 'app-quote-page',
+  imports: [RouterLink, CreditPanel, ErrorAlert, ItemsTable, CountdownPipe, NegotiationStatusPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './quote-page.html',
+  styleUrl: './quote-page.css',
+})
+export class QuotePage implements OnInit {
+  private readonly negotiations = inject(NegotiationsService);
+  private readonly credits = inject(CreditService);
+  private readonly quotes = inject(QuoteStore);
+  private readonly keys = inject(IdempotencyKeyStore);
+  private readonly router = inject(Router);
+
+  readonly stored = signal<StoredQuote | null>(this.quotes.load());
+  readonly now = signal(Date.now());
+  readonly confirming = signal(false);
+  readonly error = signal<DisplayError | null>(null);
+  readonly credit = signal<CreditView | null>(null);
+
+  readonly confirmed = computed(() => {
+    const s = this.stored()?.quote.status;
+    return s !== undefined && s !== 'QUOTED' && s !== 'EXPIRED';
+  });
+  readonly remainingMs = computed(() => Math.max(0, (this.stored()?.deadlineMs ?? 0) - this.now()));
+  readonly expired = computed(
+    () => this.stored()?.quote.status === 'EXPIRED' || (!this.confirmed() && this.remainingMs() === 0),
+  );
+  readonly mustResimulate = computed(() => RESIMULATE_CODES.has(this.error()?.code ?? ''));
+  readonly canRetry = computed(() => {
+    const code = this.error()?.code;
+    return code === 'NETWORK_ERROR' || code === 'REQUEST_IN_PROGRESS' || code === 'INTERNAL_ERROR';
+  });
+
+  constructor() {
+    const timer = setInterval(() => this.now.set(Date.now()), 1000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
+
+  ngOnInit(): void {
+    this.loadCredit();
+  }
+
+  confirm(): void {
+    const s = this.stored();
+    if (!s || this.confirming() || this.confirmed() || this.expired()) return;
+    this.confirming.set(true);
+    this.error.set(null);
+    // La misma clave para este intento lógico en doble clic, recarga o reintento (RF-F4).
+    this.negotiations.confirm(s.quote.id, confirmIntent(s.quote.id)).subscribe({
+      next: (n) => {
+        this.quotes.update(n);
+        this.stored.set(this.quotes.load());
+        this.confirming.set(false);
+        this.loadCredit();
+      },
+      error: (err: unknown) => {
+        this.error.set(toDisplayError(err));
+        this.confirming.set(false);
+        if (err instanceof HttpErrorResponse && err.status !== 0) this.loadCredit();
+      },
+    });
+  }
+
+  resimulate(): void {
+    this.finish();
+    void this.router.navigate(['/invoices']);
+  }
+
+  /** Termina el intento lógico: la próxima cotización usará claves nuevas. */
+  finish(): void {
+    const s = this.stored();
+    if (s) this.keys.clear(confirmIntent(s.quote.id));
+    this.quotes.clear();
+  }
+
+  private loadCredit(): void {
+    this.credits.get().subscribe({
+      next: (c) => this.credit.set(c),
+      error: () => undefined,
+    });
+  }
+}
