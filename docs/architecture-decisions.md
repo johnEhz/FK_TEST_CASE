@@ -1,0 +1,308 @@
+# Decisiones de arquitectura (ADR)
+
+- Ítem: P2-ARCH. Dueño: `pp-solution-architect`. Estado de todas: **propuesta**, a la espera de la puerta G2 (aprobación del usuario). Tras G2 son vinculantes para backend, frontend y QA.
+- Cada ADR tiene contexto, opciones, decisión, consecuencias y las reglas RN/ES/SUP que atiende.
+- No cambian reglas de negocio. Lo que añade un supuesto nuevo se marca "Supuesto nuevo" y va a Conductor.
+
+## Índice y relación con la sección 7 del enunciado
+
+| Punto de la sección 7 | ADR |
+|---|---|
+| 1. Base de datos, atomicidad de la reserva y unicidad de negociaciones | ADR-001, ADR-005 |
+| 2. Idempotencia y tiempo de las claves | ADR-006 |
+| 3. Concurrencia del cupo y varias instancias | ADR-005 |
+| 4. Pago una sola vez y resultado desconocido | ADR-008 |
+| 5. Reinicio a mitad de un desembolso | ADR-009 |
+| 6. Cambio de tasa entre cotizar y confirmar | ADR-010 |
+| 7. Hora de cambio de día hábil y cotización de las 23:59 | ADR-004 |
+| 8. Servicios de AWS elegidos y descartados | ADR-015 |
+
+| ADR | Tema |
+|---|---|
+| ADR-001 | Motor de base de datos local: SQLite |
+| ADR-002 | Forma de la solución y capas |
+| ADR-003 | Dinero, redondeo y tasas |
+| ADR-004 | Reloj, calendario, cambio de día y cotización de las 23:59 |
+| ADR-005 | Reserva atómica del cupo del pagador y del proveedor |
+| ADR-006 | Idempotencia de escrituras |
+| ADR-007 | Outbox y trabajador asíncrono |
+| ADR-008 | Pago como máximo una vez y resultado desconocido |
+| ADR-009 | Reinicio a mitad de un desembolso |
+| ADR-010 | Tasa y valores congelados en la cotización |
+| ADR-011 | Expiración de `QUOTED` a `EXPIRED` |
+| ADR-012 | Autenticación, autorización y privacidad entre proveedores |
+| ADR-013 | Auditoría inmutable y línea de tiempo |
+| ADR-014 | Convenciones del contrato API y ganchos de desarrollo |
+| ADR-015 | Servicios de AWS (solo diseño) |
+| ADR-016 | `global.json` fijado a SDK 8.0.x |
+| ADR-017 | Tesorería simulada |
+| ADR-018 | Actualización de estado en el frontend |
+
+---
+
+## ADR-001. Motor de base de datos local: SQLite
+
+- **Contexto.** Se necesita una base relacional local, sin costo, que se ejecute con el README y sin instalar servidores. Debe permitir escrituras condicionales, restricciones `CHECK`, índices únicos parciales y triggers. Atiende RN-08, RN-11, RN-12, RN-20 y la sección 7, puntos 1 y 3.
+- **Opciones.**
+  1. SQLite (archivo, modo WAL) con EF Core.
+  2. PostgreSQL en Docker.
+  3. SQL Server LocalDB o Express.
+- **Decisión.** Opción 1. Archivo `prontopago.db` configurado por `ConnectionStrings__Default`. Modo WAL (persistente en el archivo) y, **en cada conexión que se abre** (interceptor de conexión de EF Core o cadena `Foreign Keys=True;Default Timeout=5`): `PRAGMA busy_timeout = 5000` y `PRAGMA foreign_keys = ON`. Estas dos opciones son por conexión y se pierden en cada conexión nueva del pool; sin ellas habría `SQLITE_BUSY` inmediato con 20 solicitudes en paralelo (ES-03) y claves foráneas sin aplicar. Una prueba abre una conexión nueva y comprueba ambos valores.
+- **Reglas de uso que el código debe cumplir.**
+  1. Toda transacción de escritura empieza con una **sentencia de escritura** (el `UPDATE` condicional del cupo o el `INSERT` de la clave). Nunca "leer y luego escribir" dentro de una transacción diferida: en WAL esa mejora de lectura a escritura puede fallar con `SQLITE_BUSY`. Si falla, la transacción se reintenta como máximo 3 veces dentro del caso de uso.
+  2. Transacciones cortas, sin llamadas de red adentro (la llamada a tesorería nunca va dentro de una transacción de negocio).
+  3. Dinero en columnas `INTEGER` de centavos (`*_cents`). EF Core guarda `decimal` como `TEXT` en SQLite y eso rompe sumas y comparaciones en SQL. El conversor `decimal` a `long` (multiplicar por 100, exacto porque los montos tienen 2 decimales) mantiene el dominio en `decimal` y la base en enteros.
+  4. Instantes en `INTEGER` de milisegundos UTC.
+- **Atomicidad y unicidad (punto 1 de la sección 7).** La reserva es una transacción con `UPDATE` condicionales (ADR-005). La unicidad de "una factura en una sola negociación activa" tiene dos barreras: el `UPDATE ... WHERE status = 'AVAILABLE'` con cuenta de filas, y un índice único parcial `negotiation_items(invoice_id) WHERE is_active = 1`. La segunda es la que sigue valiendo aunque el código tenga un error.
+- **Consecuencias.** Un escritor a la vez: correcto, sin paralelismo real de escritura. Con varias instancias sobre el mismo archivo sigue siendo correcto (bloqueo de archivo del motor), pero solo en la misma máquina. Para producción se cambia a PostgreSQL (ADR-015): el SQL condicional y las restricciones son portables; cambian el tipo de columna y el arrendamiento (`FOR UPDATE SKIP LOCKED`).
+- **Por qué no PostgreSQL ahora.** Exige Docker o una instalación. El enunciado dice que Docker es opcional y que otra persona debe ejecutar la solución sin ayuda. Se pierde paralelismo de escritura, que este caso no necesita.
+- **Reglas.** RN-08, RN-11, RN-12, RN-20, sección 7 puntos 1 y 3.
+
+## ADR-002. Forma de la solución y capas
+
+- **Contexto.** Un solo desplegable, máximo cuatro proyectos de producción, dominio sin dependencias de infraestructura (`architecture.md`, secciones 1 y 6).
+- **Opciones.** (a) Cuatro proyectos por capas. (b) Un solo proyecto con carpetas. (c) Microservicios.
+- **Decisión.** (a): `ProntoPago.Api`, `ProntoPago.Application`, `ProntoPago.Domain`, `ProntoPago.Infrastructure`, más proyectos de prueba (`Domain.Tests`, `Application.Tests`, `Api.IntegrationTests`, `AcceptanceTests`). El trabajador es un `BackgroundService` registrado en `Api` e implementado en `Infrastructure`. Un indicador `Worker:Enabled` (por defecto `true`) permite apagarlo en pruebas y, en la vista 2, correr la misma imagen como servicio solo-API o solo-trabajador.
+- **Sin** repositorios genéricos, bus interno, CQRS completo ni event sourcing. Los puertos son pocos y específicos: `INegotiationStore`, `ICreditStore`, `IIdempotencyStore`, `IOutbox`, `IAuditLog`, `ITreasuryGateway`, `ITokenIssuer`, `IClock`.
+- **Consecuencias.** Un `dotnet run` levanta todo. Los casos de uso se prueban con puertos reales sobre una base temporal.
+- **Reglas.** `architecture.md` 1 y 6.
+
+## ADR-003. Dinero, redondeo y tasas
+
+- **Contexto.** RN-01 exige USD con 2 decimales, aritmética exacta, redondeo una vez por factura con mitad hacia arriba. Anexo B fija los vectores.
+- **Decisión.**
+  1. `decimal` en dominio y DTO. Prohibidos `double` y `float`.
+  2. Descuento = `Math.Round(valor * tasa * plazo / 360m, 2, MidpointRounding.AwayFromZero)`. Comisión = `Math.Max(2.00m, Math.Round(valor * 0.005m, 2, MidpointRounding.AwayFromZero))`. Neto = valor − descuento − comisión, con los valores ya redondeados. Cada componente se redondea una sola vez.
+  3. Los totales del lote suman valores ya redondeados.
+  4. Tasa como `decimal` en fracción (`0.1050m`). Tabla de tasas (Anexo A) en configuración (`Business:RateTable`), consultada solo por el dominio.
+  5. En la API, montos como **texto decimal con dos decimales** (`"2500.50"`, patrón `^\d+\.\d{2}$`) y tasas como texto con cuatro decimales (`"0.1050"`). Así ningún cliente pierde precisión con `number` de JavaScript y el frontend solo formatea (`CurrencyPipe` acepta texto numérico).
+  6. En la base, centavos enteros (ADR-001). La tasa congelada se guarda como `TEXT` y nunca se compara en SQL.
+- **Opciones descartadas.** `number` en JSON (pierde exactitud en clientes), `format: decimal` (no estándar en OpenAPI 3.0).
+- **Consecuencias.** El backend convierte en el borde. Los vectores del Anexo B y los derivados de `docs/requirements.md` (INV-003: 7,55; INV-010: 107,19) son pruebas unitarias del dominio.
+- **Reglas.** RN-01, RN-05, RN-06, RN-07, AC-001..AC-005.
+
+## ADR-004. Reloj, calendario, cambio de día y cotización de las 23:59
+
+- **Contexto.** Sección 3: la hora se fija por configuración (`2026-03-02T10:00:00-05:00`). RN-02, RN-10 y SUP-03 (aprobado): la cotización vence en `min(creación + 15 min, siguiente 00:00 UTC-5)`, sin corte a mediodía. SUP-15: modo congelado y modo que avanza. Atiende la sección 7, punto 7.
+- **Decisión.**
+  1. **Dos relojes.** `IClock` (sobre `TimeProvider`) es el **reloj de negocio**: decide fecha valor, vigencia, expiración, validez del JWT y la marca de tiempo de la auditoría. Es fijable. `TimeProvider.System` es el **reloj del sistema**: decide esperas del trabajador (`available_at`), arrendamientos, tiempo de espera de la idempotencia y la retención de 24 h de las claves. Razón: con el reloj de negocio congelado, una espera de 1 s nunca terminaría y las claves nunca vencerían.
+  2. Configuración: `Clock:Mode` = `System` | `Frozen` | `Running`, por defecto `System` fuera de Development y `Frozen` en Development (con el reloj congelado el JWT nunca vence mientras no se mueva el reloj; el README lo avisa); `Clock:Instant` (por defecto `2026-03-02T10:00:00-05:00`). `Running` parte del instante y avanza con el reloj real. La zona del negocio es `Business:UtcOffset = -05:00` (fija, Colombia no tiene horario de verano). Festivos en `Business:Holidays` (`2026-03-09`, `2026-05-01`).
+  3. **Cambio de día**: 00:00 en UTC-5, hora local del negocio, no UTC. La fecha de negocio es `DateOnly` de `instante + (-05:00)`. Un instante `2026-03-03T02:00:00Z` es 2026-03-02 21:00 local (AC-007).
+  4. **Vencimiento**: `expiresAt = min(createdAt + Quote:TtlMinutes, inicio del siguiente día local)`. `Quote:TtlMinutes` por defecto 15, configurable para ES-12. Confirmar exige `ahora < expiresAt` (en el instante exacto ya está vencida).
+  5. **Cotización de las 23:59**: vence a las 00:00, a un minuto. Es consecuencia de SUP-03. Lo mismo vale un sábado: la cotización de las 23:59 vence a las 00:00 del domingo (más estricto que "día hábil", pero siempre dentro de los 15 minutos).
+  6. Al confirmar se revalida además que `valueDate` guardada sea la fecha valor de hoy. Con la regla anterior no puede diferir, pero protege contra un cambio de configuración de festivos.
+  7. **Fecha valor** (RN-02): fecha local de hoy si es día hábil; si no, el siguiente día hábil. Plazo = días calendario entre fecha valor y vencimiento (RN-03).
+  8. El JWT usa el reloj de negocio: `iat`, `exp` y la validación. Con el reloj fijado en 2026-03-02 el token vence pasados `Auth:TokenMinutes` (60). Para un token vencido (ES-11) se avanza el reloj con el gancho `/dev/clock`.
+  9. Ningún código usa `DateTime.Now` ni `DateTime.UtcNow`.
+  10. **Dónde vive el estado del gancho de reloj** (R-09): el modo y el instante fijados por `/dev/clock` se guardan en la tabla `dev_settings(key, value)` de la base (solo existe y se lee en Development) y `IClock` los lee en cada uso (con una caché de 500 ms como máximo). Así todas las instancias y el trabajador separado ven el mismo reloj. Fuera de Development la tabla no se consulta y rige la configuración.
+- **Consecuencias.** Cambiar el reloj por el gancho `/dev/clock` afecta a la vez cotizaciones, JWT y fecha valor, lo que reproduce ES-12 y ES-11 sin esperar. Las pruebas de integración inyectan un `FakeTimeProvider`.
+- **Reglas.** RN-02, RN-03, RN-10, ES-11, ES-12, SUP-03, SUP-15.
+
+## ADR-005. Reserva atómica del cupo del pagador y del proveedor
+
+- **Contexto.** RN-11 y RN-12: confirmar es una operación atómica que reserva facturas y cupo; el disponible nunca es negativo, ni con confirmaciones simultáneas ni con varias instancias. SUP-21 agrega un límite opcional por proveedor que debe cumplirse en la misma operación. Atiende la sección 7, puntos 1 y 3, y ES-05.
+- **Opciones.**
+  1. Leer disponible, comparar en memoria, escribir. **Descartada**: carrera.
+  2. `lock` en memoria. **Descartada**: no sirve con varias instancias.
+  3. `UPDATE` condicional dentro de una transacción, con `CHECK` en la tabla como última barrera.
+  4. Bloqueo de fila con `SELECT ... FOR UPDATE` (PostgreSQL). Equivalente, pero SQLite no lo tiene.
+- **Decisión.** Opción 3. Una transacción por confirmación, con este orden:
+  1. `UPDATE negotiations SET status='CONFIRMED', version=version+1, confirmed_at=@ahora WHERE id=@id AND supplier_id=@proveedor AND status='QUOTED' AND expires_at > @ahora`. Es la primera escritura. 0 filas: se diagnostica con un `SELECT` y se devuelve `NOT_FOUND` (no existe o es ajena), `QUOTE_EXPIRED` o `TRANSITION_NOT_ALLOWED`.
+  2. Por cada factura de la cotización (máximo 50): `UPDATE invoices SET status='RESERVED', negotiation_id=@id WHERE id=@factura AND supplier_id=@proveedor AND status='AVAILABLE' AND amount_cents=@valor_cotizado`. La condición de valor garantiza que el valor sigue siendo el cotizado en la misma escritura. Si alguna no afecta una fila, se calcula el motivo de cada factura (un elemento por motivo), se hace rollback y se devuelve `INVOICES_NOT_ELIGIBLE`.
+  3. `UPDATE payers SET reserved_cents = reserved_cents + @total WHERE id='P-001' AND limit_cents - reserved_cents - used_cents >= @total`. 0 filas: `INSUFFICIENT_CREDIT` con `context.scope = PAYER`.
+  4. `UPDATE suppliers SET reserved_cents = reserved_cents + @total WHERE id=@proveedor AND (limit_cents IS NULL OR limit_cents - reserved_cents - used_cents >= @total)`. 0 filas: `INSUFFICIENT_CREDIT` con `context.scope = SUPPLIER`.
+  5. Hace `UPDATE negotiation_items SET is_active = 1 WHERE negotiation_id=@id` y exige que afecte tantas filas como facturas (si el índice único parcial lo rechaza, es la barrera de RN-08 y se traduce a `INVOICES_NOT_ELIGIBLE`). Inserta las filas de auditoría (cambio de estado y dos movimientos de cupo), la fila de outbox y la respuesta de idempotencia. `COMMIT`.
+  6. Cualquier fallo en 2 a 5 hace rollback completo: no quedan reservas parciales.
+- **Cuándo vale `is_active`.** Simular inserta los ítems con **`is_active = 0`**, con los valores congelados (ADR-010). Dos cotizaciones `QUOTED` de la misma factura pueden coexistir (SUP-02) porque el índice único parcial solo mira `is_active = 1`. Confirmar lo pone en 1 (paso 5). Cancelar, cerrar y expirar lo ponen en 0. `DISBURSED` lo deja en 1 (la factura queda `NEGOTIATED`). Prueba exigida: dos `QUOTED` sobre una factura y, al confirmar la primera, la segunda falla al confirmar con `INVOICES_NOT_ELIGIBLE` (`IN_ACTIVE_NEGOTIATION`).
+- **`@total`** es la suma del **valor** de las facturas de la cotización, no del neto (RN-12). Se lee de la negociación guardada, nunca del cliente.
+- **Varias instancias.** La decisión la toma el motor, no el proceso. En SQLite el bloqueo de escritura del archivo serializa las instancias del mismo equipo. En PostgreSQL el `UPDATE` bloquea la fila del pagador hasta el `COMMIT` y el segundo reevalúa la condición con el valor ya confirmado.
+- **Barreras extra.** `CHECK` en `payers` y `suppliers` (ver `ARCHITECTURE.md`, 2.2) y el índice único parcial de ADR-001. Si el código falla, el `CHECK` aborta la transacción en vez de dejar un cupo negativo.
+- **Conteo de filas obligatorio.** Toda liberación y el paso a `DISBURSED` comprueban las filas afectadas de **cada** `UPDATE` (estado, facturas, ítems, pagador, proveedor). Un 0 donde se esperaba al menos una fila aborta la transacción con una excepción interna (`INTERNAL_ERROR`, rollback completo, sin cambios parciales de cupo o facturas) y queda en logs con el `correlationId`. Prueba exigida: forzar un 0 (por ejemplo `reserved_cents` insuficiente) y comprobar el rollback.
+- **Liberación.** Cancelar, cerrar y expirar liberan con `UPDATE payers SET reserved_cents = reserved_cents - @total WHERE reserved_cents >= @total` (y lo mismo en `suppliers`), `invoices` a `AVAILABLE` y `is_active = 0`, todo en la transacción de la transición. `DISBURSED` hace `reserved - total` y `used + total`.
+- **Asignar límite (RF-X1).** `UPDATE suppliers SET limit_cents=@nuevo WHERE id=@id AND (@nuevo IS NULL OR @nuevo >= reserved_cents + used_cents)`. 0 filas con proveedor existente: `VALIDATION_ERROR` en el campo `limit`.
+- **Pruebas exigidas de concurrencia.** ES-05 y ES-03 con el pico en paralelo contra la API en proceso (`WebApplicationFactory`) y, además, una prueba con **dos procesos reales de la API** sobre el mismo archivo SQLite, con el trabajador apagado en uno (`Worker:Enabled=false`). Límite conocido: solo vale en la misma máquina.
+- **Consecuencias.** ES-05 se repite en bucle sin riesgo. El pagador es un punto caliente de escritura (anotado en `ARCHITECTURE.md`, sección 9).
+- **Reglas.** RN-08, RN-09, RN-11, RN-12, RN-14, ES-05, SUP-19, SUP-21.
+
+## ADR-006. Idempotencia de escrituras
+
+- **Contexto.** RN-18: toda escritura exige `Idempotency-Key`; misma clave y mismo contenido da la misma respuesta sin efectos nuevos, también en paralelo; otro contenido es error; vigencia mínima 24 h. SUP-09 y SUP-11. Atiende la sección 7, punto 2, ES-03 y ES-04.
+- **Opciones.** (a) Tabla de claves con unicidad en la base. (b) Caché en memoria. (c) Solo unicidad natural de la negociación. Se descartan (b) y (c): (b) no sobrevive a reinicios ni a instancias; (c) no cubre cancelar, cerrar ni respuestas idénticas.
+- **Decisión.** (a). Tabla `idempotency_keys(caller_id, key, request_hash, status, response_status, response_body, correlation_id, locked_until, created_at, expires_at)` con `UNIQUE (caller_id, key)`.
+  1. **Alcance de la clave**: `caller_id` es el `sub` del JWT. Dos llamadores con la misma clave no chocan.
+  2. **Qué lleva clave**: simular, confirmar, cancelar, reintentar, cerrar y asignar límite. Sin clave o en blanco: `IDEMPOTENCY_KEY_REQUIRED`, sin efectos. Una clave con formato inválido (fuera de `^[A-Za-z0-9._:-]{8,128}$`): `VALIDATION_ERROR`. **No llevan clave**: `POST /auth/login` (SUP-11) y los `GET`. **Los ganchos `/dev` que escriben** (`PUT /dev/clock`, `PUT /dev/treasury`, `POST /dev/negotiations/{id}/republish-disbursement`, `POST /dev/reset`) **sí exigen `Idempotency-Key`**, igual que toda escritura (RN-18). Con `POST /dev/reset` la tabla de claves se recrea con la base, así que su clave solo se valida por presencia.
+  3. **Contenido**: `request_hash` = SHA-256 de `METHOD + ruta con ids + cuerpo canónico`. Cuerpo canónico: JSON con claves ordenadas, sin espacios, y `invoiceIds` ordenado (el orden no tiene significado). Confirmar, cancelar, reintentar y cerrar no llevan cuerpo, así que el hash depende de la ruta: la misma clave con otra negociación da `IDEMPOTENCY_KEY_REUSED` (ES-04).
+  4. **Orden de decisiones**: autenticación, autorización por rol, **presencia de la clave** (sin clave, `IDEMPOTENCY_KEY_REQUIRED` aunque el cuerpo sea inválido), validación del cuerpo (`VALIDATION_ERROR`), registro de la clave y caso de uso. Un 401 o 403 no consume la clave. Una validación fallida no deja fila.
+  5. **Registro atómico antes del efecto**: `INSERT ... status='IN_PROGRESS', locked_until = ahora_sistema + 60 s` en su propia transacción corta. La unicidad decide quién gana, sin leer antes.
+  6. **Ganador**: ejecuta el caso de uso y, **en la misma transacción de los efectos**, pasa la fila a `COMPLETED` con el estado HTTP y el cuerpo. No existe "efecto sin respuesta guardada".
+  7. **Perdedor** (violación de unicidad): lee la fila. Hash distinto: `IDEMPOTENCY_KEY_REUSED` (422). `COMPLETED`: devuelve la respuesta guardada con la cabecera `Idempotent-Replayed: true`. `IN_PROGRESS`: espera hasta 5 s (sondeo cada 100 ms) a `COMPLETED` y la devuelve; si no llega, `REQUEST_IN_PROGRESS` (409) con `Retry-After: 1`. Si durante la espera la fila **desaparece** (el ganador falló con 400 o 5xx y la liberó), el perdedor repite el `INSERT` y se convierte en el ganador.
+  8. **Clave huérfana** (el proceso murió entre el paso 5 y el 6): pasado `locked_until`, otra solicitud idéntica toma la fila con `UPDATE ... WHERE status='IN_PROGRESS' AND locked_until < @ahora_sistema` y ejecuta el caso de uso. Los efectos tampoco se duplicaron porque la transacción del paso 6 nunca se confirmó.
+  9. **Errores guardados**: un error de negocio (409, 422) se guarda como respuesta y se repite igual con la misma clave y contenido. Un error de validación (400) o inesperado (5xx) libera la clave (se borra la fila) para permitir corregir y reintentar.
+  10. **Retención**: `expires_at = creación + 24 h` según el reloj del sistema, configurable (`Idempotency:RetentionHours`, mínimo 24). El barrido borra las vencidas.
+  11. **Replays**: el cuerpo guardado conserva el `correlationId` original; la cabecera `X-Correlation-Id` de la respuesta repetida es la de la solicitud actual.
+- **Consecuencias.** Las 20 solicitudes paralelas de ES-03 dan 1 negociación, 1 reserva, 1 fila de auditoría de reserva y 19 respuestas idénticas o `REQUEST_IN_PROGRESS`. Confirmar otra vez una cotización ya confirmada con una clave distinta no es un reintento: da `TRANSITION_NOT_ALLOWED` (SUP-09).
+- **Reglas.** RN-18, ES-03, ES-04, SUP-09, SUP-11.
+
+## ADR-007. Outbox y trabajador asíncrono
+
+- **Contexto.** RF-10 y 4.4: procesamiento asíncrono local, entrega al menos una vez, mensajes repetidos posibles, confirmar responde sin esperar el desembolso (RF-03).
+- **Opciones.** (a) Tabla outbox en la misma base consumida por un `BackgroundService`. (b) Broker local (RabbitMQ, Kafka). (c) `Channel<T>` en memoria. Se descarta (c): se pierde en un reinicio. Se descarta (b): agrega un servicio sin dar nada que (a) no dé.
+- **Decisión.** (a).
+  1. Tabla `outbox(id, message_id UNIQUE, type, negotiation_id, cycle, attempt, status, available_at, lease_owner, lease_until, correlation_id, created_at)`. `status`: `PENDING` | `DONE`.
+  2. Se inserta en la **misma transacción** que pasa a `CONFIRMED` (ADR-005) y en la que pasa `DISBURSEMENT_FAILED` a `DISBURSING` (reintento, `cycle + 1`).
+  3. El trabajador sondea cada `Worker:PollMilliseconds` (por defecto 1000) y toma un mensaje con `UPDATE outbox SET lease_owner=@w, lease_until=@ahora_sistema+30s WHERE id=@id AND status='PENDING' AND available_at <= @ahora_sistema AND (lease_until IS NULL OR lease_until < @ahora_sistema)`. Una fila afectada significa que lo ganó.
+  4. Cada intento y cada espera quedan en la fila (`attempt`, `available_at`). Nada vive en memoria.
+  5. `Worker:InitialDelaySeconds` (por defecto 0) retrasa el primer proceso de un mensaje, para poder observar `CONFIRMED` y probar cancelación (SUP-07).
+  6. El barrido de `QUOTED` a `EXPIRED` y la limpieza de claves vencidas corren en el mismo `BackgroundService`, cada 30 s.
+  7. El trabajador nunca mantiene una transacción abierta durante una llamada a tesorería.
+  8. El arrendamiento (30 s) no se renueva. Para que una llamada lenta no lo venza, cada llamada a tesorería tiene un tiempo de espera `Treasury:CallTimeoutSeconds` (por defecto 10, menor que el arrendamiento); al agotarse cuenta como resultado desconocido. // shortcut: sin renovación del arrendamiento, renovarlo si el tiempo de la tesorería real pasa de 30 s.
+- **Mensajes repetidos** (ES-09): `message_id` es único para cada publicación. El gancho `POST /dev/negotiations/{id}/republish-disbursement` inserta un segundo mensaje igual para la misma negociación y ciclo. El consumidor verifica estado y referencia (ADR-008), así que el duplicado no paga ni cambia estado. El gancho publica otro `message_id`; la entrega repetida del **mismo** `message_id` (liberar el arrendamiento y reprocesar) se prueba con una prueba de integración, no con el gancho.
+- **Consecuencias.** Latencia de hasta un segundo entre confirmar y empezar a pagar. Un solo hilo de sondeo por instancia, suficiente para el caso. En producción el relé publica a SQS (ADR-015).
+- **Reglas.** RN-15, RN-16, RF-03, RF-10, ES-09, `architecture.md` sección 4.
+
+## ADR-008. Pago como máximo una vez y resultado desconocido
+
+- **Contexto.** RN-15, RN-16, RN-17. La tesorería puede pagar y no responder. Atiende la sección 7, punto 4, ES-06, ES-07, ES-08, SUP-13 y SUP-20.
+- **Decisión.**
+  1. **Referencia determinista**: `PAY-<negotiationId>`, con el GUID en formato `N` (32 hexadecimales). Es la misma en cada intento, ciclo y reinicio. Se guarda en `negotiations.payment_reference` al confirmar.
+  2. **La tesorería deduplica por referencia**: `treasury_payments.reference` es `UNIQUE`. Pagar dos veces con la misma referencia devuelve el pago existente sin insertar otro. Es el registro "de pagos realmente ejecutados" que prueba que no hubo pagos dobles.
+  3. **Consultar antes de pagar**: en **cada** intento, el trabajador llama `GetPaymentAsync(reference)`. Si figura pagado, no paga: pasa a `DISBURSED`. Solo con `NO_EXISTE` llama `PayAsync(reference, amount)`. Se audita la consulta cuando sigue a una ambigüedad o a un reinicio, o cuando encuentra el pago.
+  4. **Resultado desconocido**: timeout o error sin respuesta en `PayAsync` es `AMBIGUITY_DETECTED`. Siguiente paso: consultar por referencia. Pagado: `AMBIGUITY_RESOLVED` y `DISBURSED`. No existe: el intento cuenta como fallido y sigue el ciclo. La consulta también sin respuesta: el intento cuenta y el siguiente consulta primero. **Nunca se paga a ciegas.**
+  5. **Intentos**: hasta 3 por ciclo (`Treasury:MaxAttemptsPerCycle`), esperas `1 s, 2 s, 4 s` (`Treasury:BackoffSeconds`). Un rechazo definitivo no reintenta y pasa de inmediato a `DISBURSEMENT_FAILED`.
+  6. **Agotado el ciclo**: `DISBURSEMENT_FAILED`. Si el último resultado siguió desconocido, `negotiations.payment_unconfirmed = 1` y la línea de tiempo lo dice (SUP-13).
+  7. **Reintento del operador**: `DISBURSEMENT_FAILED` a `DISBURSING`, `cycle + 1`, mismo `payment_reference` y `payment_unconfirmed = 0`, nuevo mensaje en outbox en la misma transacción.
+  8. **Cierre del operador** (SUP-13): `POST /negotiations/{id}/close` consulta la referencia antes. `NO_EXISTE`: cierra y libera. Pagado o sin respuesta: `TRANSITION_NOT_ALLOWED` con `context.reason` = `PAYMENT_APPLIED` o `PAYMENT_UNCONFIRMED`; el operador debe reintentar, y esa consulta lleva a `DISBURSED`. La consulta se hace fuera de la transacción de cierre; no hay carrera porque solo el trabajador paga y no procesa negociaciones en `DISBURSEMENT_FAILED`.
+  9. **Transiciones condicionales**: `CONFIRMED` a `DISBURSING` y `DISBURSING` a `DISBURSED` o `DISBURSEMENT_FAILED` son `UPDATE ... WHERE status = @esperado`. Una cancelación concurrente y el trabajador compiten por la misma condición: gana uno.
+  10. **Paso a `DISBURSED`**: en una transacción, estado, `reserved - total`, `used + total` (pagador y proveedor), facturas a `NEGOTIATED`, auditoría y mensaje a `DONE`.
+- **Consecuencias.** Un pago por negociación aunque haya reintentos, duplicados o respuestas perdidas. Cuesta una consulta extra por intento, barata en una tesorería simulada y razonable en una real.
+- **Reglas.** RN-15, RN-16, RN-17, RN-14, ES-06..ES-09, SUP-13, SUP-20.
+
+## ADR-009. Reinicio a mitad de un desembolso
+
+- **Contexto.** Sección 7, punto 5. El proceso puede morir tras pagar y antes de registrar, o con el arrendamiento tomado.
+- **Decisión.**
+  1. Estado, intentos y mensajes pendientes viven en SQLite (ADR-007). No hay estado de desembolso en memoria.
+  2. Si el proceso muere con un mensaje tomado, `lease_until` vence (30 s) y el sondeo lo vuelve a tomar.
+  3. Si la negociación quedó en `DISBURSING`, el trabajador la retoma sin repetir la transición y **consulta primero la referencia** (ADR-008, paso 3). Si el pago se hizo, pasa a `DISBURSED`; si no, continúa en el intento que tocaba.
+  4. Al arrancar, antes del sondeo normal, el trabajador procesa primero los mensajes cuya negociación esté en `DISBURSING` (resolver lo ambiguo antes que lo nuevo).
+  5. La línea de tiempo registra "retomado tras reinicio" cuando el mensaje se toma con el arrendamiento vencido.
+- **Consecuencias.** Un reinicio puede retrasar el pago hasta 30 s, nunca duplicarlo. Es lo que verifica una prueba de integración que mata el trabajador tras `PayAsync` y antes del registro.
+- **Reglas.** RN-15, RN-17, RF-10.
+
+## ADR-010. Tasa y valores congelados en la cotización
+
+- **Contexto.** Sección 7, punto 6: qué pasa si cambia la tasa entre cotizar y confirmar. RN-11: confirmar usa los valores de la cotización. SUP-17.
+- **Decisión.** Al simular se guardan en `negotiation_items` el plazo, la tasa, el descuento, la comisión y el neto de cada factura, y en `negotiations` la fecha valor y los totales. Confirmar **no recalcula**: usa esos valores. Los montos que se pagan (`netTotal`) y el cupo reservado (suma del valor) salen de lo guardado. Un cambio de la tabla de tasas afecta solo cotizaciones nuevas. La vigencia de 15 minutos y el límite del día acotan cuánto puede diferir lo cotizado de la realidad.
+- **Confirmar sí revalida** lo que no es cálculo: dueño, estado `AVAILABLE`, valor sin cambios, vigencia, misma fecha valor y cupos (ADR-005).
+- **Consecuencias.** Cotización y pago coinciden siempre. No se puede cobrar con una tasa que el proveedor no vio.
+- **Reglas.** RN-04, RN-11, SUP-17.
+
+## ADR-011. Expiración de `QUOTED` a `EXPIRED`
+
+- **Contexto.** SUP-05 (aprobado): simular crea la negociación en `QUOTED` sin reservar, y el sistema la pasa a `EXPIRED`. RN-13 lo define como transición del sistema. ES-12: confirmar una vencida es error de vigencia y sin efectos.
+- **Opciones.** (a) Solo barrido periódico. (b) Solo al acceder. (c) Ambos.
+- **Decisión.** (c).
+  1. **Barrido**: cada 30 s el trabajador ejecuta `UPDATE negotiations SET status='EXPIRED', version=version+1 WHERE status='QUOTED' AND expires_at <= @ahora_negocio RETURNING id` y, en la misma transacción, inserta una fila de auditoría **solo por cada id devuelto** (actor `SYSTEM`; con varias instancias, una fila ya cambiada por otra no se audita dos veces) y no toca cupo ni facturas porque no había reserva.
+  2. **Primer acceso**: `GET`, listados y `confirm` aplican la misma transición condicional a las `QUOTED` vencidas que toquen, antes de responder. Así la respuesta no depende del barrido y siempre muestra `EXPIRED`.
+  3. `confirm` sobre una vencida, **esté ya en `EXPIRED` por el barrido o aún en `QUOTED`**: siempre `QUOTE_EXPIRED` (409), nunca `TRANSITION_NOT_ALLOWED`. Si aún estaba `QUOTED`, antes hace la transición a `EXPIRED`. Prueba exigida: ES-12 con el barrido ya ejecutado y sin ejecutar. Es el único caso en que una solicitud con error escribe, y lo escrito (`EXPIRED`) no afecta cupo ni facturas ("sin efectos" de ES-12).
+  4. El barrido usa el **reloj de negocio** para decidir qué venció y el **reloj del sistema** para su periodo. Con el reloj de negocio congelado nada vence hasta que se mueva.
+- **Consecuencias.** El resultado observable es el mismo con o sin barrido. Una `QUOTED` nunca bloquea facturas (SUP-02).
+- **Reglas.** RN-10, RN-13, RN-14, RN-20, ES-12, SUP-05.
+
+## ADR-012. Autenticación, autorización y privacidad entre proveedores
+
+- **Contexto.** RN-19, SUP-04, SUP-10, SUP-11, SUP-12. ES-10 y ES-11.
+- **Decisión.**
+  1. **Login de desarrollo**: `POST /auth/login` con correo y contraseña. Busca en `users` (semilla del Anexo A). La contraseña de la semilla viene de `PRONTOPAGO_SEED_PASSWORD`; en la base solo queda su hash PBKDF2. Credencial inválida: `UNAUTHENTICATED`, mismo mensaje para correo o contraseña incorrectos. Sin variable de entorno, la semilla falla con un mensaje claro.
+  2. **JWT HS256**. Clave de firma de `PRONTOPAGO_JWT_SIGNING_KEY` (mínimo 32 bytes, la aplicación no arranca si falta o es corta). Claims: `sub` (id de usuario), `role` (`SUPPLIER` | `OPERATOR`), `supplier_id` (solo `SUPPLIER`), `jti`, `iat`, `exp`. Emisor y audiencia fijos y validados. `ClockSkew` en cero. Vigencia 60 min (`Auth:TokenMinutes`).
+  3. **Autorización**: `[Authorize(Roles=...)]` por ruta según la matriz de `docs/requirements.md` 2.1. La identidad del proveedor sale **solo** del claim. Ningún contrato recibe rol ni proveedor.
+  4. **Aislamiento y existencia**: las consultas de proveedor llevan `WHERE supplier_id = @claim`. Si no hay fila, responde `NOT_FOUND` con el mismo código, mensaje, forma y estado HTTP que un id inexistente. En un lote, una factura ajena recibe el motivo `NOT_FOUND` igual al de una inexistente (SUP-04). Un proveedor en ruta de operador recibe `FORBIDDEN` antes de mirar el recurso, sin importar si el id existe.
+  5. **Token vencido o alterado**: `UNAUTHENTICATED` con un cuerpo único, sin distinguir la causa (cabecera `WWW-Authenticate: Bearer` sin `error_description`).
+  6. **Cupo según rol** (SUP-10, opción b): el proveedor ve límite y disponible del pagador y sus propios límite, reservado y utilizado; el operador ve todo.
+  7. **Excepción administrativa RF-X1.** Asignar el límite de un proveedor es la única entrada de monto de toda la API. RN-19 prohíbe montos, tasas y estados del cliente para proteger el flujo del proveedor contra valores manipulados; `limit` no entra en ese flujo: es un parámetro administrativo de **solo `OPERATOR`**, aprobado en SUP-21. Barreras: (a) ruta con rol `OPERATOR`: un `SUPPLIER` recibe `FORBIDDEN` con cualquier cuerpo, antes de leerlo; (b) `additionalProperties: false` y el único campo es `limit`; (c) validación `limit >= reservado + utilizado` y formato de monto, en el servidor, con `UPDATE` condicional (ADR-005); (d) exige `Idempotency-Key`; (e) auditoría inmutable (`CREDIT_LIMIT_ASSIGNED`, actor y valor anterior y nuevo); (f) no toca cálculo, estados ni negociaciones en curso. Esta es una excepción a la lectura literal de RN-19; este ADR no modifica `docs/assumptions.md` (es del analista). **El usuario la confirma en la puerta G2.** Prueba exigida: `SUPPLIER` recibe 403 en esa ruta con cualquier cuerpo.
+  8. **Rutas públicas** (SUP-11): `GET /health`, `POST /auth/login`, `GET /openapi/v1.json` y `GET /docs`.
+  9. **Tiempos del ingreso** (R-22): si el correo no existe, se verifica la contraseña contra un hash ficticio fijo para igualar los tiempos de respuesta. No hay limitación de intentos en esta entrega (mejora de producción: WAF y bloqueo progresivo).
+  10. **CORS** (R-10): política por configuración `Cors:AllowedOrigins` (lista de orígenes exactos, por defecto el del `ng serve` local, `http://localhost:4200`), sin comodines. Métodos `GET`, `POST`, `PUT`, `OPTIONS`. Cabeceras permitidas: `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Correlation-Id`. Cabeceras expuestas al navegador: `X-Correlation-Id`, `Idempotent-Replayed`, `Retry-After`. Sin `AllowCredentials` (el token va en `Authorization`, no en cookies). Prueba: una solicitud con un origen no listado no recibe cabeceras CORS.
+- **Consecuencias.** Un cambio a Cognito (vista 2) solo sustituye el emisor y la fuente de claves.
+- **Reglas.** RN-19, ES-02, ES-10, ES-11, SUP-04, SUP-10..SUP-12.
+
+## ADR-013. Auditoría inmutable y línea de tiempo
+
+- **Contexto.** RN-20, SUP-08, ES-07.
+- **Decisión.**
+  1. Tabla `audit_log(id AUTOINCREMENT, negotiation_id, supplier_id, kind, from_status, to_status, actor, occurred_at, credit_scope, credit_movement, amount_cents, attempt, outcome, note, correlation_id)`. `kind`: `STATE_CHANGE`, `CREDIT_MOVEMENT`, `PAYMENT_ATTEMPT`, `TREASURY_QUERY`, `AMBIGUITY_DETECTED`, `AMBIGUITY_RESOLVED`, `RESUMED_AFTER_RESTART`, `CREDIT_LIMIT_ASSIGNED`.
+  2. **Solo inserción**: `IAuditLog` solo expone `AppendAsync`. La base lo refuerza con triggers `BEFORE UPDATE` y `BEFORE DELETE` que hacen `RAISE(ABORT, 'audit_log es inmutable')`. En producción, permisos de base sin `UPDATE`/`DELETE` para el rol de la aplicación.
+  3. `actor`: `SUPPLIER:<id>`, `OPERATOR:<id>` o `SYSTEM`. `occurred_at` usa el reloj de negocio; el orden de la línea de tiempo es por `id`.
+  4. Toda fila de auditoría se inserta en la **misma transacción** que el cambio que describe.
+  5. **Línea de tiempo** (RF-04): las filas de la negociación en orden de `id`. Todas las clases de evento con `negotiation_id` son visibles para el proveedor dueño y para el operador (los dos roles ven los mismos eventos); `CREDIT_LIMIT_ASSIGNED` no pertenece a una negociación y no sale en ninguna línea de tiempo. `sequence` se numera de 1 en adelante **sobre los eventos visibles de esa negociación**, sin huecos. Un mensaje duplicado ignorado (ES-09) va solo a logs.
+  6. `correlation_id` es el de la solicitud, o el del mensaje de outbox en el trabajador.
+- **Consecuencias.** La ambigüedad de ES-07 y su resolución aparecen como dos eventos con el resultado real.
+- **Reglas.** RN-20, SUP-08, ES-07.
+
+## ADR-014. Convenciones del contrato API y ganchos de desarrollo
+
+- **Contexto.** `architecture.md` sección 5, RF-01..RF-11, RF-X1.
+- **Decisión.**
+  1. **Versión**: prefijo `/api/v1`. Fuera del prefijo: `/health`, `/openapi/v1.json`, `/docs`.
+  2. **Montos y tasas** como texto decimal (ADR-003). **Fechas de negocio** `YYYY-MM-DD`; **instantes** ISO 8601 con desfase (`2026-03-02T10:00:00-05:00`).
+  3. **Cuerpos estrictos** (R-08): se activa `JsonUnmappedMemberHandling.Disallow` (o un validador equivalente) en todos los DTO de entrada. Un cuerpo con `amount`, `rate`, `status`, `role`, `supplierId` u otra propiedad desconocida da `VALIDATION_ERROR` por el manejador estable, no 201. Prueba exigida con esos cinco campos.
+  3b. **Errores**: `{ code, message, correlationId, fields?, invoices?, context? }` y los 11 tipos de `docs/api/errors.md`. Más `INTERNAL_ERROR` (500) para lo inesperado, sin traza ni detalle interno. Un único manejador global traduce las excepciones de dominio. Una factura con varios motivos genera **un elemento de `invoices` por motivo** (el mismo `invoiceId` repetido), en este orden de precedencia: `NOT_FOUND`, `INVOICE_NOT_AVAILABLE`, `IN_ACTIVE_NEGOTIATION`, `TERM_TOO_SHORT`, `TERM_TOO_LONG`, `AMOUNT_BELOW_MINIMUM`, `DUPLICATE_IN_BATCH` (R-04).
+  4. **Cabeceras**: `Authorization`, `Idempotency-Key` (escrituras de negocio), `X-Correlation-Id` (opcional en la solicitud; siempre en la respuesta), `Idempotent-Replayed` (solo en repeticiones), `Retry-After` en `REQUEST_IN_PROGRESS`.
+  5. **Paginación**: `page` (base 1, por defecto 1) y `pageSize` (1..100, por defecto 20). Orden fijo por creación descendente, desempate por id. Respuesta `{ items, page, pageSize, totalItems, totalPages }`. Valores fuera de rango: `VALIDATION_ERROR` (SUP-06).
+  6. **Rutas**:
+     - `GET /health`, `POST /auth/login`
+     - `GET /invoices` (RF-01)
+     - `POST /negotiations/simulate` (RF-02), `POST /negotiations/{id}/confirm` (RF-03), `GET /negotiations/{id}` (RF-04), `GET /negotiations` (RF-05 y RF-08, el alcance lo fija el rol), `POST /negotiations/{id}/cancel` (RF-06), `POST /negotiations/{id}/retry` y `POST /negotiations/{id}/close` (RF-09)
+     - `GET /credit` (RF-07), `PUT /suppliers/{supplierId}/credit-limit` (RF-X1)
+  7. **Una sola ruta de lista** para proveedor y operador: el servidor filtra por el claim. Evita dos rutas para la misma capacidad.
+  8. **La lista de facturas no se pagina** (la semilla tiene 13). Anotado como atajo.
+  9. **Documentación** (RF-11): `GET /openapi/v1.json` generado por Swashbuckle y `GET /docs`. Debe coincidir con `docs/api/openapi.yaml`; QA lo compara. Las rutas `/dev` aparecen solo en Development.
+  10. **Ganchos solo de Development** (R-05, R-06). Dos condiciones a la vez para que existan: `ASPNETCORE_ENVIRONMENT=Development` **y** `Dev:EnableHooks=true` (por defecto `false`; solo la plantilla de configuración local de desarrollo lo activa). Si `Dev:EnableHooks=true` con otro entorno, la aplicación **no arranca**. Prueba de integración en `Production` y en `Development` con la bandera apagada: 404 en `/api/v1/dev/*` y ausencia en `/openapi/v1.json`. Exigen `OPERATOR`. **Las escrituras exigen `Idempotency-Key`** (ADR-006). El estado que cambian (reloj, modo de tesorería) vive en `dev_settings` (ADR-004 punto 10):
+      - `PUT /dev/clock`: fija el reloj de negocio (`System`, `Frozen`, `Running`) y el instante.
+      - `PUT /dev/treasury`: cambia el modo de tesorería y el número de fallas del modo `TRANSIENT_ERROR`.
+      - `POST /dev/negotiations/{id}/republish-disbursement`: publica de nuevo el mensaje de desembolso (ES-09).
+      - `GET /dev/treasury/payments`: registro de pagos realmente ejecutados (para comprobar un solo pago).
+      - `POST /dev/reset`: **recrea el archivo de base de datos** (pausa el trabajador, cierra conexiones, borra el archivo, aplica las migraciones desde cero y carga la semilla del Anexo A con el reloj de referencia) para repetir escenarios sin reiniciar (R-01). No desactiva ni modifica los triggers de `audit_log` en una base viva: la inmutabilidad (RN-20) no se toca. Es una comodidad de QA que no cambia reglas.
+  11. **Reproducción de ES-03 y ES-05**: se hace con un script que dispara solicitudes **en paralelo** (PowerShell `ForEach-Object -Parallel` o `curl` con `xargs -P`), no con un `.http` secuencial. Detalle y ejemplos en `docs/api/README.md`.
+- **Consecuencias.** Una colección `.http` sirve para ES secuenciales; las concurrentes necesitan el script. Ningún contrato acepta montos, tasas, estados, rol ni proveedor, con la salvedad de RF-X1 (ADR-012, punto 7).
+- **Reglas.** RN-18, RN-19, RF-01..RF-11, RF-X1, RF-11, ES-03, ES-05.
+
+## ADR-015. Servicios de AWS (solo diseño)
+
+- **Contexto.** Sección 7, punto 8 y 4.5. Nada de AWS en el código; la aplicación corre sin credenciales.
+- **Decisión.** Detalle y diagrama en `ARCHITECTURE.md`, sección 8. Elegidos: CloudFront con WAF y S3 (Angular), ALB, ECS Fargate (misma imagen en dos servicios, `api` y `worker`), Aurora PostgreSQL Multi-AZ, SQS con DLQ (el outbox sigue siendo la fuente de verdad y un relé publica), Cognito, Secrets Manager con KMS, EventBridge Scheduler, CloudWatch con X-Ray y VPC endpoints.
+- **Descartados.** Lambda, DynamoDB, Step Functions, EKS, MSK/Kinesis, API Gateway, ElastiCache, SNS. Razones en `ARCHITECTURE.md` 8.2.
+- **Consecuencias.** Cambiar a PostgreSQL y a SQS es de infraestructura. El dominio y los puertos no cambian.
+- **Reglas.** Sección 4.5 y 7.8 del enunciado.
+
+## ADR-016. `global.json` fijado a SDK 8.0.x
+
+- **Contexto.** Una máquina con varios SDK (por ejemplo 8.0 y 9.0) compila con el más nuevo si no se fija, y el proyecto apunta a `net8.0`. Se pide un SDK 8.0.x reproducible.
+- **Decisión.** Un `global.json` en la raíz del repositorio:
+  ```json
+  { "sdk": { "version": "8.0.100", "rollForward": "latestFeature", "allowPrerelease": false } }
+  ```
+  `latestFeature` usa el SDK 8.0.x más alto instalado (cualquier banda de funciones 8.0.1xx a 8.0.4xx) y nunca salta al 9. Si no hay ningún 8.0.x, el comando falla con un mensaje claro y el README indica instalarlo.
+- **Quién lo crea.** La raíz del repositorio no es ruta de ningún agente. Este ítem **no lo escribe**. Se pide a Conductor asignarlo al primer ítem de backend (BE-0, esqueleto) y que el README (DOC-1) indique la versión. El ADR es la especificación.
+- **Consecuencias.** Compilaciones iguales en cualquier máquina con .NET 8. Las pruebas usan `net8.0`.
+- **Reglas.** `coding-standards.md` (C# / .NET 8).
+
+## ADR-017. Tesorería simulada
+
+- **Contexto.** 4.3: ejecutar un pago con referencia, consultar por referencia, cuatro modos por configuración y registro de pagos reales.
+- **Decisión.**
+  1. Puerto `ITreasuryGateway { Task<PaymentResult> PayAsync(reference, supplierId, amount, ct); Task<PaymentStatus> GetPaymentAsync(reference, ct); }`. `PaymentStatus`: `PAID` o `NOT_FOUND`. `PayAsync` puede devolver `Paid`, lanzar `TreasuryTransientException` (error temporal), `TreasuryTimeoutException` (sin respuesta) o devolver `Rejected` (definitivo).
+  2. Adaptador `SimulatedTreasuryGateway` con registro propio `treasury_payments(reference UNIQUE, negotiation_id, supplier_id, amount_cents, executed_at)`. Es su propia tabla y no la consulta el negocio salvo por el puerto.
+  3. Modos (`Treasury:Mode`, cambiable con `/dev/treasury`; el modo y las fallas se guardan en `dev_settings`, ver ADR-004 punto 10, para que todas las instancias lo vean): `OK` paga. `TRANSIENT_ERROR` falla `Treasury:TransientFailures` veces por referencia (contador en `treasury_attempts`, por defecto 2) y luego paga. `TIMEOUT_AFTER_SUCCESS` inserta el pago y luego lanza `TreasuryTimeoutException`; las consultas posteriores devuelven `PAID`. `PERMANENT_REJECTION` devuelve `Rejected` y no registra pago.
+  4. Idempotente por referencia: un `PayAsync` repetido con una referencia ya pagada devuelve el pago existente. Una referencia con distinto monto es un error de la prueba, no de negocio.
+  5. `GetPaymentAsync` nunca falla en los cuatro modos. La rama "la consulta tampoco responde" (`payment_unconfirmed`, rechazo de cierre por `PAYMENT_UNCONFIRMED`) no tiene modo en el gancho: se prueba con pruebas de integración con un `ITreasuryGateway` de prueba cuya consulta lanza `TreasuryTimeoutException`. Pruebas exigidas: (a) ciclo agotado con consulta sin respuesta deja `payment_unconfirmed = 1`; (b) cerrar en ese estado da `TRANSITION_NOT_ALLOWED` con `reason = PAYMENT_UNCONFIRMED`; (c) reintentar y consulta que ya figura pagada lleva a `DISBURSED`. QA las lista en el plan de pruebas.
+- **Consecuencias.** Un pago por referencia, comprobable con una consulta a `treasury_payments` o con el gancho `/dev/treasury/payments`.
+- **Reglas.** RN-15, RN-17, ES-06..ES-09.
+
+## ADR-018. Actualización de estado en el frontend
+
+- **Contexto.** RF-F5: el estado se actualiza sin recargar. SUP-16.
+- **Opciones.** (a) Sondeo. (b) WebSocket o SSE. Se elige (a): no agrega componentes ni conexiones persistentes y el tiempo máximo de espera de 5 s es aceptable para un desembolso.
+- **Decisión.** El frontend consulta `GET /negotiations/{id}` cada 2 a 5 s mientras el estado no sea final (`DISBURSED`, `CANCELLED`, `CLOSED`, `EXPIRED`) y se detiene al llegar a uno. Anuncia cambios en una región `aria-live="polite"`.
+- **Consecuencias.** Carga baja y sin infraestructura nueva.
+- **Reglas.** RF-F5, SUP-16.
