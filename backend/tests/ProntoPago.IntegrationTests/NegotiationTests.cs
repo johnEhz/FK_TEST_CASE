@@ -481,4 +481,20 @@ public sealed class NegotiationTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("VALIDATION_ERROR", CodeOf(await Json(response)));
     }
+
+    [Theory]
+    [InlineData("page=abc", "page")]
+    [InlineData("pageSize=abc", "pageSize")]
+    public async Task List_NonNumericPaging_KeepsMessageWithoutPropertyName(string query, string field)
+    {
+        var client = await _app.ClientAsync("proveedor1@demo.test");
+
+        var response = await client.GetAsync("/api/v1/negotiations?" + query);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var detail = (await Json(response)).GetProperty("fields")[0];
+        Assert.Equal(field, detail.GetProperty("field").GetString());
+        Assert.Equal("INVALID_VALUE", detail.GetProperty("code").GetString());
+        Assert.Equal("The value 'abc' is not valid.", detail.GetProperty("message").GetString());
+    }
 }
