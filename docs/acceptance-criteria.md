@@ -102,7 +102,7 @@
 | AC-063 | Dados los errores, cuando ocurre cada uno de: datos inválidos, sin autenticar, sin permiso, no encontrado, factura no elegible, cupo insuficiente, cotización vencida, transición no permitida, falta de clave, clave reutilizada con otro contenido y solicitud idéntica aún en proceso, entonces cada uno tiene código legible propio, mensaje, detalle por campo o factura y `correlationId`, con la forma estable. Ningún error expone trazas de pila. | I |
 | AC-125 | Dado `mixto@demo.test` (roles `SUPPLIER` y `OPERATOR`), cuando ingresa pidiendo un rol que tiene, entonces el token trae ese rol como activo (SUP-23). | I |
 | AC-126 | Dado un usuario sin el rol pedido (por ejemplo `proveedor1@demo.test` pidiendo `OPERATOR`), cuando ingresa o cambia de rol, entonces se rechaza sin emitir token. | I |
-| AC-127 | Dado un usuario con sesión y dos roles, cuando cambia de rol, entonces recibe un token nuevo con el nuevo rol activo, y el token anterior no cambia de rol (SUP-23). | I |
+| AC-127 | Dado un usuario con sesión y dos roles, cuando cambia de rol, entonces recibe un token nuevo con el nuevo rol activo, y el token anterior no cambia de rol; la solicitud no exige `Idempotency-Key` (SUP-23, SUP-11). | I |
 | AC-128 | Dado `mixto@demo.test`, cuando el rol activo es `SUPPLIER`, entonces ve solo lo de S-001 y lo de S-002 responde como inexistente (ES-11); cuando es `OPERATOR`, ve todas las negociaciones y se aplica AC-058 al rol activo. | I |
 
 ## 7. Requisitos de API (RF-01..RF-11)
