@@ -375,6 +375,8 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
             throw NegotiationErrors.TransitionNotAllowed(NegotiationActions.Close, row.Status);
         }
 
+        // shortcut: entre esta consulta y el UPDATE condicional un pago tardio de una tesoreria real no se ve (B-02, REV-BE-4);
+        // con tesoreria real, reconciliar pagos tardios tras el cierre. Con la simulada no ocurre: el trabajador no corre en DISBURSEMENT_FAILED.
         // SUP-13: se consulta la referencia antes de cerrar y fuera de la transacción (nunca se mantiene abierta en una llamada externa).
         var reference = row.PaymentReference ?? throw new InvalidOperationException("La negociación no tiene referencia de pago.");
         PaymentStatus status;
@@ -501,7 +503,7 @@ public sealed class EfNegotiationOperations(AppDbContext db, IClock clock, ITrea
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(n => new { Row = n, Count = db.NegotiationItems.Count(i => i.NegotiationId == n.Id) }).ToListAsync(ct);
         var items = rows.Select(r => NegotiationEntityMapper.ToSummary(r.Row, r.Count, offset)).ToList();
-        return new PageView<NegotiationSummary>(items, page, pageSize, totalItems, (int)Math.Ceiling(totalItems / (double)pageSize));
+        return new PageView<NegotiationSummary>(items, page, pageSize, totalItems, (totalItems + pageSize - 1) / pageSize);
     }
 
     // ---------------------------------------------------------------- utilidades

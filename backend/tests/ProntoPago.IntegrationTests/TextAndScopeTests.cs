@@ -52,6 +52,6 @@ public sealed class TextAndScopeTests : IDisposable
         var idempotency = scope.ServiceProvider.GetRequiredService<IIdempotencyScope>();
         idempotency.Begin("U-001", "key-that-does-not-exist");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => idempotency.CompleteAsync(201, "{}", CancellationToken.None));
+        await Assert.ThrowsAsync<ProntoPago.Application.Ports.IdempotencyKeyLostException>(() => idempotency.CompleteAsync(201, "{}", CancellationToken.None));
     }
 }

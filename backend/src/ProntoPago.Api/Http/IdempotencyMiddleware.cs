@@ -184,8 +184,9 @@ public sealed partial class IdempotencyMiddleware(
                 await store.ReleaseAsync(caller, key, CancellationToken.None);
             }
         }
-        catch
+        catch (Exception ex) when (ex is not IdempotencyKeyLostException)
         {
+            // B-03: si otra solicitud retomo la clave no se libera (ya no es nuestra).
             await store.ReleaseAsync(caller, key, CancellationToken.None);
             throw;
         }

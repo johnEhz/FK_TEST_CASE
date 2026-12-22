@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using ProntoPago.Application.Ports;
 using ProntoPago.Infrastructure.Persistence;
 using ProntoPago.Infrastructure.Persistence.Entities;
@@ -59,7 +60,7 @@ public sealed class SimulatedTreasuryGateway(AppDbContext db, DevSettings settin
                 db.TreasuryAttempts.Add(new TreasuryAttemptEntity { Reference = reference });
                 await db.SaveChangesAsync(ct);
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
                 // otra instancia lo creó primero
             }
@@ -88,8 +89,9 @@ public sealed class SimulatedTreasuryGateway(AppDbContext db, DevSettings settin
             });
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
+            // M-01 (REV-BE-4): solo 23505 cuenta como exito; cualquier otro error sube y el procesador lo trata como intento fallido.
             // La referencia ya estaba registrada (carrera entre instancias): el pago existente es el único.
         }
         finally
