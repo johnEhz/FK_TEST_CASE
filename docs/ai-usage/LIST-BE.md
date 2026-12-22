@@ -1,0 +1,6 @@
+# LIST-BE: GET /invoices con filtro y paginacion (ADR-022) y motivo INVOICE_PAST_DUE (ADR-023)
+
+- **Herramienta y modelo:** Kiro Crew, agente pp-backend-engineer, modelo seleccionado por el servidor (Auto).
+- **Prompt recibido (anonimizado):** implementar ADR-022 en feature/backend-invoice-list: `status`, `eligible`, `page`, `pageSize` (defecto 20, maximo 100), orden por vencimiento e id, meta de pagina con valueDate, pagina fuera de rango 200 con data vacia, invalidos 400, filtro y conteo en la base con EF Core filtrado por el proveedor del token. Despues: motivo INVOICE_PAST_DUE en lugar de TERM_TOO_SHORT cuando dueDate < valueDate.
+- **Resultado:** filtro y conteo en SQL (LINQ). `eligible` se traduce a AVAILABLE + vencimiento entre valueDate+10 y +120 + valor >= 100,00, con los limites de BusinessLimits; Eligibility.Evaluate sigue dando los motivos y una prueba comprueba que ambos coinciden.
+- **Verificacion:** build sin advertencias; UnitTests 91/91; IntegrationTests 161/161 (un primer intento fallo una vez por conexion a Testcontainers y paso al repetir).
