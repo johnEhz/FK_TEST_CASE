@@ -1,0 +1,48 @@
+<div class="table-wrap" role="region" tabindex="0" aria-label="Negociaciones (desplazable)">
+  <table>
+    <caption class="visually-hidden">Negociaciones</caption>
+    <thead>
+      <tr>
+        <th scope="col">Creada</th>
+        <th scope="col">Estado</th>
+        @if (isOperator()) {
+          <th scope="col">Proveedor</th>
+        }
+        <th scope="col">Facturas</th>
+        <th scope="col">Valor</th>
+        <th scope="col">Neto</th>
+        <th scope="col">Detalle</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (n of data().items; track n.id) {
+        <tr [class.row-alert]="n.status === 'DISBURSEMENT_FAILED'">
+          <td>{{ n.createdAt | businessDate: 'yyyy-MM-dd HH:mm' }}</td>
+          <td>
+            <span class="badge">{{ n.status | negotiationStatus }}</span>
+            @if (n.status === 'DISBURSEMENT_FAILED' && isOperator()) {
+              <span class="strong"> · Requiere atención</span>
+            }
+            @if (n.paymentUnconfirmed) {
+              <span class="meta"> · Pago sin confirmar</span>
+            }
+          </td>
+          @if (isOperator()) {
+            <td>{{ n.supplierId }}</td>
+          }
+          <td class="num">{{ n.invoiceCount }}</td>
+          <td class="num">{{ n.totals.amount | currency: 'USD' }}</td>
+          <td class="num">{{ n.totals.net | currency: 'USD' }}</td>
+          <td>
+            <a [routerLink]="['/negotiations', n.id]" [attr.aria-label]="'Ver detalle de la negociación ' + n.id">Ver</a>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+<div class="actions">
+  <button type="button" class="btn btn-secondary" (click)="pageChange.emit(data().page - 1)" [disabled]="loading() || data().page <= 1">Anterior</button>
+  <span>Página {{ data().page }} de {{ data().totalPages }}</span>
+  <button type="button" class="btn btn-secondary" (click)="pageChange.emit(data().page + 1)" [disabled]="loading() || data().page >= data().totalPages">Siguiente</button>
+</div>
