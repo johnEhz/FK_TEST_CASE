@@ -283,6 +283,8 @@ public sealed class DisbursementProcessor(
         var supplier = await db.Suppliers.Where(s => s.Id == n.SupplierId && s.ReservedCents >= cents)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReservedCents, x => x.ReservedCents - cents).SetProperty(x => x.UsedCents, x => x.UsedCents + cents), ct);
         var hasLimit = await db.Suppliers.AsNoTracking().AnyAsync(s => s.Id == n.SupplierId && s.LimitCents != null, ct);
+        // shortcut: un cierre inconsistente revierte y reintenta cada ciclo sin estado de salida (B-01, REV-BE-4); el pago no se repite
+        // porque la consulta previa devuelve Paid. Mejorar con un detector de negociaciones atascadas en DISBURSING.
         if (invoices != count || payer != 1 || supplier != 1)
         {
             throw new InvalidOperationException($"Cierre de desembolso inconsistente en {n.Id}: facturas {invoices}/{count}, pagador {payer}, proveedor {supplier}.");
