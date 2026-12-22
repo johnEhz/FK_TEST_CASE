@@ -89,8 +89,9 @@ defecto y el informe lo diga.
   `--amend` o rebase sobre commits ajenos, borrar ramas de otros.
 - Push permitido solo de la propia rama a `origin`: `git push -u origin <rama>`. Nunca push
   a `main`.
-- Nunca fusionar (merge, rebase sobre `main`, squash, pull request aceptado). La fusión a
-  `main` la decide el usuario; Conductor la solicita con una puerta `human_approval`.
+- Nunca fusionar a `main` ni hacer push a `main` sin aprobación explícita del usuario (puerta
+  `human_approval`). La fusión a `release` de tareas aceptadas se hace con `git merge --no-ff`
+  según la aprobación permanente del 2026-12-21.
 - Si cambió el árbol de trabajo por otro agente, no lo descartes: confirma solo lo tuyo y
   deja lo ajeno intacto. Si `index.lock` está ocupado, esperar unos segundos y reintentar.
 
