@@ -1,0 +1,14 @@
+# FE-3: negociaciones con línea de tiempo y vistas de operador, tras la reestructura
+
+- Herramienta y modelo: Kiro Crew (agente `kirocrew-worker` con el rol `pp-frontend-engineer`, Ruta C); modelo "Auto" elegido por el servidor.
+- Prompt recibido (seed, anonimizado): "FE-3: RF-F5 lista de negociaciones del proveedor y detalle con línea de tiempo (estados, instantes, ambigüedad de pago) que se actualiza sin recargar (sondeo que se detiene en estados finales y al salir de la vista). Cancelar desde el detalle en CONFIRMED con Idempotency-Key por intento y anti doble envío. Vistas mínimas de operador: lista de todas (RF-08) y, para DISBURSEMENT_FAILED, reintentar y cerrar (RF-09/RF-10) con confirmación. Sin cálculos de dinero." Durante el trabajo se agregó: "separa responsabilidades, templateUrl/styleUrl en archivos aparte, estructura Angular, comandos `ng g`, pipes para conversiones" y las reglas de la sección Angular de `coding-standards.md`.
+- Objetivo y contexto: contrato G2 (`GET /api/v1/negotiations`, `GET /api/v1/negotiations/{id}`, `POST .../cancel`, `.../retry`, `.../close`, esquemas `NegotiationSummary`, `NegotiationPage`, `NegotiationDetail`, `TimelineEvent`) y la regla SUP-13 para el cierre.
+- Resultado:
+  - Reestructura (commit aparte): ningún `template:` ni `styles:` en línea (`git grep` da 0); carpetas `core/{api,auth,guards,interceptors,services}`, `shared/{components,pipes}` y `features/<feature>/{pages,components,services}`; el HTTP vive en servicios por feature (`InvoicesService`, `CreditService`, `NegotiationsService`) y en `AuthService` para el ingreso; se quitó `ApiService`.
+  - Pipes de solo formato, cada uno con prueba: estado de negociación, estado de factura, motivo de no elegibilidad, porcentaje de tasa, fecha en hora de negocio (UTC-5), cuenta regresiva y tipo de evento de la línea de tiempo. El dinero sigue con `CurrencyPipe` USD.
+  - `/negotiations` (lista paginada con filtro por estado, para ambos roles; el backend filtra por rol) y `/negotiations/:id` (desglose, línea de tiempo y acciones).
+  - Sondeo del detalle cada 5 s con un solo pedido en vuelo; se detiene en CANCELLED, EXPIRED, DISBURSED y CLOSED, al salir de la vista y ante un error (con "Reintentar").
+  - Cancelar (proveedor, CONFIRMED) y Reintentar o Cerrar (operador, DISBURSEMENT_FAILED), con confirmación previa, botón deshabilitado en curso y una Idempotency-Key por intento (`cancel:<id>`, `close:<id>`, `retry:<id>:<ciclo>`), conservada ante fallo de red.
+  - Los botones por rol son comodidad visual; el backend decide (por ejemplo rechaza cerrar si el pago se aplicó, y el motivo se muestra con el `correlationId`).
+- Verificación hecha por el agente: `npx ng build` en verde y `npx ng test --watch=false` con 56 pruebas en verde (Vitest con jsdom). No se probó contra el backend real ni en un navegador; contraste y 360 px no se verificaron de forma visual.
+- Decisión del candidato:
