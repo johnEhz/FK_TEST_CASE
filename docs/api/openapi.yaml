@@ -8,6 +8,9 @@ info:
     Reglas del contrato:
     - El cliente envia solo ids de facturas. Ninguna solicitud acepta montos, tasas, estados, rol ni proveedor
       (unica salvedad: `PUT /suppliers/{supplierId}/credit-limit`, parametro administrativo del operador, ADR-012).
+    - Toda respuesta de exito con cuerpo usa el sobre `{ data, meta }` (ADR-020). `meta.correlationId` siempre; las listas
+      paginadas agregan `page`, `pageSize`, `totalItems` y `totalPages`. Los 204 no llevan cuerpo. Los errores (`Error`)
+      no se envuelven. Quedan fuera del sobre `/openapi/v1.json` y `/docs` (documentos de la propia API).
     - Montos y tasas son texto decimal. Los montos llevan dos decimales ("2500.50"). Las tasas, cuatro ("0.1050").
     - Toda escritura de negocio exige la cabecera `Idempotency-Key` (RN-18).
     - Todo recurso ajeno responde igual que uno inexistente (`NOT_FOUND`).
@@ -40,7 +43,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Health'
+                $ref: '#/components/schemas/HealthEnvelope'
   /openapi/v1.json:
     get:
       tags: [Publico]
@@ -94,7 +97,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResponse'
+                $ref: '#/components/schemas/LoginEnvelope'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -108,7 +111,7 @@ paths:
       summary: Facturas del proveedor con elegibilidad y motivo (RF-01)
       description: |
         Solo las facturas del proveedor del token. El plazo se calcula con la fecha valor vigente.
-        Sin paginacion (la semilla tiene 13 facturas; ADR-014).
+        Sin paginacion (la semilla tiene 13 facturas; ADR-014). Lista en `data`; `meta.valueDate` lleva la fecha valor.
       x-roles: [SUPPLIER]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
@@ -121,7 +124,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InvoiceList'
+                $ref: '#/components/schemas/InvoiceListEnvelope'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -164,7 +167,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Negotiation'
+                $ref: '#/components/schemas/NegotiationEnvelope'
         '400':
           $ref: '#/components/responses/ValidationOrKeyError'
         '401':
@@ -206,7 +209,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Negotiation'
+                $ref: '#/components/schemas/NegotiationEnvelope'
         '400':
           $ref: '#/components/responses/ValidationOrKeyError'
         '401':
@@ -246,7 +249,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Negotiation'
+                $ref: '#/components/schemas/NegotiationEnvelope'
         '400':
           $ref: '#/components/responses/ValidationOrKeyError'
         '401':
@@ -286,7 +289,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Negotiation'
+                $ref: '#/components/schemas/NegotiationEnvelope'
         '400':
           $ref: '#/components/responses/ValidationOrKeyError'
         '401':
@@ -327,7 +330,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Negotiation'
+                $ref: '#/components/schemas/NegotiationEnvelope'
         '400':
           $ref: '#/components/responses/ValidationOrKeyError'
         '401':
@@ -363,7 +366,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NegotiationDetail'
+                $ref: '#/components/schemas/NegotiationDetailEnvelope'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
@@ -410,7 +413,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NegotiationPage'
+                $ref: '#/components/schemas/NegotiationPagedEnvelope'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -438,14 +441,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: '#/components/schemas/SupplierCreditView'
-                  - $ref: '#/components/schemas/OperatorCreditView'
-                discriminator:
-                  propertyName: view
-                  mapping:
-                    SUPPLIER: '#/components/schemas/SupplierCreditView'
-                    OPERATOR: '#/components/schemas/OperatorCreditView'
+                $ref: '#/components/schemas/CreditEnvelope'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '500':
@@ -488,7 +484,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SupplierCredit'
+                $ref: '#/components/schemas/SupplierCreditEnvelope'
         '400':
           $ref: '#/components/responses/ValidationOrKeyError'
         '401':
@@ -531,7 +527,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ClockState'
+                $ref: '#/components/schemas/ClockStateEnvelope'
         '400':
           $ref: '#/components/responses/ValidationOrKeyError'
         '401':
@@ -565,7 +561,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TreasuryModeRequest'
+                $ref: '#/components/schemas/TreasuryModeEnvelope'
         '400':
           $ref: '#/components/responses/ValidationOrKeyError'
         '401':
@@ -590,7 +586,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TreasuryPaymentList'
+                $ref: '#/components/schemas/TreasuryPaymentListEnvelope'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -617,12 +613,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [messageId]
-                properties:
-                  messageId:
-                    type: string
-                    format: uuid
+                $ref: '#/components/schemas/RepublishEnvelope'
         '400':
           $ref: '#/components/responses/ValidationOrKeyError'
         '401':
@@ -994,18 +985,6 @@ components:
           description: Un motivo por cada condicion incumplida. Vacio si es elegible.
           items:
             $ref: '#/components/schemas/InvoiceReason'
-    InvoiceList:
-      type: object
-      required: [valueDate, items]
-      properties:
-        valueDate:
-          type: string
-          format: date
-          description: Fecha valor vigente usada para calcular los plazos.
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Invoice'
     SimulateRequest:
       type: object
       required: [invoiceIds]
@@ -1138,22 +1117,6 @@ components:
           $ref: '#/components/schemas/Totals'
         paymentUnconfirmed:
           type: boolean
-    NegotiationPage:
-      type: object
-      required: [items, page, pageSize, totalItems, totalPages]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/NegotiationSummary'
-        page:
-          type: integer
-        pageSize:
-          type: integer
-        totalItems:
-          type: integer
-        totalPages:
-          type: integer
     TimelineEventType:
       type: string
       enum:
@@ -1342,11 +1305,172 @@ components:
         executedAt:
           type: string
           format: date-time
-    TreasuryPaymentList:
+    ResponseMeta:
       type: object
-      required: [items]
+      description: Metadatos de toda respuesta de exito con cuerpo (ADR-020).
+      required: [correlationId]
       properties:
-        items:
+        correlationId:
+          type: string
+          description: Igual al de la cabecera X-Correlation-Id.
+          example: 7d1f0c6e2a9b4e58
+    PageMeta:
+      description: Metadatos de una lista paginada (ADR-020).
+      allOf:
+        - $ref: '#/components/schemas/ResponseMeta'
+        - type: object
+          required: [page, pageSize, totalItems, totalPages]
+          properties:
+            page:
+              type: integer
+              minimum: 1
+            pageSize:
+              type: integer
+              minimum: 1
+            totalItems:
+              type: integer
+              minimum: 0
+            totalPages:
+              type: integer
+              minimum: 0
+    InvoiceListMeta:
+      description: Metadatos de la lista de facturas (sin paginar). Agrega la fecha valor.
+      allOf:
+        - $ref: '#/components/schemas/ResponseMeta'
+        - type: object
+          required: [valueDate]
+          properties:
+            valueDate:
+              type: string
+              format: date
+              description: Fecha valor vigente usada para calcular los plazos.
+    RepublishResult:
+      type: object
+      required: [messageId]
+      properties:
+        messageId:
+          type: string
+          format: uuid
+    CreditView:
+      oneOf:
+        - $ref: '#/components/schemas/SupplierCreditView'
+        - $ref: '#/components/schemas/OperatorCreditView'
+      discriminator:
+        propertyName: view
+        mapping:
+          SUPPLIER: '#/components/schemas/SupplierCreditView'
+          OPERATOR: '#/components/schemas/OperatorCreditView'
+    HealthEnvelope:
+      description: ApiResponse<Health>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Health'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    LoginEnvelope:
+      description: ApiResponse<LoginResponse>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/LoginResponse'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    NegotiationEnvelope:
+      description: ApiResponse<Negotiation>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Negotiation'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    NegotiationDetailEnvelope:
+      description: ApiResponse<NegotiationDetail>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/NegotiationDetail'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    CreditEnvelope:
+      description: ApiResponse<CreditView>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/CreditView'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    SupplierCreditEnvelope:
+      description: ApiResponse<SupplierCredit>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/SupplierCredit'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ClockStateEnvelope:
+      description: ApiResponse<ClockState>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ClockState'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    TreasuryModeEnvelope:
+      description: ApiResponse<TreasuryModeRequest>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/TreasuryModeRequest'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    RepublishEnvelope:
+      description: ApiResponse<RepublishResult>. Sobre { data, meta }.
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/RepublishResult'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    InvoiceListEnvelope:
+      description: 'Lista sin paginar. { data: Invoice[], meta con valueDate }.'
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invoice'
+        meta:
+          $ref: '#/components/schemas/InvoiceListMeta'
+    TreasuryPaymentListEnvelope:
+      description: 'Lista sin paginar. { data: TreasuryPayment[], meta }.'
+      type: object
+      required: [data, meta]
+      properties:
+        data:
           type: array
           items:
             $ref: '#/components/schemas/TreasuryPayment'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    NegotiationPagedEnvelope:
+      description: 'PagedResponse<NegotiationSummary>. { data: NegotiationSummary[], meta con paginacion }.'
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/NegotiationSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
