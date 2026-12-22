@@ -1,0 +1,20 @@
+<a class="skip-link" href="#main">Saltar al contenido</a>
+<header class="topbar">
+  <span class="brand">Pronto pago</span>
+  @if (auth.session(); as s) {
+    <nav aria-label="Principal">
+      @if (s.role === 'SUPPLIER') {
+        <a routerLink="/invoices">Facturas</a>
+      } @else {
+        <a routerLink="/credit">Cupo</a>
+      }
+    </nav>
+    <div class="user">
+      <span>{{ s.email }} · {{ s.role === 'SUPPLIER' ? 'Proveedor' : 'Operador' }}</span>
+      <button type="button" class="btn btn-secondary" (click)="auth.logout()">Cerrar sesión</button>
+    </div>
+  }
+</header>
+<main id="main" tabindex="-1">
+  <router-outlet />
+</main>
