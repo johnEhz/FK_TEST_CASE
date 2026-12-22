@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import { API_BASE_URL } from '../api/api-config';
 import { AuthService } from '../auth/auth.service';
-import { IDEMPOTENCY_INTENT, apiInterceptor } from './api.interceptor';
+import { IDEMPOTENCY_INTENT, MissingIdempotencyIntentError, apiInterceptor } from './api.interceptor';
 
 const BASE = 'http://api.test';
 
@@ -43,17 +43,29 @@ describe('apiInterceptor', () => {
     req.flush({});
   });
 
-  it('Post_SinIntento_AgregaClaveNuevaEnCadaEscritura', () => {
-    http.post(`${BASE}/api/v1/negotiations/simulate`, {}).subscribe();
-    http.post(`${BASE}/api/v1/negotiations/simulate`, {}).subscribe();
-    const [a, b] = ctrl.match(`${BASE}/api/v1/negotiations/simulate`);
-    const ka = a.request.headers.get('Idempotency-Key');
-    const kb = b.request.headers.get('Idempotency-Key');
-    expect(ka).toBeTruthy();
-    expect(kb).toBeTruthy();
-    expect(ka).not.toBe(kb);
+  it('Post_SinIntento_FallaSinEnviarNiInventarClave', () => {
+    let error: unknown;
+    http.post(`${BASE}/api/v1/negotiations/simulate`, {}).subscribe({ error: (e) => (error = e) });
+    ctrl.expectNone(`${BASE}/api/v1/negotiations/simulate`);
+    expect(error).toBeInstanceOf(MissingIdempotencyIntentError);
+  });
+
+  it('Post_IntentosDistintos_LlevanClavesDistintas', () => {
+    const url = `${BASE}/api/v1/negotiations/simulate`;
+    http.post(url, {}, { context: new HttpContext().set(IDEMPOTENCY_INTENT, 'simulate:A') }).subscribe();
+    http.post(url, {}, { context: new HttpContext().set(IDEMPOTENCY_INTENT, 'simulate:B') }).subscribe();
+    const [a, b] = ctrl.match(url);
+    expect(a.request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(a.request.headers.get('Idempotency-Key')).not.toBe(b.request.headers.get('Idempotency-Key'));
     a.flush({});
     b.flush({});
+  });
+
+  it('OrigenParecido_NoRecibeToken', () => {
+    http.get('http://api.test.evil.example/api/v1/invoices').subscribe();
+    const req = ctrl.expectOne('http://api.test.evil.example/api/v1/invoices');
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    req.flush({});
   });
 
   it('Post_MismoIntento_ConservaLaMismaClaveEnReintentos', () => {

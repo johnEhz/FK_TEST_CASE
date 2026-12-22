@@ -115,3 +115,49 @@ export interface OperatorCreditView {
 }
 
 export type CreditView = SupplierCreditView | OperatorCreditView;
+
+export interface SimulateRequest {
+  invoiceIds: string[];
+}
+
+export type NegotiationStatus =
+  | 'QUOTED'
+  | 'CONFIRMED'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'DISBURSING'
+  | 'DISBURSED'
+  | 'DISBURSEMENT_FAILED'
+  | 'CLOSED';
+
+export interface NegotiationItem {
+  invoiceId: string;
+  amount: Money;
+  termDays: number;
+  annualRate: Rate;
+  discount: Money;
+  commission: Money;
+  net: Money;
+}
+
+export interface Totals {
+  amount: Money;
+  discount: Money;
+  commission: Money;
+  net: Money;
+}
+
+export interface Negotiation {
+  id: string;
+  status: NegotiationStatus;
+  supplierId: string;
+  valueDate: string;
+  createdAt: string;
+  expiresAt: string;
+  confirmedAt?: string | null;
+  items: NegotiationItem[];
+  totals: Totals;
+  paymentReference?: string | null;
+  disbursementCycle: number;
+  paymentUnconfirmed: boolean;
+}
