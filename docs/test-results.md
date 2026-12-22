@@ -1,66 +1,62 @@
-﻿# Resultados de pruebas INT-1
+# Resultados de pruebas (VAL-1)
 
-- Fecha: 2026-12-21 (hora de Bogota). Autor: pp-qa-security.
-- Base: `origin/release` @ `dca4743` + fusion local `--no-ff` de `origin/feature/backend-fix-be-1` @ `b84ca88` (solo para esta prueba; no esta en `release`).
-- Commit de partida de las pruebas: `b1727ff` (rama `test/int-1`; el commit final con las pruebas reactivadas se indica en el informe del item).
+Rama `test/val-1` sobre `release` @e6b4477 más una **fusión local** (`--no-ff`, solo para probar) de `feature/frontend-fix-fe-2` @7bf410b. Código evaluado: commit `f7c1d06` (los commits siguientes de la rama solo añaden documentos y el script `docs/requests/run-es.ps1`).
+Entorno: Windows, .NET SDK 8, Docker 29.1.2 con PostgreSQL 16, API en contenedor (Development, `Dev:EnableHooks=true`, reloj `Frozen` 2026-03-02T10:00:00-05:00, worker activo).
 
-## 1. Pruebas de aceptacion ES-01..ES-12
+## 1. Suites
 
-Comando exacto (desde la raiz del repositorio, con Docker en marcha para Testcontainers):
+| Suite | Comando | Resultado | Commit |
+|---|---|---|---|
+| Compilación backend | `dotnet build backend/ProntoPago.sln` | 0 advertencias, 0 errores | f7c1d06 |
+| Unitarias | `dotnet test backend/tests/ProntoPago.UnitTests --no-build` | 79 superadas, 0 fallidas, 0 omitidas | f7c1d06 |
+| Integración | `dotnet test backend/tests/ProntoPago.IntegrationTests --no-build` | 110 superadas, 0 fallidas, 0 omitidas | f7c1d06 |
+| Aceptación | `dotnet test backend/tests/ProntoPago.AcceptanceTests --no-build` | 63 superadas, 0 fallidas, **2 omitidas**, total 65 | f7c1d06 |
+| Frontend build | `npx ng build` (desde `frontend/`) | Correcto; `index.html` sin `onload` | f7c1d06 |
+| Frontend pruebas | `npx ng test --watch=false` | 16 archivos, 58 superadas, 0 fallidas | f7c1d06 |
+| Vulnerabilidades | `npm audit --omit=dev`; `dotnet list package --vulnerable` | 0 / ninguna | f7c1d06 |
 
-```
-dotnet test backend/tests/ProntoPago.AcceptanceTests --nologo
-```
+Las 2 omitidas están en `Be4ScenarioTests.cs:259` (ES-07 consulta sin respuesta) y `:266` (reinicio a mitad de desembolso). Ambas declaran su cobertura en integración: `DisbursementRecoveryTests.UnknownResult_QueryWithoutAnswer_NeverPaysBlindAndLaterRetryResolvesToDisbursed` y `DisbursementRecoveryTests.Restart_AfterPayingBeforeRecording_ResumesQueriesFirstAndDoesNotPayAgain`, que están entre las 110 verdes.
 
-Resultado: **Superadas 63, fallidas 0, omitidas 2, total 65** (24 s).
-
-Cambios hechos en `backend/tests/ProntoPago.AcceptanceTests`:
-
-- Se quitaron los `Skip` de BE-2, BE-3 y BE-4 (63 pruebas activas).
-- `AcceptanceApp` pasa de SQLite a PostgreSQL 16 con Testcontainers (ADR-019), igual que `IntegrationTests`: se agrego `PostgresServer.cs` y el paquete `Testcontainers.PostgreSql`. `is_active = 0/1` pasa a `false/true`; la prueba de auditoria inmutable espera `PostgresException`.
-- `Es07_TimeoutAfterSuccess...`: ya no exige un evento `TREASURY_QUERY` entre la ambiguedad y su resolucion. La implementacion registra la consulta que confirma el pago dentro de `AMBIGUITY_RESOLVED` (outcome `PAID`); `TREASURY_QUERY` solo aparece si tesoreria no responde (`DisbursementProcessor.cs:117,126,190`). El contrato solo lista el tipo. La prueba ahora exige detectada < resuelta y outcome `PAID`.
-- `Es12_QuoteAt2359...`: vuelve a ingresar tras mover el reloj. El JWT dura 60 min segun el reloj de negocio, y al pasar de las 10:00 a las 23:59 el token expira (401). Era un defecto de la prueba, no del backend.
-- Siguen omitidas, con motivo: `Es07_TreasuryDoesNotAnswerTheStatusQuery...` y `Restart_InTheMiddleOfDisbursement...`. Las cubren `IntegrationTests.DisbursementRecoveryTests` (`UnknownResult_QueryWithoutAnswer_...` y `Restart_AfterPayingBeforeRecording_...`) porque necesitan un doble de `ITreasuryGateway` en proceso y reiniciar el host. No se ejecutaron en esta corrida.
-
-## 2. Docker de punta a punta
-
-Proyecto de compose `prontopago-int` (volumen propio `prontopago-int_prontopago-pgdata`). El volumen anterior `prontopago_prontopago-pgdata` ya existia con otra contrasena y no se toco.
+## 2. Docker
 
 | Paso | Comando | Resultado |
 |---|---|---|
-| Memoria | `Win32_OperatingSystem.FreePhysicalMemory` | 5,3 GB libres antes de arrancar Docker Desktop. Bajo a 1,4 GB tras construir `web` (`vmmemWSL` 3,6 GB). |
-| Build | `docker compose build api` y luego `build web` | Ambas correctas. |
-| Arranque | `docker compose -p prontopago-int up -d db api web` | `db` healthy, `api` y `web` arriba. |
-| Semilla | `docker compose run --rm seed` | "Base migrada y semilla del Anexo A cargada". |
-| Salud | `GET /health` | 200 `{"status":"Healthy"}` con `X-Correlation-Id`. |
-| Login | `POST /api/v1/auth/login` | `proveedor1` y `proveedor2` (SUPPLIER) y `operador` (OPERATOR): 200. |
-| Flujo | simular INV-001 + INV-002, confirmar, esperar | `QUOTED` -> `CONFIRMED` -> `DISBURSED`. Descuento 131,25 y 18,75; comision 50,00 y 12,50; neto 9.818,75 y 2.469,25 (vectores del Anexo B). Neto total 12.288,00. Un solo pago en tesoreria (`PAY-be7f185a...`). `GET /credit`: usado 12.500,50, disponible del pagador 37.499,50. |
+| Imágenes | `docker compose build` | api y web construidas |
+| Arranque | `docker compose up -d db api web` | db healthy, api y web arriba |
+| Semilla | `docker compose run --rm seed` | "Base migrada y semilla del Anexo A cargada" |
+| Salud | `GET :5080/health` | `{"status":"Healthy"}` |
+| Web con estilos (M-02) | `GET :4200/` y `GET :4200/styles-5X7YNRWU.css` | 200; CSS `text/css` 3075 bytes; HTML sin `onload` ni `<style>`; CSP con `script-src 'self'` |
+| Cierre | `docker compose down` | Contenedores abajo; volumen `prontopago_prontopago-pgdata` conservado |
 
-Para este flujo el `.env` local uso `ASPNETCORE_ENVIRONMENT=Development`, `CLOCK_MODE=Frozen` y `DEV_ENABLE_HOOKS=true` (con el reloj real las facturas del Anexo A ya estarian vencidas). El `.env` esta ignorado por git (`git check-ignore .env` lo confirma) y no se agrego.
+Nota de entorno: el volumen conservaba la contraseña de una corrida anterior y la semilla falló con `28P01`. Se sincronizó con `ALTER USER` dentro del contenedor, sin borrar el volumen (ver hallazgo I-01).
 
-Al final: `docker compose down` (el volumen se conserva).
+## 3. ES-01..ES-12 contra la API en Docker
 
-## 3. M-02 (CSP de nginx)
+Comando: `powershell -NoProfile -ExecutionPolicy Bypass -File docs/requests/run-es.ps1 -Rounds 5` con `PRONTOPAGO_SEED_PASSWORD` del `.env` local. Resultado global: **75/75 comprobaciones correctas, 0 fallas**. El script usa las mismas rutas, cuerpos y esperados de `docs/requests/es-*.http` (Windows PowerShell 5.1 no ejecuta `parallel.ps1`, que pide PowerShell 7). `check-routes.ps1` sigue valiendo para las rutas.
 
-Resultado: **confirmado, con efecto real.**
+| ES | Qué se comprobó | Resultado |
+|---|---|---|
+| ES-01 | Anexo B: INV-001 neto 9818.75, INV-002 2469.25, INV-004 197.50; total 12700.50 / neto 12485.50; confirmar 200 CONFIRMED y luego DISBURSED; un pago; cupo utilizado 12700.50, reservado 0.00 | OK |
+| ES-02 | 422 `INVOICES_NOT_ELIGIBLE` con TERM_TOO_SHORT, NOT_FOUND, INVOICE_NOT_AVAILABLE; cupo 0.00 / 0.00 | OK |
+| ES-03 | Misma clave dos veces: misma respuesta. 20 en paralelo, 5 rondas: 20x200 cada vez, una negociación, un pago | OK |
+| ES-04 | Misma clave otro contenido: 422 `IDEMPOTENCY_KEY_REUSED`, B sigue QUOTED. Sin clave: 400 `IDEMPOTENCY_KEY_REQUIRED` | OK |
+| ES-05 | 2 proveedores a la vez, 5 rondas: siempre una 200 y una 409 `INSUFFICIENT_CREDIT`; reservado 30000.00, disponible 20000.00. 20 confirmaciones paralelas del mismo id: 1x200, 19x409; a lo sumo un pago | OK |
+| ES-06 | TRANSIENT_ERROR x2: DISBURSED, un pago | OK |
+| ES-07 | TIMEOUT_AFTER_SUCCESS: DISBURSED, un pago, línea de tiempo con `AMBIGUITY_DETECTED` y `AMBIGUITY_RESOLVED:PAID` | OK |
+| ES-08 | PERMANENT_REJECTION: DISBURSEMENT_FAILED con cupo reservado 10000.00; operador cierra: CLOSED, cupo 0.00, sin pago; retry sobre CLOSED 409 `TRANSITION_NOT_ALLOWED` | OK |
+| ES-09 | Republicar el mensaje dos veces (202/202): sigue DISBURSED, un pago | OK |
+| ES-10 | cancel/retry/close sobre DISBURSED: 409 `TRANSITION_NOT_ALLOWED` x3; estado y cupo iguales; cancelar QUOTED 409 | OK |
+| ES-11 | Negociación ajena = inexistente (404 `NOT_FOUND`, mismo mensaje); cancel y confirm ajenos 404; listas e inventario aislados; factura ajena = inexistente al simular; sin token 401; token basura 401; JWT vencido 401 `UNAUTHENTICATED` | OK |
+| ES-12 | Reloj a 10:16: confirmar 409 `QUOTE_EXPIRED`, sin pago, cupo 0.00 | OK |
 
-- `curl -i http://localhost:4200/`: la CSP es `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; ...`. Los estilos en linea estan permitidos (`style-src` con `'unsafe-inline'`).
-- Pero `index.html` trae `<link rel="stylesheet" href="styles-5X7YNRWU.css" media="print" onload="this.media='all'">` (carga diferida de Beasties). Un manejador `onload` en linea cuenta como script y `script-src 'self'` lo bloquea.
-- Edge sin interfaz (`--dump-dom`, JS ejecutado, `<app-root>` renderizado): el enlace sigue con `media="print"`. La hoja principal nunca se aplica; solo queda el CSS critico en linea.
-- Dueno: frontend. Opciones: desactivar la carga diferida (`optimization.styles.inlineCritical: false` en `frontend/angular.json`) o dejar de usar `onload`. No conviene agregar `'unsafe-inline'` a `script-src`.
+## 4. Reinicio a mitad de desembolso
 
-## 4. Hallazgos
+Con TIMEOUT_AFTER_SUCCESS: confirmar y ejecutar `docker kill prontopago-api-1`, luego `docker compose start api`. Cuatro rondas: las cuatro terminan DISBURSED con **un** pago. Línea de tiempo: `PAYMENT_ATTEMPT:TIMEOUT > AMBIGUITY_DETECTED > AMBIGUITY_RESOLVED:PAID > DISBURSED`. Limitación: el corte llega en una carrera de tiempos y no se puede asegurar que cayera entre el pago y el registro. Ese punto exacto lo cubre la prueba de integración `Restart_AfterPayingBeforeRecording_...` (verde).
 
-| Id | Severidad | Hallazgo | Archivo | Dueno |
-|---|---|---|---|---|
-| H-01 | Media | M-02: la CSP bloquea el `onload` que activa la hoja de estilos; la UI queda sin la hoja principal. | `frontend/angular.json` (optimizacion de estilos) y `frontend/nginx-security-headers.conf:7` | frontend |
-| H-02 | Baja | `docker-compose.yml` falla con otra contrasena si ya existe el volumen `prontopago_prontopago-pgdata`: `password authentication failed` (28P01) y la semilla no corre. Falta documentarlo en el README (usar `down -v` o otro nombre de proyecto). | `docker-compose.yml` / README | infraestructura y documentacion |
-| H-03 | Baja | Contrato y codigo difieren en `TREASURY_QUERY`: el contrato lo lista como tipo de evento, pero la consulta que confirma el pago solo deja `AMBIGUITY_RESOLVED`. Aclarar en `openapi.yaml` cuando se emite. | `docs/api/openapi.yaml:1163`, `DisbursementProcessor.cs:117,126,190` | arquitecto (contrato) |
-| H-04 | Info | B-06 de REV-BE-4 sigue abierto: `reason` en el error de `close`. | `docs/api/openapi.yaml`, `errors.md` | arquitecto (contrato) |
+## 5. Seguridad (resumen; detalle en `docs/security-review.md`)
 
-## 5. No ejecutado
+JWT con firma alterada, payload con rol cambiado, `alg:none` (con y sin rol OPERATOR) y firma de otra clave: 401 en todos. Roles: OPERATOR no simula (403), SUPPLIER no cierra (403) ni entra a `/dev`. Campos extra (`amount`, `rate`, `status`, `role`, `supplierId`): 400 `VALIDATION_ERROR`. Historial git sin secretos.
 
-- `dotnet test` de `ProntoPago.UnitTests` e `ProntoPago.IntegrationTests` (incluidas las pruebas nuevas de FIX-BE-1). Se omitio por memoria (1,4 a 1,9 GB libres tras los builds).
-- `ng test` del frontend, la pantalla de operador en el navegador y la CSP con otros origenes de API.
-- Un navegador con consola real: M-02 se comprobo con Edge sin interfaz y el DOM resultante, no con la consola.
+## 6. Defectos
 
+Ninguno crítico, alto ni medio. Ver hallazgos bajos e informativos en `docs/security-review.md`.
