@@ -1,0 +1,11 @@
+# P2-REV - Revisión QA y seguridad del diseño P2-ARCH
+
+- Fecha y hora: 2026-12-21, de las 20:07 a las 20:35 aproximadamente (America/Bogota, reloj del equipo; estimación, no medición).
+- Herramienta y modelo: Kiro Crew / `pp-qa-security` (sesión `kirocrew-worker`) / modelo "Auto" (selección dinámica del servidor; no se conoce el modelo exacto).
+- Prompt recibido (seed, anonimizado):
+  > Rol: lee el prompt de QA y seguridad y actúa con él. Ítem P2-REV, revisión del diseño. El diseño está en la rama `docs/p2-arch` (commit `d7a61b1`); léelo con `git show`. Compáralo con el enunciado (sección 7, RN, ES), `architecture.md`, requisitos, criterios y supuestos aprobados (SUP-03, 04, 05, 10, 11, 13, 21). Revisa: mecanismo concreto por invariante; SQLite y RN-12 con varias instancias; idempotencia en paralelo; pago una vez y resultado desconocido; privacidad SUP-04; ningún contrato acepta montos, tasas, estados ni rol (juzga RF-X1); los 11 errores; ganchos solo Development; ES-03/05 reproducibles; ADR de las 8 decisiones. Escribe solo `docs/reviews/architecture-review.md` y este archivo. Rama `test/p2-rev` desde `release`, commit, push de la rama, sin merge.
+- Objetivo y contexto: encontrar defectos del diseño antes de la puerta G2, con evidencia `archivo:línea`.
+- Archivos leídos: prompt de QA, `ARCHITECTURE.md`, ADR, `docs/api/*` (rama `docs/p2-arch`), `docs/assumptions.md` (rama `docs/p1-ba`), enunciado (secciones 5 y 7, Anexo A). `docs/requirements.md` y `docs/acceptance-criteria.md` no se leyeron completos. Las skills listadas en el prompt de QA no se abrieron de forma completa; se aplicó el criterio de los steering cargados (arquitectura, reglas, estándares).
+- Resultado: `docs/reviews/architecture-review.md` con 22 hallazgos (0 bloqueantes, 2 altos, 10 medios, 10 bajos), cobertura por invariante y respuestas a las 9 preguntas del ítem.
+- Verificación hecha: lectura completa de ADR, ARQ, OAS, ERR y APIR con números de línea; cruce de datos del Anexo A para ES-05 y del vector INV-004 (0,50); búsqueda de "CORS", "trigger" y "dev/reset" en los cinco documentos. No se ejecutó código. El YAML no se validó con un parser (no hay PyYAML ni js-yaml en el equipo).
+- Decisión del candidato: (vacío; la escribe el candidato al consolidar en `AI_USAGE.md`).
