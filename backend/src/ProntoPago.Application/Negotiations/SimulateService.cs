@@ -1,4 +1,4 @@
-﻿using ProntoPago.Application.Ports;
+using ProntoPago.Application.Ports;
 using ProntoPago.Domain.Calendar;
 using ProntoPago.Domain.Errors;
 using ProntoPago.Domain.Finance;
@@ -62,9 +62,9 @@ public sealed class SimulateService(
         // La respuesta se guarda con la clave en la misma transacción que la cotización (ADR-006 punto 6).
         await negotiations.CreateQuoteAsync(quote, $"SUPPLIER:{supplierId}", correlationId, async token =>
         {
+            var response = render(quote); // siempre se renderiza: el cuerpo de la respuesta nunca queda nulo
             if (idempotency.IsActive)
             {
-                var response = render(quote);
                 await idempotency.CompleteAsync(response.Status, response.Body, token);
             }
         }, ct);

@@ -1,4 +1,4 @@
-﻿namespace ProntoPago.Domain.Negotiations;
+namespace ProntoPago.Domain.Negotiations;
 
 /// <summary>RN-10 y SUP-03: la cotización vence a los 15 minutos o a las 00:00 del negocio, lo primero.</summary>
 public sealed class QuotePolicy(TimeSpan ttl)

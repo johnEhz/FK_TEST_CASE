@@ -1,4 +1,4 @@
-﻿using ProntoPago.Application.Ports;
+using ProntoPago.Application.Ports;
 using ProntoPago.Domain.Calendar;
 using ProntoPago.Domain.Errors;
 using ProntoPago.Domain.Invoices;

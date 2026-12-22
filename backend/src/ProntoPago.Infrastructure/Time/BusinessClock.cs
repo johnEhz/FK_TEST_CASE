@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using ProntoPago.Application.Ports;
 using ProntoPago.Infrastructure.Options;
 

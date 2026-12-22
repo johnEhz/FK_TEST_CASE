@@ -1,4 +1,4 @@
-﻿namespace ProntoPago.Domain;
+namespace ProntoPago.Domain;
 
 public static class Roles
 {

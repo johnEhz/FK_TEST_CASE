@@ -1,4 +1,4 @@
-﻿namespace ProntoPago.Application.Ports;
+namespace ProntoPago.Application.Ports;
 
 /// <summary>Reloj de negocio (ADR-004): fijable por configuración. Decide fecha valor, vigencia, JWT y auditoría.</summary>
 public interface IClock

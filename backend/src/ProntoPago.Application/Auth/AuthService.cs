@@ -1,4 +1,4 @@
-﻿using ProntoPago.Application.Ports;
+using ProntoPago.Application.Ports;
 using ProntoPago.Domain.Errors;
 
 namespace ProntoPago.Application.Auth;

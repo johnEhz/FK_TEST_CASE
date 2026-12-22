@@ -1,4 +1,4 @@
-﻿namespace ProntoPago.Application.Ports;
+namespace ProntoPago.Application.Ports;
 
 public enum IdempotencyStatus
 {

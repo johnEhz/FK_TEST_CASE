@@ -1,4 +1,4 @@
-﻿namespace ProntoPago.Domain.Finance;
+namespace ProntoPago.Domain.Finance;
 
 public static class Money
 {

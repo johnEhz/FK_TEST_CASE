@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using ProntoPago.Application.Auth;
 using ProntoPago.Application.Credit;
 using ProntoPago.Application.Invoices;

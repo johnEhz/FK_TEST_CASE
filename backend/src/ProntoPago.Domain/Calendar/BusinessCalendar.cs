@@ -1,4 +1,4 @@
-﻿namespace ProntoPago.Domain.Calendar;
+namespace ProntoPago.Domain.Calendar;
 
 /// <summary>RN-02 y RN-03. Lunes a viernes, sin los festivos configurados.</summary>
 public sealed class BusinessCalendar(IEnumerable<DateOnly> holidays)

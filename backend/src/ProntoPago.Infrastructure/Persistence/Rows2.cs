@@ -43,6 +43,11 @@ public sealed class AuditLogRow
     public string? ToStatus { get; set; }
     public string Actor { get; set; } = "";
     public long OccurredAt { get; set; }
+    public string? CreditScope { get; set; }
+    public string? CreditMovement { get; set; }
+    public decimal? Amount { get; set; }
+    public int? Attempt { get; set; }
+    public string? Outcome { get; set; }
     public string? Note { get; set; }
     public string CorrelationId { get; set; } = "";
 }

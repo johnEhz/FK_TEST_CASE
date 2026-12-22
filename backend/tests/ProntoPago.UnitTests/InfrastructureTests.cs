@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using ProntoPago.Application.Idempotency;
 using ProntoPago.Infrastructure.Options;

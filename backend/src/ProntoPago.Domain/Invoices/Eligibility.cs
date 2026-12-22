@@ -1,4 +1,4 @@
-﻿using ProntoPago.Domain.Errors;
+using ProntoPago.Domain.Errors;
 
 namespace ProntoPago.Domain.Invoices;
 
