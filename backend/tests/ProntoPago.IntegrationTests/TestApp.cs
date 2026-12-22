@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -25,9 +25,11 @@ public sealed class TestApp : WebApplicationFactory<Program>
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"prontopago-test-{Guid.NewGuid():N}.db");
     private readonly FakeTimeProvider? _fake;
     private readonly Dictionary<string, string?> _extra;
+    private readonly Action<IServiceCollection>? _configure;
 
-    public TestApp(FakeTimeProvider? fake = null, Dictionary<string, string?>? extra = null)
+    public TestApp(FakeTimeProvider? fake = null, Dictionary<string, string?>? extra = null, Action<IServiceCollection>? configure = null)
     {
+        _configure = configure;
         _fake = fake;
         _extra = extra ?? [];
         using var scope = Services.CreateScope();
@@ -66,6 +68,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
             }
 
             s.AddControllers().AddApplicationPart(typeof(TestEchoController).Assembly);
+            _configure?.Invoke(s);
         });
     }
 
@@ -103,7 +106,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
 
 public sealed record EchoRequest([Required] string Name);
 
-/// <summary>Escritura de prueba bajo /api/v1 para ejercitar el middleware de idempotencia. Cuenta cuÃ¡ntas veces se ejecuta el efecto.</summary>
+/// <summary>Escritura de prueba bajo /api/v1 para ejercitar el middleware de idempotencia. Cuenta cuántas veces se ejecuta el efecto.</summary>
 [ApiController]
 [Route("api/v1/test")]
 public sealed class TestEchoController : ControllerBase
@@ -134,9 +137,14 @@ public sealed class TestEchoController : ControllerBase
         return Ok(new { name = request.Name, count });
     }
 
+    [HttpPost("echo2")]
+    [Authorize]
+    public IActionResult Echo2() => Ok(new { second = true });
+
     [HttpPost("ops")]
     [Authorize(Roles = "OPERATOR")]
     public IActionResult Ops() => Ok(new { ok = true });
 }
+
 
 

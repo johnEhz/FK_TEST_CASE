@@ -11,9 +11,11 @@ namespace ProntoPago.Api.Http;
 /// <summary>
 /// RN-18 / ADR-006. Va después de autenticación y autorización (un 401 o 403 no consume la clave).
 /// Registra la clave de forma atómica antes del efecto, guarda la respuesta y repite la guardada.
-/// shortcut: la respuesta se guarda al terminar la solicitud, no en la transacción de los efectos (ADR-006 punto 6).
-/// Si el proceso muere entre ambas, la clave queda huérfana y otra solicitud idéntica la retoma tras LockSeconds.
-/// Mejorar cuando BE-2 tenga la transacción de confirmar: guardar la respuesta dentro de ella.
+/// La respuesta de las escrituras con efectos se guarda como COMPLETED dentro de la transacción de los efectos
+/// (IIdempotencyScope, ADR-006 punto 6). Lo que este middleware guarda al final solo cubre respuestas sin efectos
+/// (errores de negocio 409 y 422 con rollback); si la fila ya está COMPLETED no cambia nada.
+/// shortcut: el bloqueo de LockSeconds no se renueva; una solicitud más lenta puede ser retomada por otra idéntica (M-02).
+/// Renovar locked_until durante la ejecución si algún caso de uso se acerca a ese tiempo.
 /// </summary>
 public sealed partial class IdempotencyMiddleware(
     RequestDelegate next,
@@ -29,7 +31,7 @@ public sealed partial class IdempotencyMiddleware(
     [GeneratedRegex("^[A-Za-z0-9._:-]{8,128}$")]
     private static partial Regex ValidKey();
 
-    public async Task InvokeAsync(HttpContext context, IIdempotencyStore store)
+    public async Task InvokeAsync(HttpContext context, IIdempotencyStore store, IIdempotencyScope scope)
     {
         if (!Applies(context))
         {
@@ -40,8 +42,8 @@ public sealed partial class IdempotencyMiddleware(
         var caller = context.User.FindFirst("sub")?.Value;
         if (caller is null)
         {
-            await next(context);
-            return;
+            // Falla cerrado: una escritura autenticada sin identidad no se ejecuta sin idempotencia (B-01).
+            throw new ProntoPagoException(ErrorCode.Unauthenticated, "Se requiere un token válido.");
         }
 
         var key = ReadKey(context);
@@ -57,7 +59,7 @@ public sealed partial class IdempotencyMiddleware(
                 now.AddSeconds(cfg.LockSeconds), now.AddHours(cfg.RetentionHours), ct);
             if (won)
             {
-                await ExecuteAsync(context, store, caller, key);
+                await ExecuteAsync(context, store, scope, caller, key);
                 return;
             }
 
@@ -83,7 +85,7 @@ public sealed partial class IdempotencyMiddleware(
                 // Clave huérfana: el ganador murió sin guardar la respuesta (ADR-006 punto 8).
                 if (await store.TryTakeOverAsync(caller, key, hash, now, now.AddSeconds(cfg.LockSeconds), ct))
                 {
-                    await ExecuteAsync(context, store, caller, key);
+                    await ExecuteAsync(context, store, scope, caller, key);
                     return;
                 }
 
@@ -152,8 +154,9 @@ public sealed partial class IdempotencyMiddleware(
         return buffer.ToArray();
     }
 
-    private async Task ExecuteAsync(HttpContext context, IIdempotencyStore store, string caller, string key)
+    private async Task ExecuteAsync(HttpContext context, IIdempotencyStore store, IIdempotencyScope scope, string caller, string key)
     {
+        scope.Begin(caller, key);
         var original = context.Response.Body;
         await using var buffer = new MemoryStream();
         context.Response.Body = buffer;
@@ -231,3 +234,4 @@ public sealed partial class IdempotencyMiddleware(
         return null;
     }
 }
+
