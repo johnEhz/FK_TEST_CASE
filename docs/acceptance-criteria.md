@@ -5,6 +5,7 @@
 - Reloj de referencia en todos los criterios: lunes 2026-03-02 10:00 (UTC-5), fecha valor 2026-03-02, cupo 50.000,00 / reservado 0,00 / utilizado 0,00, salvo que se indique otro. Ids de datos: Anexo A. Valores del Anexo B marcados "Anexo B"; los demás son **derivados** y muestran el cálculo en `docs/requirements.md` sección 4.
 - Los códigos de error (por ejemplo `INVOICE_NOT_FOUND`) son nombres de referencia. Los códigos finales los fija el contrato de `docs/api/`; el criterio exige que cada caso sea distinguible.
 - Los criterios que dependen de un supuesto lo citan. Si el usuario no aprueba el supuesto en G1, el criterio se ajusta a la alternativa indicada en `docs/assumptions.md`.
+- Criterios que dependen de SUP-03 (AC-022, AC-023) y de SUP-10 (AC-066, AC-075) quedan sujetos a la respuesta pendiente del usuario.
 - Estado de verificación de todos los criterios: **no verificado** (aún no hay código). QA registra la evidencia en `docs/test-results.md`.
 
 ## 1. Cálculo (RN-01..RN-07)
@@ -106,7 +107,7 @@
 |---|---|---|
 | AC-064 | Dado RF-02, cuando se simula el lote de ES-01, entonces la respuesta incluye por factura valor, plazo, tasa, descuento, comisión y neto, y además totales, fecha valor, `expiresAt` y estado. | I |
 | AC-065 | Dado RF-05, cuando un proveedor lista negociaciones sin parámetros, entonces recibe la página 1 con 20 elementos como máximo, orden descendente por creación y total (SUP-06). Pide tamaño 101 o página 0 y recibe datos inválidos. Solo ve las suyas. | I |
-| AC-066 | Dado RF-07, cuando se consulta el cupo al inicio, entonces devuelve límite 50.000,00, reservado 0,00, utilizado 0,00 y disponible 50.000,00. Lo ven `SUPPLIER` y `OPERATOR` (SUP-10). | I |
+| AC-066 | Dado RF-07, cuando se consulta el cupo al inicio, entonces devuelve límite 50.000,00, reservado 0,00, utilizado 0,00 y disponible 50.000,00. El OPERATOR ve los cuatro valores agregados. Lo que ve el SUPPLIER depende de SUP-10 (pendiente de decisión del usuario; recomendación (b): límite, disponible y su propio reservado y utilizado). | I |
 | AC-067 | Dado RF-11, cuando se abre la documentación, entonces está disponible, lista todas las rutas, el esquema de seguridad y el formato de error, y coincide con `docs/api/`. | I, M |
 | AC-068 | Dada la semilla, cuando se ejecuta el comando de carga, entonces quedan P-001 (50.000,00 / 0,00 / 0,00), los 3 usuarios, los 2 proveedores, las 13 facturas con sus valores, vencimientos y estados, la tabla de tasas y los 2 festivos del Anexo A. Ejecutarlo dos veces no duplica datos. INV-007 queda `NEGOTIATED` y utilizado 0,00 (SUP-18). | I |
 | AC-069 | Dado el reloj, cuando se configura el instante `2026-03-02T10:00:00-05:00`, entonces toda lectura de hora usa ese valor (cotización, vigencia, auditoría, token). Ninguna lectura usa el reloj del sistema directamente. | I, M |
@@ -124,6 +125,7 @@
 | AC-076 | Dada cualquier vista, cuando carga, falla o no tiene datos, entonces muestra estado de carga, error (mensaje del backend y `correlationId`) o vacío. La validación aparece junto al campo. El dinero tiene formato USD. | E, M |
 | AC-077 | Dada una pantalla de 360 px y una de escritorio, cuando se usa el flujo completo, entonces es usable en ambas. Hay etiquetas asociadas, navegación por teclado, foco visible y contraste AA. | M |
 | AC-078 | Dadas las llamadas del cliente, cuando se inspecciona el tráfico, entonces el cliente envía solo ids de facturas y no montos, tasas, estados ni rol. El token no se guarda en `localStorage`. | E, M |
+| AC-079 | Privacidad entre proveedores (SUP-04). Dado S-001 y S-002 con actividad, cuando S-001 llama cualquier ruta (listas, detalle, simulación, confirmación, cancelación, errores, documentación), entonces ninguna respuesta contiene ids, montos, estados, fechas, nombres ni conteos de S-002. Las respuestas de S-001 son iguales antes y después de que S-002 simule o liste, salvo el cupo según SUP-10. Un id de S-002 da la misma respuesta que un id inexistente, también dentro de un lote. | I |
 
 ## 9. Escenarios (ES-01..ES-12)
 
@@ -180,7 +182,7 @@ Requisito a criterios. Cada requisito tiene al menos un criterio. La columna "Pr
 | RN-16 | AC-042, AC-043 | ES-06, ES-08 | pendiente |
 | RN-17 | AC-044, AC-045 | ES-07 | pendiente |
 | RN-18 | AC-052, AC-053, AC-054, AC-055, AC-056 | ES-03, ES-04 | pendiente |
-| RN-19 | AC-020, AC-039, AC-057, AC-058, AC-059 | ES-10, ES-11 | pendiente |
+| RN-19 | AC-020, AC-039, AC-057, AC-058, AC-059, AC-079 | ES-10, ES-11 | pendiente |
 | RN-20 | AC-040, AC-060, AC-061, AC-062 | ES-07 | pendiente |
 
 ### 11.2 Requisitos de backend
@@ -228,7 +230,7 @@ Requisito a criterios. Cada requisito tiene al menos un criterio. La columna "Pr
 | ES-08 | AC-108 | RN-14, 16, RF-09 | pendiente |
 | ES-09 | AC-109 | RN-15 | pendiente |
 | ES-10 | AC-110 | RN-13, 19 | pendiente |
-| ES-11 | AC-111 | RN-19 | pendiente |
+| ES-11 | AC-111, AC-079 | RN-19 | pendiente |
 | ES-12 | AC-112 | RN-10, 11 | pendiente |
 
 ### 11.5 Entregables

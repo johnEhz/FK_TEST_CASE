@@ -4,17 +4,18 @@
 - El enunciado dice: "Lo que no esté definido lo decide usted y lo anota como supuesto en el `README.md`". Este archivo es la fuente; el ítem de documentación de la Fase 7 los consolida en `README.md`.
 - Ningún supuesto cambia el texto ni el alcance de RN-01..RN-20 (`.kiro/steering/business-rules.md`). Los marcados **requiere aprobación** rozan el texto de una regla o un comportamiento visible y esperan la puerta G1. Si el usuario no aprueba, se aplica la "Alternativa si no se aprueba".
 - Estado: `propuesto` hasta que el usuario apruebe en G1; luego `aprobado`.
+- Decisiones del usuario (mensaje posterior a la entrega de P1-BA): SUP-04 ajustado y aprobado; SUP-05, SUP-11 y SUP-13 aprobados; SUP-03 y SUP-10 con pregunta abierta (ver sección 1).
 
 ## 1. Supuestos que requieren aprobación del usuario
 
-| Id | Resumen |
-|---|---|
-| SUP-03 | Cambio de día hábil a medianoche local (UTC-5) y cotización de las 23:59 |
-| SUP-04 | Factura de otro proveedor dentro de un lote: se informa como "no encontrada" |
-| SUP-05 | La simulación crea la negociación en `QUOTED`; `EXPIRED` por el sistema; vencer no cuenta como efecto |
-| SUP-10 | El cupo del pagador (compartido) lo ven ambos roles |
-| SUP-11 | Rutas sin JWT: salud, ingreso y documentación; el ingreso no lleva `Idempotency-Key` |
-| SUP-13 | Cierre del operador bloqueado si el pago podría haberse ejecutado |
+| Id | Resumen | Estado tras la respuesta del usuario |
+|---|---|---|
+| SUP-03 | Cambio de día hábil y cotización de las 23:59 | **Pendiente de aclaración.** El usuario pidió dos horarios de vencimiento: mediodía (UTC-5) y 00:00. Falta confirmar si son cortes además de los 15 minutos (ver SUP-03) |
+| SUP-04 | Factura de otro proveedor dentro de un lote | **Aprobado y endurecido**: privacidad total entre proveedores (ver SUP-04) |
+| SUP-05 | La simulación crea la negociación en `QUOTED`; `EXPIRED` por el sistema | **Aprobado** |
+| SUP-10 | El cupo del pagador (compartido) y quién lo ve | **Pendiente de decisión.** Choca con la privacidad de SUP-04 (ver SUP-10) |
+| SUP-11 | Rutas sin JWT: salud, ingreso y documentación; el ingreso sin `Idempotency-Key` | **Aprobado** |
+| SUP-13 | Cierre del operador bloqueado si el pago podría haberse ejecutado | **Aprobado** (pago aplicado: no se cierra) |
 
 ## 2. Supuestos
 
@@ -38,23 +39,32 @@
 - Decisión propuesta: (c). Vence en `min(creación + 15 min, siguiente 00:00 UTC-5)`. Una cotización de las 23:59 vence a las 00:00 (a 1 minuto). Al confirmar se revalida que la fecha valor sea la misma.
 - Razón: es la lectura más conservadora y da un instante único y reproducible. Solo difiere de (a) en una ventana de menos de 15 minutos antes de la medianoche de un fin de semana o festivo.
 - Alternativa si no se aprueba: (a) pura, fecha valor distinta.
-- Regla: RN-10, RN-02, RN-11. Sección 7, punto 7: a decidir en ADR por el arquitecto la implementación; aquí solo el comportamiento. Estado: propuesto.
+- Regla: RN-10, RN-02, RN-11. Sección 7, punto 7: a decidir en ADR por el arquitecto la implementación; aquí solo el comportamiento.
+- Respuesta del usuario: "Las cotizaciones deben tener distintos horarios en su vencimiento, para este caso manejemos 2 horarios: uno a medio día UTC-5 y otro a las 00:00."
+- Lectura propuesta, a confirmar: los dos horarios son cortes diarios (12:00 y 00:00, UTC-5). Una cotización vence en min(creación + 15 min, siguiente corte). Ejemplos: creada 11:50, vence 12:00; creada 23:59, vence 00:00; creada 10:00, vence 10:15. Al confirmar se exige la misma fecha valor. El corte de las 12:00 va más allá de RN-10 (que solo habla de 15 minutos y de cambio de día hábil), por eso necesita aprobación explícita.
+- Estado: pendiente de aclaración.
 
-### SUP-04. Factura de otro proveedor dentro de un lote — **requiere aprobación**
+### SUP-04. Privacidad entre proveedores y factura ajena en un lote — **aprobado por el usuario**
 - Ambigüedad: ES-02 exige "un motivo por factura" para una factura de otro proveedor. ES-11 exige no revelar si un recurso ajeno existe.
 - Opciones: (a) motivo "no pertenece al proveedor" (revela que existe); (b) motivo "no encontrada", igual al de un id inexistente.
 - Decisión propuesta: (b). El detalle de esa factura tiene el mismo código y mensaje que un id que no existe. Sigue habiendo un motivo por cada factura y el rechazo es total.
 - Razón: cumple ES-02 y ES-11 a la vez. RN-19 pide que un proveedor solo vea lo suyo.
-- Alternativa si no se aprueba: (a), a costa de ES-11.
-- Regla: RN-08, RN-09, RN-19. Estado: propuesto.
+- Decisión del usuario: la información de un proveedor es privada y no se comparte bajo ningún concepto con otro proveedor.
+- Alcance exacto:
+  1. Ninguna respuesta, error, lista, línea de tiempo, documentación o log visible a un proveedor contiene datos de otro: ids de facturas o negociaciones, montos, estados, fechas, nombres, conteos ni totales.
+  2. Un id ajeno se trata igual que uno inexistente en toda ruta: mismo código, mensaje, forma y estado HTTP. En un lote, esa factura recibe el motivo "no encontrada" y el mensaje no sugiere que exista.
+  3. Los errores de un lote solo repiten los ids que el propio proveedor envió.
+  4. Un proveedor no puede deducir la actividad de otro por la paginación, los totales o el orden de sus propias listas.
+  5. El cupo compartido es el único dato agregado que roza esta regla: ver SUP-10.
+  6. Solo el `OPERATOR` ve datos de todos los proveedores (RF-08).
+- Regla: RN-08, RN-09, RN-19, ES-02, ES-11. Estado: aprobado.
 
-### SUP-05. Expiración de `QUOTED` y negociación creada al simular — **requiere aprobación**
+### SUP-05. Expiración de `QUOTED` y negociación creada al simular — **aprobado por el usuario**
 - Ambigüedad: RN-13 incluye `QUOTED` en la máquina de estados y `QUOTED` a `EXPIRED` es del "Sistema". No dice si la cotización es ya una negociación, ni cuándo se escribe `EXPIRED`. ES-12 pide "sin efectos".
 - Opciones: (a) la cotización es una entidad aparte y `QUOTED`/`EXPIRED` no existen en la negociación; (b) simular crea la negociación en `QUOTED`.
 - Decisión propuesta: (b). Simular crea la negociación en `QUOTED`, sin reservar. `EXPIRED` la escribe el sistema, ya sea por un barrido o al primer acceso posterior a la vigencia; el resultado observable es el mismo: una `QUOTED` vencida se muestra y se trata como `EXPIRED`. Confirmarla da el error de vigencia. Pasar a `EXPIRED` no cambia cupo ni facturas y se considera parte de "sin efectos" de ES-12. Se audita (RN-20).
 - Razón: respeta RN-13 tal como está. Confirmar con el estado `QUOTED` es la única transición posible hacia `CONFIRMED`.
-- Alternativa si no se aprueba: (a), sin estado persistente `QUOTED`, ES-12 sin ninguna escritura.
-- Regla: RN-10, RN-13, RN-14, RN-20. Estado: propuesto.
+- Regla: RN-10, RN-13, RN-14, RN-20. Estado: aprobado por el usuario.
 
 ### SUP-06. Paginación
 - Ambigüedad: RF-05 y RF-08 piden paginación sin valores.
@@ -84,34 +94,36 @@
 - Razón: RN-18 literal más ES-03. Cómo se implementa (tabla, hash) es del ADR (sección 7, punto 2).
 - Regla: RN-18. Estado: propuesto.
 
-### SUP-10. El cupo es compartido y lo ven ambos roles — **requiere aprobación**
+### SUP-10. El cupo es compartido: quién ve qué — **pendiente de decisión del usuario**
 - Ambigüedad: RF-07 y RF-F6 piden que el proveedor vea el cupo. El cupo es de un solo pagador (P-001), compartido por S-001 y S-002, así que "reservado" incluye lo de otros proveedores. RN-19 dice que un proveedor solo ve lo suyo.
 - Opciones: (a) mostrar el cupo agregado del pagador; (b) mostrar al proveedor solo el disponible; (c) mostrar el cupo asignado por proveedor (no existe en el enunciado).
 - Decisión propuesta: (a). Un proveedor y un operador ven límite, reservado, utilizado y disponible del pagador. No se exponen negociaciones ni facturas ajenas, solo el agregado.
 - Razón: RF-07 pide los cuatro valores. El agregado no revela la existencia de ningún recurso concreto.
 - Alternativa si no se aprueba: (b) con reservado y utilizado visibles solo para el operador.
-- Regla: RF-07, RF-F6, RN-12, RN-19. Estado: propuesto.
+- "Ambos roles" son SUPPLIER y OPERATOR, no varios proveedores. La duda real es otra: S-001 y S-002 consumen el mismo cupo de P-001, así que eservado, utilizado y disponible dependen de lo que hace el otro proveedor. Con la regla de privacidad de SUP-04, mostrar el cupo agregado a un proveedor le permite deducir la actividad del otro (ES-05 lo muestra: un proveedor ve bajar el disponible 30.000,00 cuando el otro confirma).
+- Opciones: (a) el proveedor ve el agregado completo; (b) el proveedor ve límite y disponible, más su propio reservado y utilizado, y el operador ve el agregado completo; (c) el proveedor ve solo su propio consumo y si su lote cabe, sin cifras globales.
+- Recomendación: (b). Cumple RF-07 y RF-F6 (el proveedor necesita el disponible para decidir). El disponible sigue revelando que el otro proveedor consumió cupo, pero no cuánto ni qué. Si el usuario no acepta ni eso, (c).
+- Regla: RF-07, RF-F6, RN-12, RN-19. Estado: pendiente de decisión.
 
-### SUP-11. Rutas sin JWT — **requiere aprobación**
+### SUP-11. Rutas sin JWT — **aprobado por el usuario**
 - Ambigüedad: RN-19 dice que toda ruta salvo la de salud exige JWT. RF-F1 exige ingreso, y sin JWT previo no se puede obtener uno. RF-11 pide documentar la API. RN-18 exige `Idempotency-Key` en "toda escritura".
 - Decisión propuesta: son públicas solo tres rutas: salud, ingreso (emite el JWT) y la documentación de la API (OpenAPI y su visor). Ingreso no lleva `Idempotency-Key` porque no cambia datos de negocio. Todo lo demás exige JWT, y toda escritura de negocio exige clave.
 - Razón: sin esta excepción RF-F1 no se puede cumplir. La alternativa de emitir tokens fuera de la API con un comando de desarrollo es peor para quien evalúa.
-- Alternativa si no se aprueba: ingreso con JWT emitido por un comando local, y documentación sin visor público.
-- Regla: RN-19, RN-18, RF-F1, RF-11. Estado: propuesto.
+- Regla: RN-19, RN-18, RF-F1, RF-11. Estado: aprobado.
 
 ### SUP-12. Roles y matriz de permisos
 - Decisión propuesta: la matriz de `docs/requirements.md` sección 2.1. El `OPERATOR` solo lee negociaciones y cupo, y reintenta o cierra. No simula, no confirma, no cancela, no lista facturas del proveedor. El `SUPPLIER` no usa rutas de operador. El token trae rol, id de usuario y, para `SUPPLIER`, id de proveedor (S-001 o S-002). Nada de eso se toma del cuerpo ni de la URL.
 - Razón: tabla de actores del enunciado (sección 1). Regla: RN-19. Estado: propuesto.
 
-### SUP-13. Reintentar y cerrar por el operador — **requiere aprobación**
+### SUP-13. Reintentar y cerrar por el operador — **aprobado por el usuario**
 - Ambigüedad: RN-17 pide averiguar el estado real antes de reintentar. Un ciclo puede terminar en `DISBURSEMENT_FAILED` con el último resultado aún desconocido (todos los intentos sin respuesta y la consulta tampoco responde). Cerrar libera el cupo: si el pago sí ocurrió, el banco pagó sin cupo consumido.
 - Decisión propuesta:
   - Reintentar crea un nuevo ciclo de hasta 3 intentos con la **misma referencia de pago**. Antes de pagar se consulta esa referencia.
   - Un ciclo cuyo resultado siguió desconocido termina en `DISBURSEMENT_FAILED` marcado en la línea de tiempo como "pago sin confirmar".
   - Cerrar exige averiguar antes por referencia. Si tesorería informa que el pago se ejecutó, o no responde, el cierre se rechaza y se indica reintentar (que al consultar llevará a `DISBURSED`). Si informa que no se ejecutó, se cierra.
 - Razón: protege contra liberar cupo de un pago hecho. No agrega transiciones: usa `DISBURSEMENT_FAILED` a `CLOSED` y a `DISBURSING` tal como están. Lo que cambia es una condición extra para cerrar.
-- Alternativa si no se aprueba: cierre sin consulta, y el riesgo queda documentado.
-- Regla: RN-13, RN-14, RN-15, RN-17, RF-09. Estado: propuesto.
+- Decisión del usuario: "si el pago fue aplicado, la negociación no puede eliminarse en el momento". Se interpreta así: con pago aplicado el cierre se rechaza y la negociación sigue su camino (reintentar lleva a `DISBURSED`). El caso "tesorería no responde" también se rechaza por prudencia; es una extensión mía que el usuario no mencionó.
+- Regla: RN-13, RN-14, RN-15, RN-17, RF-09. Estado: aprobado (la extensión de "sin respuesta" queda propuesta).
 
 ### SUP-14. Errores distintos en ES-10
 - Ambigüedad: ES-10 pide "un error distinto para cada caso", pero la lista del enunciado solo tiene un tipo "transición no permitida" y uno "sin permiso".
@@ -164,7 +176,7 @@ Se deciden en `docs/architecture-decisions.md` por `pp-solution-architect`. Aqu�
 ## 4. Hallazgos
 
 ### H-01. PDF frente a la transcripción
-- Se extrajo el texto de las 9 páginas del PDF original (`C:\Users\johnh\.kiro\crew\uploads\07eb1e558d384fecb5214c5003ed9e6d_Prueba_TecnicaFullStackSenior.pdf`) y se comparó con `docs/source/prueba-tecnica.md` palabra por palabra, normalizando formato de Markdown, signos y los saltos de tabla.
+- Se extrajo el texto de las 9 páginas del PDF original (archivo `Prueba_TecnicaFullStackSenior.pdf` adjuntado por el usuario en el chat de Kiro) y se comparó con `docs/source/prueba-tecnica.md` palabra por palabra, normalizando formato de Markdown, signos y los saltos de tabla.
 - Resultado: **sin diferencias de contenido**. Reglas, tablas, anexos y escenarios coinciden.
 - Diferencias solo de forma: la transcripción agrega el título "(transcripción)" y el recuadro de fuente; usa el signo "−" donde el PDF usa "-"; el PDF repite el encabezado de las tablas que continúan en otra página.
 - No se editó `docs/source/`. Esta ruta es de solo lectura para los agentes, y el PDF no está guardado en el repositorio. Si el usuario quiere conservarlo como `docs/source/prueba-tecnica.pdf`, debe agregarlo él o pedirlo en otro ítem.
