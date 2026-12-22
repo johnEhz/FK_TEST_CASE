@@ -2,18 +2,31 @@
 <header class="topbar">
   <span class="brand">Pronto pago</span>
   @if (auth.session(); as s) {
-    <nav aria-label="Principal">
+    <nav class="nav-desktop" aria-label="Principal">
       @if (s.role === 'SUPPLIER') {
-        <a routerLink="/invoices">Facturas</a>
+        <a routerLink="/invoices" routerLinkActive="active">Facturas</a>
+        <a routerLink="/negotiations" routerLinkActive="active">Negociaciones</a>
       } @else {
-        <a routerLink="/credit">Cupo</a>
+        <a routerLink="/negotiations" routerLinkActive="active">Negociaciones</a>
+        <a routerLink="/credit" routerLinkActive="active">Cupo</a>
       }
-      <a routerLink="/negotiations">Negociaciones</a>
-    </nav>
-    <div class="user">
-      <span>{{ s.email }} · {{ s.role === 'SUPPLIER' ? 'Proveedor' : 'Operador' }}</span>
+      <span class="user">{{ s.email }} · {{ s.role === 'SUPPLIER' ? 'Proveedor' : 'Operador' }}</span>
       <button type="button" class="btn btn-secondary" (click)="auth.logout()">Cerrar sesión</button>
-    </div>
+    </nav>
+    <details class="nav-mobile">
+      <summary>Menú</summary>
+      <nav aria-label="Principal (menú compacto)">
+        @if (s.role === 'SUPPLIER') {
+          <a routerLink="/invoices" routerLinkActive="active">Facturas</a>
+          <a routerLink="/negotiations" routerLinkActive="active">Negociaciones</a>
+        } @else {
+          <a routerLink="/negotiations" routerLinkActive="active">Negociaciones</a>
+          <a routerLink="/credit" routerLinkActive="active">Cupo</a>
+        }
+        <span class="user">{{ s.email }} · {{ s.role === 'SUPPLIER' ? 'Proveedor' : 'Operador' }}</span>
+        <button type="button" class="btn btn-secondary" (click)="auth.logout()">Cerrar sesión</button>
+      </nav>
+    </details>
   }
 </header>
 <main id="main" tabindex="-1">
