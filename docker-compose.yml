@@ -1,0 +1,76 @@
+# Pronto pago: base de datos, API y frontend en contenedores.
+# Uso: copiar .env.example a .env, cambiar los CHANGE_ME_*, y luego:
+#   docker compose up -d --build db api web
+#   docker compose run --rm seed        (migra y carga el Anexo A)
+# Los Dockerfile de backend/ y frontend/ los crean los items de backend y frontend.
+name: prontopago
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB en .env}
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD en .env}
+    volumes:
+      - prontopago-pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: prontopago-api:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &api-env
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      Urls: http://+:5080
+      ConnectionStrings__Default: ${PRONTOPAGO_DB_CONNECTION:?defina PRONTOPAGO_DB_CONNECTION en .env}
+      PRONTOPAGO_JWT_SIGNING_KEY: ${PRONTOPAGO_JWT_SIGNING_KEY:?defina PRONTOPAGO_JWT_SIGNING_KEY en .env}
+      PRONTOPAGO_SEED_PASSWORD: ${PRONTOPAGO_SEED_PASSWORD:?defina PRONTOPAGO_SEED_PASSWORD en .env}
+      Clock__Mode: ${CLOCK_MODE:-System}
+      Clock__Instant: ${CLOCK_INSTANT:-2026-03-02T10:00:00-05:00}
+      Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-http://localhost:4200}
+      Dev__EnableHooks: ${DEV_ENABLE_HOOKS:-false}
+      Worker__Enabled: ${WORKER_ENABLED:-true}
+    ports:
+      - "${API_PORT:-5080}:5080"
+
+  # Semilla del Anexo A. No arranca con "up"; se ejecuta bajo demanda:
+  #   docker compose run --rm seed
+  # Requiere que el ENTRYPOINT de backend/Dockerfile sea ["dotnet","ProntoPago.Api.dll"].
+  seed:
+    image: prontopago-api:local
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *api-env
+    command: ["seed"]
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        API_BASE_URL: ${WEB_API_BASE_URL:-http://localhost:5080}
+    image: prontopago-web:local
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-4200}:80"
+
+volumes:
+  prontopago-pgdata:
