@@ -14,6 +14,7 @@ ARG API_BASE_URL=http://localhost:5080
 ENV API_BASE_URL=${API_BASE_URL}
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx-security-headers.conf /etc/nginx/security-headers.conf.template
 COPY --from=build /app/dist/frontend/browser /usr/share/nginx/html
 # Los scripts de /docker-entrypoint.d/ los ejecuta el entrypoint de nginx antes de arrancar.
 COPY docker-entrypoint-config.sh /docker-entrypoint.d/40-runtime-config.sh
