@@ -1,0 +1,36 @@
+[d1280] usuarios en login: proveedor1@demo.test, proveedor2@demo.test, operador@demo.test
+[d1280] fuente: Manrope, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif | true
+[d1280] login: overflow-x=0px url=http://localhost:14200/login
+[d1280] login mal: ["Credenciales inválidas.Identificador de correlación: 5ba46332-c9d7-49bd-a4ea-587e82477836"]
+[d1280] operador: overflow-x=0px url=http://localhost:14200/credit
+[d1280] operador texto: Saltar al contenido Pronto pago Negociaciones Cupo operador@demo.test · Operador Cerrar sesión Cupo Actualizar Cupo actualizado. Pagador: Corporación Ancla Demo S.A. (P-001) Límite $50,000.00 Reservado $0.00 Utilizado $0.00 Disponible $50,000.00 Cupo por prove
+[d1280] proveedor2: overflow-x=0px url=http://localhost:14200/invoices
+[d1280] facturas: overflow-x=0px url=http://localhost:14200/invoices
+[d1280] foco tras Tab x2: INPUT#sel-INV-001 outline=solid 3px rgb(179, 92, 0)
+[d1280] casillas habilitadas: 7; deshabilitadas: 4
+[d1280] cotizacion: overflow-x=0px url=http://localhost:14200/quote
+[d1280] cotizacion texto: Paso 1 Elegir facturas Paso 2 Revisar cotización Paso 3 Confirmar Cotización Esta cotización vence en 14:59 Fecha valor: 2026-03-02. Estado: Cotizada. Desglose por factura Factura Valor Plazo (días) Tasa anual Descuento Comisión Neto INV-001 $10,000.00 45 10.50% $131.25 $50.00 $9,818.75 Total de la cotización Valor de las facturas $10,000.00 Descuento $131.25 Comisión $50.00 Recibes $9,818.75 Conf
+[d1280] confirmada: overflow-x=0px url=http://localhost:14200/quote
+[d1280] confirmada: Paso 1 Elegir facturas Paso 2 Revisar cotización Paso 3 Confirmar Negociación confirmada Fecha valor: 2026-03-02. Estado: Confirmada. Referencia de pago: PAY-117f565b91e345308d71a1763d590fa5. Desglose por factura Factura Valor Plazo (días) Tasa anual Descuento Comisión Neto INV-001 $10,000.00 45 10.
+[d1280] lista: overflow-x=0px url=http://localhost:14200/negotiations
+[d1280] detalle: overflow-x=0px url=http://localhost:14200/negotiations/117f565b-91e3-4530-8d71-a1763d590fa5
+[d1280] detalle: Negociación Volver a negociaciones Estado: Desembolsada. Estado: Desembolsada. Proveedor: S-001. Fecha valor: 2026-03-02. Referencia de pago: PAY-117f565b91e345308d71a1763d590fa5. Facturas de la negociación Factura Valor Plazo (días) Tasa anual Descuento Comisión Neto INV-001 $10,000.00 45 10.50% $1
+[d1280] errores de consola: ["Failed to load resource: the server responded with a status of 401 (Unauthorized)"]
+[m360] usuarios en login: proveedor1@demo.test, proveedor2@demo.test, operador@demo.test
+[m360] fuente: Manrope, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif | true
+[m360] login: overflow-x=0px url=http://localhost:14200/login
+[m360] login mal: ["Credenciales inválidas.Identificador de correlación: 52824f3c-4902-4e48-aae9-b5f9cb8fbfe9"]
+[m360] operador: overflow-x=0px url=http://localhost:14200/credit
+[m360] operador texto: Saltar al contenido Pronto pago Menú Cupo Actualizar Cupo actualizado. Pagador: Corporación Ancla Demo S.A. (P-001) Límite $50,000.00 Reservado $0.00 Utilizado $10,000.00 Disponible $40,000.00 Cupo por proveedor Proveedor Límite Reservado Utilizado Disponible 
+[m360] proveedor2: overflow-x=0px url=http://localhost:14200/invoices
+[m360] facturas: overflow-x=0px url=http://localhost:14200/invoices
+[m360] foco tras Tab x2: INPUT#sel-INV-002 outline=solid 3px rgb(179, 92, 0)
+[m360] casillas habilitadas: 6; deshabilitadas: 5
+[m360] cotizacion: overflow-x=0px url=http://localhost:14200/quote
+[m360] cotizacion texto: Paso 2 de 3: Revisar cotización Cotización Esta cotización vence en 14:59 Fecha valor: 2026-03-02. Estado: Cotizada. Desglose por factura Factura Valor Plazo (días) Tasa anual Descuento Comisión Neto INV-002 $2,500.50 30 9.00% $18.75 $12.50 $2,469.25 Total de la cotización Valor de las facturas $2,500.50 Descuento $18.75 Comisión $12.50 Recibes $2,469.25 Confirmar negociación Volver a facturas Cup
+[m360] confirmada: overflow-x=0px url=http://localhost:14200/quote
+[m360] confirmada: Paso 3 de 3: Confirmar Negociación confirmada Fecha valor: 2026-03-02. Estado: Confirmada. Referencia de pago: PAY-cf1f8826075647b7897402de4ae34919. Desglose por factura Factura Valor Plazo (días) Tasa anual Descuento Comisión Neto INV-002 $2,500.50 30 9.00% $18.75 $12.50 $2,469.25 Total de la cotiz
+[m360] lista: overflow-x=0px url=http://localhost:14200/negotiations
+[m360] detalle: overflow-x=0px url=http://localhost:14200/negotiations/117f565b-91e3-4530-8d71-a1763d590fa5
+[m360] detalle: Negociación Volver a negociaciones Estado: Desembolsada. Estado: Desembolsada. Proveedor: S-001. Fecha valor: 2026-03-02. Referencia de pago: PAY-117f565b91e345308d71a1763d590fa5. Facturas de la negociación Factura Valor Plazo (días) Tasa anual Descuento Comisión Neto INV-001 $10,000.00 45 10.50% $1
+[m360] errores de consola: ["Failed to load resource: the server responded with a status of 401 (Unauthorized)"]
