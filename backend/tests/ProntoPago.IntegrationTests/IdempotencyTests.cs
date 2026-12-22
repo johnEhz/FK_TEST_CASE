@@ -64,7 +64,7 @@ public sealed class IdempotencyTests : IDisposable
         var response = await client.SendAsync(Post(b, key));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Equal("IDEMPOTENCY_KEY_REUSED", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("IDEMPOTENCY_KEY_REUSED", (await response.ReadJsonAsync()).GetProperty("code").GetString());
         Assert.False(TestEchoController.Effects.ContainsKey(b));
     }
 
@@ -83,7 +83,7 @@ public sealed class IdempotencyTests : IDisposable
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var json = await response.ReadJsonAsync();
         Assert.Equal("IDEMPOTENCY_KEY_REQUIRED", json.GetProperty("code").GetString());
         Assert.False(string.IsNullOrEmpty(json.GetProperty("correlationId").GetString()));
     }
@@ -137,7 +137,7 @@ public sealed class IdempotencyTests : IDisposable
         var good = await client.SendAsync(Post(name, key));
 
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
-        Assert.Equal("VALIDATION_ERROR", (await bad.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("VALIDATION_ERROR", (await bad.ReadJsonAsync()).GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.OK, good.StatusCode);
     }
 
@@ -204,7 +204,7 @@ public sealed class IdempotencyTests : IDisposable
         var response = await client.SendAsync(Post("x", "short"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("VALIDATION_ERROR", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("VALIDATION_ERROR", (await response.ReadJsonAsync()).GetProperty("code").GetString());
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public sealed class IdempotencyTests : IDisposable
         var response = await client.SendAsync(Post("x", null));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("UNAUTHENTICATED", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("UNAUTHENTICATED", (await response.ReadJsonAsync()).GetProperty("code").GetString());
         Assert.Equal("Bearer", response.Headers.WwwAuthenticate.ToString());
     }
 }

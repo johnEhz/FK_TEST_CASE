@@ -19,8 +19,8 @@ public sealed class TextAndScopeTests : IDisposable
         var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { email = "nadie@demo.test", password = "no-no-no-no" });
         var unauthenticated = await client.GetAsync("/api/v1/credit");
 
-        Assert.Equal("Credenciales inválidas.", (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
-        Assert.Equal("Se requiere un token válido.", (await unauthenticated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
+        Assert.Equal("Credenciales inválidas.", (await login.ReadJsonAsync()).GetProperty("message").GetString());
+        Assert.Equal("Se requiere un token válido.", (await unauthenticated.ReadJsonAsync()).GetProperty("message").GetString());
     }
 
     [Fact]

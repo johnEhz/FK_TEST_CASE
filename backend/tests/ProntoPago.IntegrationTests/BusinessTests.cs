@@ -26,7 +26,7 @@ public sealed class BusinessTests : IDisposable
         return r;
     }
 
-    private static async Task<JsonElement> Json(HttpResponseMessage r) => await r.Content.ReadFromJsonAsync<JsonElement>();
+    private static async Task<JsonElement> Json(HttpResponseMessage r) => await r.ReadJsonAsync();
 
     private long Scalar(string sql)
     {
@@ -42,11 +42,12 @@ public sealed class BusinessTests : IDisposable
         var client = await _app.ClientAsync("proveedor1@demo.test");
 
         var response = await client.GetAsync("/api/v1/invoices");
-        var json = await Json(response);
-        var items = json.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetString()!);
+        var json = await response.ReadRawAsync();
+        var items = json.GetProperty("data").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetString()!);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("2026-03-02", json.GetProperty("valueDate").GetString());
+        Assert.Equal("2026-03-02", json.GetProperty("meta").GetProperty("valueDate").GetString());
+        Assert.False(string.IsNullOrEmpty(json.GetProperty("meta").GetProperty("correlationId").GetString()));
         Assert.Equal(11, items.Count);
         Assert.DoesNotContain("INV-010", items.Keys); // de S-002
         Assert.True(items["INV-001"].GetProperty("eligible").GetBoolean());
@@ -72,9 +73,9 @@ public sealed class BusinessTests : IDisposable
         using var app = new TestApp(extra: new() { ["Clock:Instant"] = "2026-03-07T10:00:00-05:00" }); // sábado; lunes 9 festivo
         var client = await app.ClientAsync("proveedor1@demo.test");
 
-        var json = await Json(await client.GetAsync("/api/v1/invoices"));
+        var json = await (await client.GetAsync("/api/v1/invoices")).ReadRawAsync();
 
-        Assert.Equal("2026-03-10", json.GetProperty("valueDate").GetString());
+        Assert.Equal("2026-03-10", json.GetProperty("meta").GetProperty("valueDate").GetString());
     }
 
     [Fact]

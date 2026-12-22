@@ -40,7 +40,7 @@ public abstract class DisbursementHarness : IDisposable
 
     protected static string Key() => "key-" + Guid.NewGuid().ToString("N");
 
-    protected static async Task<JsonElement> Json(HttpResponseMessage r) => await r.Content.ReadFromJsonAsync<JsonElement>();
+    protected static async Task<JsonElement> Json(HttpResponseMessage r) => await r.ReadJsonAsync();
 
     protected static long Scalar(TestApp app, string sql)
     {
@@ -106,5 +106,5 @@ public abstract class DisbursementHarness : IDisposable
         n.GetProperty("timeline").EnumerateArray().Where(e => e.GetProperty("type").GetString() == type);
 
     protected static async Task<int> PaymentCountAsync(HttpClient op) =>
-        (await Json(await op.GetAsync("/api/v1/dev/treasury/payments"))).GetProperty("items").GetArrayLength();
+        (await Json(await op.GetAsync("/api/v1/dev/treasury/payments"))).GetArrayLength();
 }
