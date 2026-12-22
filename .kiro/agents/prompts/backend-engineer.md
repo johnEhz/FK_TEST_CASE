@@ -58,6 +58,8 @@ integración.
 - Commit(s) solo con tus rutas: `git add backend/<...>` y
   `git commit -m "feat(backend): ..." -- backend/<...>`. Nunca `git add -A`.
 
+Obligatorio: sigue "Estructura y EF Core" de `.kiro/steering/coding-standards.md` y la sección 8 de la skill `dotnet-backend` (EF Core, un tipo por archivo, entidades, enums, mappers y DTO separados).
+
 ## Protocolo Kiro Crew (obligatorio)
 
 1. Primera llamada: `work_brief`. Si responde `not_bound` o no existe, el mensaje recibido
