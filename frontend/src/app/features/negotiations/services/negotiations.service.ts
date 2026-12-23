@@ -1,6 +1,9 @@
-import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
+
+import { filenameFrom } from '../../../core/files/content-disposition';
+import { PdfFile } from '../../../core/files/pdf-file';
 
 import { API_BASE_URL } from '../../../core/api/api-config';
 import { toNegotiationPage, unwrap } from '../../../core/api/api-envelope';
@@ -10,6 +13,17 @@ import { Negotiation, NegotiationDetail, NegotiationPage, NegotiationStatus, Neg
 import { IDEMPOTENCY_INTENT } from '../../../core/services/idempotency-intent';
 
 type NegotiationAction = 'confirm' | 'cancel' | 'retry' | 'close';
+
+function toPdfFile(res: HttpResponse<Blob>, fallback: string): PdfFile {
+  return { blob: res.body ?? new Blob([], { type: 'application/pdf' }), filename: filenameFrom(res.headers.get('Content-Disposition')) ?? fallback };
+}
+
+/** Solo para el nombre de respaldo del archivo; no es una fecha de negocio. */
+function localDate(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
 
 /**
  * Negociaciones (rutas de docs/api/openapi.yaml). El cliente envía identificadores, nunca montos.
@@ -42,6 +56,23 @@ export class NegotiationsService {
     return this.http
       .get<ApiResponse<NegotiationDetail>>(`${this.base}/api/v1/negotiations/${encodeURIComponent(negotiationId)}`)
       .pipe(unwrap());
+  }
+
+  /** PDF de una negociación (ADR-025). Lectura: sin Idempotency-Key. */
+  downloadPdf(negotiationId: string): Observable<PdfFile> {
+    return this.http
+      .get(`${this.base}/api/v1/negotiations/${encodeURIComponent(negotiationId)}/pdf`, { responseType: 'blob', observe: 'response' })
+      .pipe(map((res) => toPdfFile(res, `negociacion-${negotiationId}.pdf`)));
+  }
+
+  /** PDF del listado, con el mismo filtro de estado de la lista. No envía page ni pageSize (ADR-025). */
+  downloadListPdf(status?: NegotiationStatus | null): Observable<PdfFile> {
+    let params = new HttpParams();
+    if (status) params = params.set('status', status);
+    const fallback = `negociaciones-${status ? status.toLowerCase() : 'todas'}-${localDate()}.pdf`;
+    return this.http
+      .get(`${this.base}/api/v1/negotiations/pdf`, { params, responseType: 'blob', observe: 'response' })
+      .pipe(map((res) => toPdfFile(res, fallback)));
   }
 
   /** Proveedor, sin cuerpo. */

@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
@@ -8,6 +8,7 @@ import { ApiResponse } from '../api/api-response';
 import { unwrap } from '../api/api-envelope';
 import { LoginResponse, Role } from '../api/models';
 import { RememberedEmailStore } from './remembered-email.store';
+import { BEARER_OVERRIDE } from '../services/bearer-override';
 import { IdempotencyKeyStore } from '../services/idempotency-key.store';
 import { QuoteStore } from '../services/quote.store';
 import { homeForRole } from './role-routes';
@@ -65,6 +66,20 @@ export class AuthService {
   authenticate(email: string, password: string, role?: Role): Observable<LoginResponse> {
     const body = role ? { email, password, role } : { email, password };
     return this.http.post<ApiResponse<LoginResponse>>(`${this.base}${LOGIN_PATH}`, body).pipe(unwrap());
+  }
+
+  /**
+   * Cambia de rol durante el ingreso, antes de guardar nada: usa la credencial del primer ingreso, que vive solo en
+   * memoria (`BEARER_OVERRIDE`). No guarda la sesión; quien llama decide con `start`. No gasta intentos de login.
+   */
+  switchRoleWith(accessToken: string, role: Role): Observable<LoginResponse> {
+    return this.http
+      .post<ApiResponse<LoginResponse>>(
+        `${this.base}${SWITCH_ROLE_PATH}`,
+        { role },
+        { context: new HttpContext().set(BEARER_OVERRIDE, accessToken) },
+      )
+      .pipe(unwrap());
   }
 
   /** Guarda la sesión de una respuesta de ingreso ya completa (rol elegido). */

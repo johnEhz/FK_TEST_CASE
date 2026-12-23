@@ -14,7 +14,8 @@ const many: LoginResponse = { ...one, roles: ['SUPPLIER', 'OPERATOR'] };
 
 describe('Login', () => {
   const login = vi.fn();
-  const start = vi.fn();
+const start = vi.fn();
+  const switchRoleWith = vi.fn();
   const chooseRole = vi.fn();
   const error = vi.fn();
   let navigate: ReturnType<typeof vi.spyOn>;
@@ -23,12 +24,13 @@ describe('Login', () => {
     sessionStorage.clear();
     login.mockReset();
     start.mockReset();
+    switchRoleWith.mockReset();
     chooseRole.mockReset();
     TestBed.configureTestingModule({
       imports: [Login],
       providers: [
         provideRouter([]),
-        { provide: AuthService, useValue: { authenticate: login, start, homeFor: (r: string) => (r === 'SUPPLIER' ? '/provider/invoices' : '/operation/negotiations') } },
+        { provide: AuthService, useValue: { authenticate: login, start, switchRoleWith, homeFor: (r: string) => (r === 'SUPPLIER' ? '/provider/invoices' : '/operation/negotiations') } },
         { provide: DialogService, useValue: { chooseRole, error } },
       ],
     });
@@ -61,11 +63,13 @@ describe('Login', () => {
 
   it('VariosRoles_ElegirOtro_IngresaConEseRolYVaAlInicioDelRol', async () => {
     const operator = { ...many, activeRole: 'OPERATOR' as const };
-    login.mockReturnValueOnce(of(many)).mockReturnValueOnce(of(operator));
+    login.mockReturnValue(of(many));
+    switchRoleWith.mockReturnValue(of(operator));
     chooseRole.mockResolvedValue('OPERATOR');
     TestBed.createComponent(Login).componentInstance.submit(creds(false));
     await flush();
-    expect(login).toHaveBeenLastCalledWith('a@demo.test', 'x', 'OPERATOR');
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(switchRoleWith).toHaveBeenCalledWith(many.accessToken, 'OPERATOR');
     expect(start).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledWith(operator, 'a@demo.test');
     expect(navigate).toHaveBeenCalledWith('/operation/negotiations');
@@ -84,7 +88,8 @@ describe('Login', () => {
   });
 
   it('VariosRoles_FallaElIngresoConElRolElegido_NoGuardaSesionNiNavega', async () => {
-    login.mockReturnValueOnce(of(many)).mockReturnValueOnce(
+    login.mockReturnValue(of(many));
+    switchRoleWith.mockReturnValue(
       throwError(() => new HttpErrorResponse({ status: 403, error: { code: 'ROLE_NOT_ASSIGNED', message: 'No tiene ese rol.', correlationId: 'c-9' } })),
     );
     chooseRole.mockResolvedValue('OPERATOR');

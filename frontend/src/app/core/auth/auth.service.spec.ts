@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
 import { LoginResponse } from '../api/models';
+import { BEARER_OVERRIDE } from '../services/bearer-override';
 import { IdempotencyKeyStore } from '../services/idempotency-key.store';
 import { AuthService } from './auth.service';
 import { sessionDeadline } from './session-deadline';
@@ -55,6 +56,19 @@ describe('AuthService', () => {
     auth.start(r!, 'mixto@demo.test');
     expect(auth.role()).toBe('SUPPLIER');
     expect(sessionStorage.getItem('pp.session')).not.toBeNull();
+  });
+
+  it('SwitchRoleWith_UsaLaCredencialEnMemoria_SinGuardarSesionNiLogin', () => {
+    const auth = TestBed.inject(AuthService);
+    post.mockClear();
+    auth.switchRoleWith('jwt-memoria', 'OPERATOR').subscribe();
+    expect(post).toHaveBeenCalledTimes(1);
+    const [url, body, options] = post.mock.calls[0] as [string, unknown, { context: { get: (t: unknown) => unknown } }];
+    expect(url).toBe('http://localhost:5080/api/v1/auth/switch-role');
+    expect(body).toEqual({ role: 'OPERATOR' });
+    expect(options.context.get(BEARER_OVERRIDE)).toBe('jwt-memoria');
+    expect(auth.session()).toBeNull();
+    expect(sessionStorage.getItem('pp.session')).toBeNull();
   });
 
   it('Login_ConRol_EnviaRolYGuardaRolesYRolActivo', () => {

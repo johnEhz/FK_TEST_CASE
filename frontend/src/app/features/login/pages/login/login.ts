@@ -56,7 +56,7 @@ export class Login {
       next: (r) => {
         if (remember) this.emails.set(email);
         else this.emails.clear();
-        void this.finish(r, email, password);
+        void this.finish(r, email);
       },
       error: (err: unknown) => {
         this.loading.set(false);
@@ -67,10 +67,10 @@ export class Login {
 
   /**
    * Un rol: entra directo. Varios: ventana para elegir y la sesión solo se guarda al elegir. Si la persona cancela,
-   * cierra o pulsa Escape, no hay token ni sesión y se queda en el ingreso. Si elige otro rol que el del token
-   * recibido, se vuelve a ingresar con ese rol (POST /auth/login acepta `role`, ADR-021).
+   * cierra o pulsa Escape, no hay sesión y la credencial en memoria se descarta. Si elige otro rol que el recibido,
+   * se llama a POST /auth/switch-role con esa credencial (ADR-021). La contraseña no se guarda ni se reenvía.
    */
-  private async finish(r: LoginResponse, email: string, password: string): Promise<void> {
+  private async finish(r: LoginResponse, email: string): Promise<void> {
     let session = r;
     if (r.roles.length > 1) {
       const chosen = await this.dialogs.chooseRole(r.roles, r.activeRole);
@@ -82,7 +82,7 @@ export class Login {
       if (chosen !== r.activeRole) {
         try {
           session = await new Promise<LoginResponse>((resolve, reject) =>
-            this.auth.authenticate(email, password, chosen).subscribe({ next: resolve, error: reject }),
+            this.auth.switchRoleWith(r.accessToken, chosen).subscribe({ next: resolve, error: reject }),
           );
         } catch (err: unknown) {
           this.loading.set(false);

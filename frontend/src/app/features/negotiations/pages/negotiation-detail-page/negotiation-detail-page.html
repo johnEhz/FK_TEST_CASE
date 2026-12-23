@@ -1,7 +1,10 @@
 <section class="card" aria-labelledby="neg-title" [attr.aria-busy]="loading()">
   <div class="row-between">
     <h1 id="neg-title">Negociación</h1>
-    <a routerLink="../" class="btn btn-secondary btn-sm"><app-icon name="back" />Volver a negociaciones</a>
+    <div class="head-actions">
+      <app-pdf-download-button [negotiationId]="id()" />
+      <a routerLink="../" class="btn btn-secondary btn-sm"><app-icon name="back" />Volver a negociaciones</a>
+    </div>
   </div>
 
   <div aria-live="polite" class="live">

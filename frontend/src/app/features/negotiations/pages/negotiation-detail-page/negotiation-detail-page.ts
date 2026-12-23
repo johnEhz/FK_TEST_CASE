@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { PdfDownloadButton } from '../../components/pdf-download-button/pdf-download-button';
+
 import { DisplayError, isDefinitiveRejection, toDisplayError } from '../../../../core/api/api-error';
 import { NegotiationDetail, NegotiationStatus } from '../../../../core/api/models';
 import { AuthService } from '../../../../core/auth/auth.service';
@@ -27,7 +29,7 @@ import { stopsPolling } from './polling-stops';
  */
 @Component({
   selector: 'app-negotiation-detail-page',
-  imports: [RouterLink, Icon, ErrorAlert, ItemsTable, Timeline, ActionConfirm, NegotiationActions, NegotiationSummary],
+  imports: [RouterLink, Icon, PdfDownloadButton, ErrorAlert, ItemsTable, Timeline, ActionConfirm, NegotiationActions, NegotiationSummary],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './negotiation-detail-page.html',
   styleUrl: './negotiation-detail-page.css',
