@@ -19,7 +19,8 @@ public sealed class CreditImpactServiceTests
 
         Assert.Equal(Now, impact.AsOf);
         Assert.Equal(12_000m, impact.ToReserve);
-        Assert.Equal(new CreditProjectionData(null, 40_000m, 28_000m), impact.Payer);
+        Assert.Equal(new CreditProjectionData(null, 40_000m, 28_000m, 0m), impact.Payer);
+        Assert.Equal(0m, impact.Shortfall);
         Assert.Null(impact.Supplier);
         Assert.True(impact.Sufficient);
     }
@@ -29,17 +30,20 @@ public sealed class CreditImpactServiceTests
     {
         var impact = await Service(0m, 0m, supplierLimit: 20_000m, supplierReserved: 5_000m).ForAsync("S-001", 10_000m, default);
 
-        Assert.Equal(new CreditProjectionData(20_000m, 15_000m, 5_000m), impact.Supplier);
+        Assert.Equal(new CreditProjectionData(20_000m, 15_000m, 5_000m, 0m), impact.Supplier);
         Assert.True(impact.Sufficient);
     }
 
     [Fact]
-    public async Task SupplierLimitTooLow_IsNotSufficient_AndAfterIsNegativeOnlyInTheProjection()
+    public async Task SupplierLimitTooLow_IsNotSufficient_AfterIsZeroAndShortfallSaysHowMuchIsMissing()
     {
         var impact = await Service(0m, 0m, supplierLimit: 8_000m).ForAsync("S-001", 10_000m, default);
 
         Assert.False(impact.Sufficient);
-        Assert.Equal(-2_000m, impact.Supplier!.AvailableAfter);
+        Assert.Equal(0m, impact.Supplier!.AvailableAfter);
+        Assert.Equal(2_000m, impact.Supplier.Shortfall);
+        Assert.Equal(2_000m, impact.Shortfall);
+        Assert.Equal(0m, impact.Payer.Shortfall);
         Assert.Equal(40_000m, impact.Payer.AvailableAfter);
     }
 
@@ -49,7 +53,9 @@ public sealed class CreditImpactServiceTests
         var impact = await Service(reserved: 30_000m, used: 15_000m, supplierLimit: null).ForAsync("S-001", 6_000m, default);
 
         Assert.False(impact.Sufficient);
-        Assert.Equal(-1_000m, impact.Payer.AvailableAfter);
+        Assert.Equal(0m, impact.Payer.AvailableAfter);
+        Assert.Equal(1_000m, impact.Payer.Shortfall);
+        Assert.Equal(1_000m, impact.Shortfall);
     }
 
     [Fact]
@@ -59,6 +65,19 @@ public sealed class CreditImpactServiceTests
 
         Assert.True(impact.Sufficient);
         Assert.Equal(0m, impact.Supplier!.AvailableAfter);
+    }
+
+    [Fact]
+    public async Task ShortfallIsTheLargerOfPayerAndSupplier_ADR028()
+    {
+        // Pagador libre 40.000 vs 55.000 = falta 15.000; proveedor libre 50.000 = falta 5.000. Gana el mayor.
+        var impact = await Service(reserved: 10_000m, used: 0m, supplierLimit: 50_000m).ForAsync("S-001", 55_000m, default);
+
+        Assert.False(impact.Sufficient);
+        Assert.Equal(15_000m, impact.Payer.Shortfall);
+        Assert.Equal(5_000m, impact.Supplier!.Shortfall);
+        Assert.Equal(15_000m, impact.Shortfall);
+        Assert.Equal(0m, impact.Payer.AvailableAfter);
     }
 
     private sealed class FakeCredit(PayerCreditData payer, SupplierCreditData supplier) : ICreditStore

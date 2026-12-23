@@ -59,6 +59,8 @@ public sealed class CreditImpactTests : IDisposable
         Assert.False(impact.GetProperty("payer").TryGetProperty("limit", out _));
         Assert.Equal(JsonValueKind.Null, impact.GetProperty("supplier").ValueKind);
         Assert.True(impact.GetProperty("sufficient").GetBoolean());
+        Assert.Equal("0.00", impact.GetProperty("shortfall").GetString());
+        Assert.Equal("0.00", Money(impact, "payer", "shortfall"));
         Assert.False(string.IsNullOrEmpty(impact.GetProperty("asOf").GetString()));
     }
 
@@ -84,7 +86,10 @@ public sealed class CreditImpactTests : IDisposable
 
         Assert.Equal("8000.00", Money(impact, "supplier", "limit"));
         Assert.Equal("8000.00", Money(impact, "supplier", "availableBefore"));
-        Assert.Equal("-2000.00", Money(impact, "supplier", "availableAfter")); // negativo solo en la proyeccion
+        Assert.Equal("0.00", Money(impact, "supplier", "availableAfter")); // ADR-028: nunca negativo
+        Assert.Equal("2000.00", Money(impact, "supplier", "shortfall"));
+        Assert.Equal("0.00", Money(impact, "payer", "shortfall"));
+        Assert.Equal("2000.00", impact.GetProperty("shortfall").GetString());
         Assert.Equal("40000.00", Money(impact, "payer", "availableAfter"));
         Assert.False(impact.GetProperty("sufficient").GetBoolean());
     }
@@ -112,7 +117,9 @@ public sealed class CreditImpactTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, confirmA.StatusCode);
         Assert.Equal("10000.00", Money(read, "payer", "availableBefore")); // el GET lee la base ahora, no la cotizacion vieja
-        Assert.Equal("-20000.00", Money(read, "payer", "availableAfter"));
+        Assert.Equal("0.00", Money(read, "payer", "availableAfter")); // ADR-028
+        Assert.Equal("20000.00", Money(read, "payer", "shortfall"));
+        Assert.Equal("20000.00", read.GetProperty("shortfall").GetString());
         Assert.False(read.GetProperty("sufficient").GetBoolean());
         Assert.Equal(HttpStatusCode.Conflict, confirmB.StatusCode);
         Assert.Equal("INSUFFICIENT_CREDIT", (await confirmB.ReadRawAsync()).GetProperty("code").GetString());
