@@ -34,7 +34,7 @@
         <p class="bar-legend"><span><i class="dot ok"></i>Disponible {{ limiting().availableBefore | currency: 'USD' }}</span>
           <span><i class="dot over"></i>Exceso {{ impact().shortfall | currency: 'USD' }}</span></p>
         <p class="alert-title">Faltan {{ impact().shortfall | currency: 'USD' }} de cupo</p>
-        <p class="alert-help">Quite facturas hasta llegar a {{ limiting().availableBefore | currency: 'USD' }}. Para quitarlas, simule de nuevo desde la lista.</p>
+        <p class="alert-help">Ajuste las facturas hasta llegar a {{ limiting().availableBefore | currency: 'USD' }}. Para quitarlas, simule de nuevo desde la lista.</p>
       </div>
     }
   </div>
