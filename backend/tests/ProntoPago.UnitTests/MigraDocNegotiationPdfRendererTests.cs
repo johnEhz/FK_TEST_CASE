@@ -47,7 +47,7 @@ public sealed class MigraDocNegotiationPdfRendererTests
     {
         var text = PdfPlainText.Read(_renderer.Render(Model(false, Detail(Id))));
 
-        foreach (var expected in new[] { "131.25", "50.00", "9818.75", "18.75", "12.50", "2469.25", "0.50", "2.00", "197.50", "0.1050", "12485.50" })
+        foreach (var expected in new[] { "$131.25", "$50.00", "$9,818.75", "$18.75", "$12.50", "$2,469.25", "$0.50", "$2.00", "$197.50", "10.50 %", "9.00 %", "45 d", "10 d", "$12,700.50", "$12,485.50", "$215.00" })
         {
             Assert.Contains(expected, text);
         }
@@ -72,6 +72,66 @@ public sealed class MigraDocNegotiationPdfRendererTests
     }
 
     [Fact]
+    public void Render_Single_HasBankStyleSectionsSpanishStatusAndFooter()
+    {
+        var text = PdfPlainText.Read(_renderer.Render(Model(false, Detail(Id))));
+
+        foreach (var expected in new[] { "Pronto pago", "Detalle de negociación", "Confirmada", "Neto pagado", "Descuento + comisión",
+                     "Referencia de pago", "Fecha valor", "Línea de tiempo", "Generado 2026-03-02 10:00 -05:00", "Página 1 de 1" })
+        {
+            Assert.Contains(expected, text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Theory]
+    [InlineData("DISBURSED", "Desembolsada")]
+    [InlineData("CONFIRMED", "Confirmada")]
+    [InlineData("DISBURSING", "En desembolso")]
+    [InlineData("DISBURSEMENT_FAILED", "Falló el desembolso")]
+    [InlineData("CANCELLED", "Cancelada")]
+    [InlineData("CLOSED", "Cerrada")]
+    [InlineData("EXPIRED", "Vencida")]
+    [InlineData("QUOTED", "Cotizada")]
+    public void Status_HasSpanishLabel(string status, string label) => Assert.Equal(label, PdfStatus.Label(status));
+
+    [Fact]
+    public void Render_Timeline_ShowsLocalTimeAndNeverRawEventTypes()
+    {
+        var detail = Detail(Id, "Cupo del pagador reservado") with
+        {
+            Timeline =
+            [
+                new(1, Now.ToUniversalTime(), "STATE_CHANGE", null, "CONFIRMED", "U-001", "c", "Confirmada", null, null, null, null, null),
+                new(2, Now, "CREDIT_MOVEMENT", null, null, "U-001", "c", "Cupo del pagador reservado", "PAYER", "RESERVE", 12_700.50m, null, null),
+            ],
+        };
+
+        var text = PdfPlainText.Read(_renderer.Render(Model(false, detail)));
+
+        Assert.DoesNotContain("STATE_CHANGE", text);
+        Assert.DoesNotContain("CREDIT_MOVEMENT", text);
+        Assert.Contains("2026-03-02 10:00", text); // 15:00 UTC se muestra en UTC-5
+        Assert.Contains("Cupo del pagador reservado: $12,700.50", text);
+    }
+
+    [Fact]
+    public void Money_AndRate_FormatForDisplay()
+    {
+        Assert.Equal("$12,700.50", PdfText.Money(12_700.50m));
+        Assert.Equal("$0.50", PdfText.Money(0.5m));
+        Assert.Equal("10.50 %", PdfText.Rate(0.1050m));
+        Assert.Equal("45 d", PdfText.Term(45));
+    }
+
+    [Fact]
+    public void Render_LongUnbrokenTexts_AreClippedSoTheyStayInsideTheirCell()
+    {
+        var text = PdfPlainText.Read(_renderer.Render(Model(false, Detail(Id, new string('x', 400)))));
+
+        Assert.DoesNotContain(new string('x', 120), text);
+    }
+
+    [Fact]
     public void Render_GlobalWithoutNegotiations_SaysSinNegociaciones()
     {
         var bytes = _renderer.Render(Model(true));
@@ -87,9 +147,9 @@ public sealed class MigraDocNegotiationPdfRendererTests
 
         var text = PdfPlainText.Read(_renderer.Render(Model(true, Detail(Id), Detail(other))));
 
-        Assert.Contains(Id.ToString("D"), text);
-        Assert.Contains(other.ToString("D"), text);
-        Assert.Contains("Total general", text);
-        Assert.Contains("25401.00", text); // 2 x 12.700,50
+        Assert.Contains(PdfText.ShortId(Id), text);
+        Assert.Contains(PdfText.ShortId(other), text);
+        Assert.Contains("Totales", text);
+        Assert.Contains("$25,401.00", text); // 2 x 12.700,50
     }
 }
