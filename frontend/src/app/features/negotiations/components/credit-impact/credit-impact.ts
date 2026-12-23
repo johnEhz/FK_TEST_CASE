@@ -19,7 +19,6 @@ import { Tooltip } from '../../../../shared/components/tooltip/tooltip';
 export class CreditImpactView {
   readonly impact = input.required<CreditImpact>();
   readonly short = computed(() => hasShortfall(this.impact()));
-  /** Cupo que limita, para la barra y la indicación "quite facturas hasta llegar a". */
   readonly limiting = computed(() => limitingProjection(this.impact()));
 
   /** Ancho relativo de un tramo: el valor de la API como número, sin sumar nada. */

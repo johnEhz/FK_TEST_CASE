@@ -149,8 +149,6 @@ export function shortfallNotice(ci: CreditImpact, f: Formatters): HTMLElement {
     item.append(el('span', `pp-dot pp-bar-${tone}`), el('span', undefined, `${label} `), el('strong', 'num', f.money(value)));
     legend.append(item);
   }
-  box.append(bar, legend, el('p', 'pp-short-title', `Faltan ${f.money(ci.shortfall)} de cupo`));
-  box.append(el('p', 'pp-short-help', `Quite facturas hasta llegar a ${f.money(limit.availableBefore)}.`));
   return box;
 }
 
