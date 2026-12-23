@@ -38,9 +38,24 @@
   .body { display: none; max-height: 60vh; padding: 8px 4px 0; }
   .open .body { display: flex; animation: sheet-up 0.2s ease-out; }
 }
+/* Entrada y salida suaves (animate.enter / animate.leave). */
+.panel-in { animation: panel-in 0.22s ease-out; }
+.panel-out { animation: panel-out 0.2s ease-out forwards; }
+.row-in { animation: row-in 0.22s ease-out; }
+.row-out { animation: row-out 0.2s ease-out forwards; overflow: hidden; }
+.total strong { font-variant-numeric: tabular-nums; }
+@keyframes panel-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes panel-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
+@keyframes panel-out-up { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(24px); } }
+@keyframes row-in { from { opacity: 0; max-height: 0; } to { opacity: 1; max-height: 80px; } }
+@keyframes row-out { from { opacity: 1; max-height: 80px; } to { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; } }
+@media (max-width: 860px) {
+  .panel-in { animation-name: sheet-up; }
+  .panel-out { animation-name: panel-out-up; }
+}
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .open .body { animation: none; }
+  .open .body, .panel-in, .panel-out, .row-in, .row-out { animation: none; }
 }
 /* Escritorio: columna fija mientras se recorre la lista. */
 @media (min-width: 861px) {

@@ -1,5 +1,5 @@
 @if (invoices().length > 0) {
-  <aside class="panel" [class.open]="open()" aria-labelledby="sel-title">
+  <aside class="panel" animate.enter="panel-in" animate.leave="panel-out" [class.open]="open()" aria-labelledby="sel-title">
     <button type="button" class="btn btn-primary toggle" (click)="toggle()" [attr.aria-expanded]="open()" aria-controls="sel-body">
       Elegidas ({{ invoices().length }})
     </button>
@@ -10,7 +10,7 @@
       </div>
       <ul class="rows" aria-live="polite" aria-relevant="additions removals" aria-label="Facturas elegidas">
         @for (inv of invoices(); track inv.id) {
-          <li class="row">
+          <li class="row" animate.enter="row-in" animate.leave="row-out">
             <span class="code" aria-hidden="true">{{ inv.id | invoiceCode }}</span>
             <span class="info">
               <strong class="id">{{ inv.id }}</strong>

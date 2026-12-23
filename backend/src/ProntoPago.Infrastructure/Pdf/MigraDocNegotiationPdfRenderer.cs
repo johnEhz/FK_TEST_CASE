@@ -90,9 +90,9 @@ public sealed class MigraDocNegotiationPdfRenderer : INegotiationPdfRenderer
     private static void AddBand(Section section, string subtitle, string? status, string rightText)
     {
         var band = section.AddTable();
-        band.AddColumn(Unit.FromCentimeter(10.2));
-        band.AddColumn(Unit.FromCentimeter(4.2));
-        band.AddColumn(Unit.FromCentimeter(PageWidthCm - 14.4));
+        band.AddColumn(Unit.FromCentimeter(9.6));
+        band.AddColumn(Unit.FromCentimeter(4.4));
+        band.AddColumn(Unit.FromCentimeter(PageWidthCm - 14.0));
         var row = band.AddRow();
         row.Height = Unit.FromCentimeter(1.9);
         row.HeightRule = RowHeightRule.AtLeast;
@@ -111,20 +111,24 @@ public sealed class MigraDocNegotiationPdfRenderer : INegotiationPdfRenderer
 
         if (status is not null)
         {
-            // Pastilla: la celda lleva el color del estado y un borde ancho del color de la cabecera la achica visualmente.
-            var pill = row.Cells[1];
-            pill.Shading.Color = PdfStatus.Color(status);
-            pill.Borders.Color = PdfPalette.Header;
-            pill.Borders.Top.Width = Unit.FromPoint(15);
-            pill.Borders.Bottom.Width = Unit.FromPoint(15);
-            pill.Borders.Left.Width = Unit.FromPoint(4);
-            pill.Borders.Right.Width = Unit.FromPoint(4);
-            var text = pill.AddParagraph(PdfStatus.Label(status));
+            // Pastilla: tabla interior de una fila, con fondo suave y texto oscuro, centrada en la celda. Sin bordes.
+            row.Cells[1].Format.Alignment = ParagraphAlignment.Center;
+            var pillTable = row.Cells[1].Elements.AddTable();
+            pillTable.Borders.Visible = false;
+            pillTable.Rows.Alignment = RowAlignment.Center;
+            pillTable.AddColumn(Unit.FromCentimeter(3.6));
+            var pillRow = pillTable.AddRow();
+            pillRow.Height = Unit.FromPoint(17);
+            pillRow.HeightRule = RowHeightRule.Exactly;
+            pillRow.VerticalAlignment = VerticalAlignment.Center;
+            pillRow.Shading.Color = PdfStatus.Background(status);
+            var text = pillRow.Cells[0].AddParagraph(PdfStatus.Label(status));
             text.Format.Alignment = ParagraphAlignment.Center;
+            text.Format.SpaceAfter = Unit.FromPoint(0);
+            text.Format.Font.Color = PdfStatus.Color(status);
             text.Format.Font.Bold = true;
-            text.Format.Font.Size = 9.5;
+            text.Format.Font.Size = 9;
         }
-
         var right = row.Cells[2].AddParagraph(rightText);
         right.Format.Alignment = ParagraphAlignment.Right;
         right.Format.RightIndent = Unit.FromPoint(10);
@@ -141,7 +145,7 @@ public sealed class MigraDocNegotiationPdfRenderer : INegotiationPdfRenderer
         section.AddParagraph().Format.SpaceAfter = Unit.FromPoint(6);
     }
 
-    // Tres cifras: Valor, Descuento + comisión y Neto pagado resaltado.
+    // Tres cifras: Valor, Descuento + comisión y Neto resaltado (su etiqueta depende del estado).
     private static void AddKeyFigures(Section section, QuoteTotals totals, string netLabel)
     {
         var table = section.AddTable();
@@ -206,7 +210,7 @@ public sealed class MigraDocNegotiationPdfRenderer : INegotiationPdfRenderer
     {
         var n = detail.Negotiation;
         AddBand(section, "Detalle de negociación", n.Status, PdfText.ShortId(n.Id));
-        AddKeyFigures(section, n.Totals, "Neto pagado");
+        AddKeyFigures(section, n.Totals, PdfStatus.NetLabel(n.Status));
         AddFacts(section,
             ("PROVEEDOR", n.SupplierId, 3.0),
             ("PAGADOR", $"{model.PayerId} {model.PayerName}", 6.0),
