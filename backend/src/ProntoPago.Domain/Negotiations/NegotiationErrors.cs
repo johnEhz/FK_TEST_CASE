@@ -26,4 +26,12 @@ public static class NegotiationErrors
     public static ProntoPagoException InsufficientCredit(string scope) =>
         new(ErrorCode.InsufficientCredit, "El cupo disponible no alcanza para confirmar esta negociación.",
             context: new Dictionary<string, string> { ["scope"] = scope });
-}
+
+    /// <summary>ADR-025: el PDF global admite como máximo <paramref name="limit"/> negociaciones.</summary>
+    public static ProntoPagoException ExportTooLarge(int limit, int count) =>
+        new(ErrorCode.ExportTooLarge, "El listado tiene más negociaciones que el máximo permitido para un PDF. Filtre por estado.",
+            context: new Dictionary<string, string>
+            {
+                ["limit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["count"] = count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            });}
