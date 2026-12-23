@@ -6,11 +6,11 @@
       <nav class="side-nav" aria-label="Principal">
         <p class="side-group">Menú</p>
         @if (s.role === 'SUPPLIER') {
-          <a routerLink="/invoices" routerLinkActive="active"><app-icon name="invoice" />Facturas</a>
-          <a routerLink="/negotiations" routerLinkActive="active"><app-icon name="swap" />Negociaciones</a>
+          <a routerLink="/provider/invoices" routerLinkActive="active"><app-icon name="invoice" />Facturas</a>
+          <a routerLink="/provider/negotiations" routerLinkActive="active"><app-icon name="swap" />Negociaciones</a>
         } @else {
-          <a routerLink="/negotiations" routerLinkActive="active"><app-icon name="swap" />Negociaciones</a>
-          <a routerLink="/credit" routerLinkActive="active"><app-icon name="wallet" />Cupo</a>
+          <a routerLink="/operation/negotiations" routerLinkActive="active"><app-icon name="swap" />Negociaciones</a>
+          <a routerLink="/operation/credit" routerLinkActive="active"><app-icon name="wallet" />Cupo</a>
         }
       </nav>
       <div class="side-foot">
@@ -49,11 +49,11 @@
 
     <nav class="tabs" aria-label="Principal (pestañas)">
       @if (s.role === 'SUPPLIER') {
-        <a routerLink="/invoices" routerLinkActive="active"><app-icon name="invoice" />Facturas</a>
-        <a routerLink="/negotiations" routerLinkActive="active"><app-icon name="swap" />Negociaciones</a>
+        <a routerLink="/provider/invoices" routerLinkActive="active"><app-icon name="invoice" />Facturas</a>
+        <a routerLink="/provider/negotiations" routerLinkActive="active"><app-icon name="swap" />Negociaciones</a>
       } @else {
-        <a routerLink="/negotiations" routerLinkActive="active"><app-icon name="swap" />Negociaciones</a>
-        <a routerLink="/credit" routerLinkActive="active"><app-icon name="wallet" />Cupo</a>
+        <a routerLink="/operation/negotiations" routerLinkActive="active"><app-icon name="swap" />Negociaciones</a>
+        <a routerLink="/operation/credit" routerLinkActive="active"><app-icon name="wallet" />Cupo</a>
       }
     </nav>
   </div>

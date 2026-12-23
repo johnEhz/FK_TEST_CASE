@@ -34,7 +34,7 @@
           <td class="num">{{ n.totals.amount | currency: 'USD' }}</td>
           <td class="num">{{ n.totals.net | currency: 'USD' }}</td>
           <td>
-            <a [routerLink]="['/negotiations', n.id]" [attr.aria-label]="'Ver detalle de la negociación ' + n.id">Ver</a>
+            <a [routerLink]="[n.id]" [attr.aria-label]="'Ver detalle de la negociación ' + n.id">Ver</a>
           </td>
         </tr>
       }

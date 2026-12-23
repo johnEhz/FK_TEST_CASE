@@ -18,19 +18,8 @@
 .seg.reserved { background: rgba(255, 255, 255, 0.6); }
 .seg.free { background: transparent; }
 .strip-legend { margin: 8px 0 0; font-size: 0.85rem; color: #fff; font-variant-numeric: tabular-nums; }
-.strip-action { position: relative; z-index: 1; }
-.strip-action .btn-primary { background: #fff; border-color: #fff; color: var(--ink-deep); }
-.strip-action .btn-primary:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary-soft); }
-.mobile-bar { display: none; }
-
 @media (max-width: 860px) {
   .strip { padding: 18px; border-radius: 20px; }
   .strip-amount { font-size: 2rem; }
-  .strip-action { display: none; }
-  .mobile-bar {
-    position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 24; display: flex; align-items: center;
-    justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--card);
-    border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-pop);
-  }
-  .mobile-count { font-weight: 700; }
+
 }

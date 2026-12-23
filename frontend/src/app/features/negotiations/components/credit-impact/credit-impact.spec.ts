@@ -25,13 +25,22 @@ describe('CreditImpactView', () => {
     render(impact);
     const t = el().textContent!;
     for (const v of ['$50,000.00', '$12,485.50', '$37,514.50', '$20,000.00', '$7,514.50']) expect(t).toContain(v);
-    expect(el().querySelectorAll('tbody tr').length).toBe(2);
+    expect(el().querySelectorAll('.group').length).toBe(2);
+    expect(el().querySelector('table')).toBeNull();
     expect(el().querySelector('.notice')).toBeNull();
+  });
+
+  it('muestraTresFilasEtiquetaValor_ConLaEtiquetaCompleta_YLaNotaEnTooltip', () => {
+    render(impact);
+    const labels = Array.from(el().querySelectorAll('.group:first-of-type dt')).map((d) => d.textContent?.trim());
+    expect(labels).toEqual(['Disponible antes', 'A reservar', 'Disponible después']);
+    expect(el().querySelector('.note')).toBeNull();
+    expect(el().querySelector('[role="tooltip"]')!.textContent).toContain('Cálculo del sistema');
   });
 
   it('sinLimiteDelProveedor_MuestraSoloElPagador', () => {
     render({ ...impact, supplier: null });
-    expect(el().querySelectorAll('tbody tr').length).toBe(1);
+    expect(el().querySelectorAll('.group').length).toBe(1);
   });
 
   it('insuficiente_AvisaEnRegionViva_YMuestraElNegativoDeLaProyeccion', () => {

@@ -3,6 +3,7 @@ import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRo
 
 import { Role } from '../api/models';
 import { authGuard } from './auth-guard';
+import { homeForRole } from '../auth/role-routes';
 import { guestGuard } from './guest-guard';
 import { AuthService } from '../auth/auth.service';
 
@@ -19,7 +20,7 @@ describe('authGuard y guestGuard', () => {
           useValue: {
             role: () => role,
             isAuthenticated: () => role !== null,
-            homeFor: (r: Role | null) => (r === 'SUPPLIER' ? '/invoices' : r === 'OPERATOR' ? '/credit' : '/login'),
+            homeFor: homeForRole,
           },
         },
       ],
@@ -46,7 +47,7 @@ describe('authGuard y guestGuard', () => {
 
   it('RolNoPermitido_RedirigeASuInicio', () => {
     role = 'OPERATOR';
-    expect(url(runAuth(['SUPPLIER']))).toBe('/credit');
+    expect(url(runAuth(['SUPPLIER']))).toBe('/operation/negotiations');
   });
 
   it('GuestConSesion_RedirigeASuInicio', () => {
@@ -54,7 +55,7 @@ describe('authGuard y guestGuard', () => {
     const r = TestBed.runInInjectionContext(() =>
       guestGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
     ) as boolean | UrlTree;
-    expect(url(r)).toBe('/invoices');
+    expect(url(r)).toBe('/provider/invoices');
   });
 
   it('GuestSinSesion_Permite', () => {

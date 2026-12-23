@@ -1,6 +1,7 @@
 /* El anfitrión no genera caja: el título y el aviso se ubican en la cuadrícula de la página de cotización. */
 :host { display: contents; }
-h1 { grid-area: title; margin: 0; }
+h1 { margin: 0; }
+.title-row { grid-area: title; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .countdown {
   grid-area: notice; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg);
   font-variant-numeric: tabular-nums;

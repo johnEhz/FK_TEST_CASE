@@ -44,6 +44,19 @@ describe('AuthService', () => {
     expect(post).toHaveBeenCalledWith('http://localhost:5080/api/v1/auth/login', { email: 'proveedor1@demo.test', password: 'x' });
   });
 
+  it('Authenticate_NoGuardaSesionNiToken_HastaQueSeLlameStart', () => {
+    const auth = TestBed.inject(AuthService);
+    let r: LoginResponse | undefined;
+    auth.authenticate('mixto@demo.test', 'x').subscribe((v) => (r = v));
+    expect(r).toBeDefined();
+    expect(auth.session()).toBeNull();
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(sessionStorage.getItem('pp.session')).toBeNull();
+    auth.start(r!, 'mixto@demo.test');
+    expect(auth.role()).toBe('SUPPLIER');
+    expect(sessionStorage.getItem('pp.session')).not.toBeNull();
+  });
+
   it('Login_ConRol_EnviaRolYGuardaRolesYRolActivo', () => {
     const auth = TestBed.inject(AuthService);
     auth.login('mixto@demo.test', 'x', 'OPERATOR').subscribe();

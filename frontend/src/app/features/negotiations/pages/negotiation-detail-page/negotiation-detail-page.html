@@ -1,7 +1,7 @@
 <section class="card" aria-labelledby="neg-title" [attr.aria-busy]="loading()">
   <div class="row-between">
     <h1 id="neg-title">Negociación</h1>
-    <a routerLink="/negotiations" class="btn btn-secondary">Volver a negociaciones</a>
+    <a routerLink="../" class="btn btn-secondary btn-sm"><app-icon name="back" />Volver a negociaciones</a>
   </div>
 
   <div aria-live="polite" class="live">
@@ -17,8 +17,7 @@
   </div>
 
   @if (detail(); as d) {
-    <app-negotiation-summary [detail]="d" [pollingStopped]="pollingStopped()" [isFinal]="isFinal()"
-                             [pollSeconds]="pollSeconds" [loading]="loading()" (reload)="reload()" />
+    <app-negotiation-summary [detail]="d" [pollingStopped]="pollingStopped()" [isFinal]="isFinal()" [loading]="loading()" (reload)="reload()" />
 
     <app-items-table [items]="d.items" [totals]="d.totals" label="Facturas de la negociación" />
 

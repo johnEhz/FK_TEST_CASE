@@ -10,6 +10,7 @@ import { LoginResponse, Role } from '../api/models';
 import { RememberedEmailStore } from './remembered-email.store';
 import { IdempotencyKeyStore } from '../services/idempotency-key.store';
 import { QuoteStore } from '../services/quote.store';
+import { homeForRole } from './role-routes';
 import { Session } from './session';
 import { sessionDeadline } from './session-deadline';
 
@@ -54,11 +55,21 @@ export class AuthService {
 
   /** `role` solo se envia si la cuenta tiene varios roles (ADR-021). */
   login(email: string, password: string, role?: Role): Observable<LoginResponse> {
+    return this.authenticate(email, password, role).pipe(tap((r) => this.start(r, email)));
+  }
+
+  /**
+   * Verifica las credenciales sin guardar nada: ni sesión ni credencial. Sirve para el ingreso con varios roles,
+   * donde la sesión solo existe cuando la persona elige el rol (`start`).
+   */
+  authenticate(email: string, password: string, role?: Role): Observable<LoginResponse> {
     const body = role ? { email, password, role } : { email, password };
-    return this.http.post<ApiResponse<LoginResponse>>(`${this.base}${LOGIN_PATH}`, body).pipe(
-      unwrap(),
-      tap((r) => this.set(toSession(r, email))),
-    );
+    return this.http.post<ApiResponse<LoginResponse>>(`${this.base}${LOGIN_PATH}`, body).pipe(unwrap());
+  }
+
+  /** Guarda la sesión de una respuesta de ingreso ya completa (rol elegido). */
+  start(r: LoginResponse, email: string): void {
+    this.set(toSession(r, email));
   }
 
   /**
@@ -84,7 +95,7 @@ export class AuthService {
   }
 
   homeFor(role: Role | null): string {
-    return role === 'SUPPLIER' ? '/invoices' : role === 'OPERATOR' ? '/credit' : '/login';
+    return homeForRole(role);
   }
 
   private clear(): void {

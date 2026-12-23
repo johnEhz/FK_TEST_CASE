@@ -5,6 +5,7 @@ import { DisplayError, isDefinitiveRejection, toDisplayError } from '../../../..
 import { NegotiationDetail, NegotiationStatus } from '../../../../core/api/models';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
+import { Icon } from '../../../../shared/components/icon/icon';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
 import { ActionConfirm } from '../../components/action-confirm/action-confirm';
 import { NegotiationActions } from '../../components/negotiation-actions/negotiation-actions';
@@ -26,7 +27,7 @@ import { stopsPolling } from './polling-stops';
  */
 @Component({
   selector: 'app-negotiation-detail-page',
-  imports: [RouterLink, ErrorAlert, ItemsTable, Timeline, ActionConfirm, NegotiationActions, NegotiationSummary],
+  imports: [RouterLink, Icon, ErrorAlert, ItemsTable, Timeline, ActionConfirm, NegotiationActions, NegotiationSummary],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './negotiation-detail-page.html',
   styleUrl: './negotiation-detail-page.css',
@@ -39,7 +40,6 @@ export class NegotiationDetailPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly keys = inject(IdempotencyKeyStore);
 
-  protected readonly pollSeconds = POLL_INTERVAL_MS / 1000;
   protected readonly texts = ACTION_TEXTS;
 
   readonly detail = signal<NegotiationDetail | null>(null);

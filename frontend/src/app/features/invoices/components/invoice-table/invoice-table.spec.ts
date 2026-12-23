@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+﻿import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { Invoice } from '../../../../core/api/models';
 import { InvoiceTable } from './invoice-table';
@@ -86,6 +86,104 @@ describe('InvoiceTable', () => {
     expect(el().querySelectorAll('app-tooltip').length).toBe(1);
     expect(el().querySelector('app-tooltip [role="tooltip"]')!.textContent).toContain('El plazo es menor a 10 días.');
     expect(el().querySelector('.inv-why')).toBeNull();
+  });
+
+  describe('seleccion desde la fila', () => {
+    const two: Invoice[] = [invoices[0], { ...invoices[0], id: 'INV-002' }, invoices[1]];
+    const row = (id: string) => el().querySelector<HTMLElement>('#sel-' + id)!.closest<HTMLElement>('.inv-row')!;
+    let ids: string[];
+    let all: boolean[];
+
+    beforeEach(() => {
+      ids = [];
+      all = [];
+      fixture.componentRef.setInput('invoices', two);
+      fixture.componentRef.setInput('selected', new Set<string>());
+      fixture.detectChanges();
+      fixture.componentInstance.toggled.subscribe((id) => ids.push(id));
+      fixture.componentInstance.selectAll.subscribe((v) => all.push(v));
+    });
+
+    it('clic_EnLaFilaElegible_EmiteElId', () => {
+      row('INV-001').querySelector<HTMLElement>('.inv-amount')!.click();
+      row('INV-002').click();
+      expect(ids).toEqual(['INV-001', 'INV-002']);
+      expect(row('INV-001').classList).toContain('row-pick');
+    });
+
+    it('clic_EnLaFilaNoElegible_NoEmiteNiTieneCursorInteractivo', () => {
+      row('INV-005').click();
+      row('INV-005').querySelector<HTMLElement>('.inv-amount')!.click();
+      expect(ids).toEqual([]);
+      expect(row('INV-005').classList).not.toContain('row-pick');
+      expect(row('INV-005').hasAttribute('tabindex')).toBe(false);
+    });
+
+    it('clic_EnTooltipOEnlace_NoCambiaLaSeleccion', () => {
+      row('INV-005').querySelector<HTMLElement>('app-tooltip button')!.click();
+      const link = document.createElement('a');
+      row('INV-001').appendChild(link);
+      link.click();
+      expect(ids).toEqual([]);
+    });
+
+    it('teclado_EnterYEspacio_MarcanLaFilaEnfocada', () => {
+      const r = row('INV-001');
+      expect(r.getAttribute('tabindex')).toBe('0');
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      r.dispatchEvent(enter);
+      r.dispatchEvent(space);
+      r.dispatchEvent(tab);
+      expect(ids).toEqual(['INV-001', 'INV-001']);
+      expect(space.defaultPrevented).toBe(true);
+      row('INV-005').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(ids.length).toBe(2);
+    });
+
+    it('teclado_EnLaCasillaInterna_NoDuplicaElEvento', () => {
+      box('INV-001').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      expect(ids).toEqual([]);
+      expect(box('INV-001').tabIndex).toBe(-1);
+    });
+
+    it('limiteAlcanzado_FilaNoMarcada_NoEmite', () => {
+      fixture.componentRef.setInput('limitReached', true);
+      fixture.detectChanges();
+      row('INV-002').click();
+      expect(ids).toEqual([]);
+      expect(row('INV-002').classList).not.toContain('row-pick');
+    });
+
+    it('seleccionarTodas_EstadosYEventos', () => {
+      const head = el().querySelector<HTMLInputElement>('#sel-all')!;
+      expect(head.checked).toBe(false);
+      expect(head.indeterminate).toBe(false);
+      expect(head.disabled).toBe(false);
+
+      fixture.componentRef.setInput('selected', new Set(['INV-001']));
+      fixture.detectChanges();
+      expect(head.indeterminate).toBe(true);
+      expect(head.checked).toBe(false);
+
+      fixture.componentRef.setInput('selected', new Set(['INV-001', 'INV-002']));
+      fixture.detectChanges();
+      expect(head.indeterminate).toBe(false);
+      expect(head.checked).toBe(true);
+
+      head.checked = false;
+      head.dispatchEvent(new Event('change'));
+      head.checked = true;
+      head.dispatchEvent(new Event('change'));
+      expect(all).toEqual([false, true]);
+    });
+
+    it('seleccionarTodas_SinElegibles_QuedaDesactivada', () => {
+      fixture.componentRef.setInput('invoices', [invoices[1]]);
+      fixture.detectChanges();
+      expect(el().querySelector<HTMLInputElement>('#sel-all')!.disabled).toBe(true);
+    });
   });
 
   it('render_Elegible_NoTieneTooltipNiMotivos', () => {
