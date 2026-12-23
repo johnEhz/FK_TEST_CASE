@@ -49,6 +49,7 @@ Los 11 tipos que exige el enunciado (sección 4.1) más uno para lo inesperado.
 | 12 | `INTERNAL_ERROR` | 500 | Error inesperado. Mensaje genérico. El detalle queda solo en logs, con el `correlationId`. La clave de idempotencia se libera. | n/a |
 | 13 | `ROLE_NOT_ASSIGNED` | 403 | Solo en `POST /auth/login` y `POST /auth/switch-role` (ADR-021): el usuario ya está autenticado y pide un `role` que no tiene. En login se evalúa **después** de verificar la credencial, así que no revela nada a quien no se autenticó. Distinto de `FORBIDDEN` (rol del token que no puede usar la ruta). No emite token. | ADR-021 |
 | 14 | `TOO_MANY_ATTEMPTS` | 429 | Solo en `POST /auth/login` (ADR-024): más de 5 intentos por minuto desde la misma IP o para el mismo correo normalizado, exista o no la cuenta. Lleva `Retry-After` en segundos. Sin bloqueo permanente de la cuenta. Mismo formato que los demás, con `correlationId`. | ADR-024 (prueba de integración del ítem que lo implemente) |
+| 15 | `EXPORT_TOO_LARGE` | 422 | Solo en `GET /negotiations/pdf` (ADR-025): el listado con los filtros dados tiene más de 100 negociaciones (`Pdf:MaxNegotiations`). No se genera ningún archivo. `context.limit` y `context.count` llevan el tope y el total. Con exactamente 100 responde 200. | Prueba de tope de ADR-025 (f); sin escenario ES propio |
 
 ### 2.1 Motivos por factura (`invoices[].code`)
 
@@ -163,3 +164,10 @@ Se mantiene un solo código de transición (SUP-14) y los casos se distinguen po
 - Login: correo desconocido y contraseña incorrecta dan el mismo `UNAUTHENTICATED` (cuerpo y tiempo). `ROLE_NOT_ASSIGNED` solo aparece después de verificar la credencial y solo si el cliente envía `role`; la pantalla normal no lo envía.
 - `GET /invoices?status=` acepta los valores de `displayStatus` (`NEGOTIATED`, `RESERVED`, `BLOCKED`, `PAST_DUE`, `ELIGIBLE`, `NOT_ELIGIBLE`). `AVAILABLE` o `eligible=` dan 400 `VALIDATION_ERROR` con el parámetro en `details`.
 - `creditImpact` no agrega códigos: un cupo insuficiente se informa con `sufficient=false` al simular y como `INSUFFICIENT_CREDIT` solo al confirmar (RN-11).
+
+## 8. Cambios de ADR-025 (descarga en PDF)
+
+- Las dos rutas PDF son lecturas: no llevan `Idempotency-Key` ni devuelven `IDEMPOTENCY_KEY_REQUIRED`.
+- Los errores siempre son JSON con el formato de la secci'+[char]0xF3+'n 1 y `correlationId`, aunque la solicitud env'+[char]0xED+'e `Accept: application/pdf`. Solo el 200 es `application/pdf`.
+- `GET /negotiations/{id}/pdf` con una negociaci'+[char]0xF3+'n ajena o inexistente da `NOT_FOUND` id'+[char]0xE9+'ntico (ES-11). Sin token: `UNAUTHENTICATED`.
+- `GET /negotiations/pdf` con `page` o `pageSize` o un `status` desconocido da `VALIDATION_ERROR`. M'+[char]0xE1+'s de 100 negociaciones da `EXPORT_TOO_LARGE` (fila 15).

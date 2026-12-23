@@ -41,6 +41,10 @@
 | ADR-020 | Sobre estándar de respuesta y paginación estándar |
 | ADR-021 | Usuarios con varios roles y rol activo en el token |
 | ADR-022 | Filtro por estado y paginación en GET /invoices |
+| ADR-023 | Motivo INVOICE_PAST_DUE y reloj fijo en la demo |
+| ADR-024 | Estado visible de la factura, impacto en el cupo, login por correo y correo recordado |
+| ADR-025 | Descarga de negociaciones en PDF, generada en el backend |
+| ADR-026 | Rutas del frontend por rol |
 
 ---
 
@@ -551,3 +555,70 @@
 - **Consecuencias.** Cambio **incompatible** en `GET /invoices`: `status` cambia de valores y se retira `eligible`; la colección `docs/requests/`, las pruebas de aceptación y el frontend deben actualizarse. `Negotiation` crece con un campo obligatorio y anulable. Login suma un 429 que el cliente debe manejar. El limitador en memoria no comparte conteo entre instancias; con una sola instancia (la forma de esta solución) es suficiente. // shortcut: sin almacén compartido de intentos ni retardo creciente; agregarlos al escalar a varias instancias. Sin conteos por estado en `meta`. `availableAfter` negativo en la proyección es un caso que la interfaz debe explicar.
 - **Riesgos.** (1) Dos cotizaciones simultáneas muestran el mismo disponible y la segunda confirmación puede fallar: es el comportamiento de RN-10 y RN-11, no un defecto. (2) El límite por IP detrás de un proxy sin configurar cuenta la IP del proxy y puede bloquear a todos; documentarlo en el README del ítem que lo implemente. (3) La paridad entre la función de dominio y el predicado SQL se rompe si solo se cambia uno; la prueba de paridad lo detecta.
 - **Reglas.** RN-08, RN-10, RN-11, RN-12, RN-04, RN-19, ES-11, SUP-21, ADR-021, ADR-022, ADR-023, ADR-012.
+
+## ADR-025. Descarga de negociaciones en PDF, generada en el backend
+
+- **Estado.** Pedido del usuario (2026-12-22, vía Conductor). Cuenta como cambio de contrato posterior a G2: el Conductor registra la aprobación. **Agrega** dos rutas de lectura y el código de error `EXPORT_TOO_LARGE`. No cambia ninguna ruta, campo ni regla existente. RN-01..RN-20 no cambian.
+- **Contexto.** El usuario quiere descargar el detalle de las negociaciones en PDF, de una sola o de todas, generado en el backend y con la misma autenticación y seguridad de la API. Debe correr en la imagen Docker Linux actual (ADR-019), sin servicios externos ni navegador, con licencia libre y sin costo. Un PDF es una lectura: no cambia estado, cupo ni facturas.
+- **Decisión.**
+  1. **Librería: PDFsharp + MigraDoc 6.x (paquete `PDFsharp-MigraDoc`, build multiplataforma sin GDI+ ni WPF), licencia MIT.** Se arma el documento con el modelo de MigraDoc (secciones, párrafos, tablas) y se genera a un `byte[]` en memoria.
+  2. **Fuente incluida en el repositorio.** En Linux no hay fuentes del sistema que PDFsharp pueda usar. La API registra un `IFontResolver` propio que sirve un archivo de fuente con licencia libre (por ejemplo Liberation Sans, SIL OFL) copiado a la imagen como recurso. Debe cubrir tildes y la letra ñ. El backend elige la fuente exacta y anota su licencia en el README; el contrato no depende de ella.
+  3. **Dónde vive.** Puerto `INegotiationPdfService` en `Application`: recibe el llamador (rol y proveedor del token) y devuelve `PdfDocumentResult { FileName, Content }`. Hace la autorización por proveedor, lee de la base con las mismas consultas de `GET /negotiations` y `GET /negotiations/{id}`, aplica el tope y arma un modelo de lectura sin tipos de PDF. Puerto `INegotiationPdfRenderer` en `Application` (`byte[] Render(NegotiationPdfModel)`) y adaptador `MigraDocNegotiationPdfRenderer` en `Infrastructure`, el único lugar que referencia PDFsharp y MigraDoc. `Domain` no cambia. El controlador solo llama al servicio y devuelve `File(content, "application/pdf", fileName)` con las cabeceras de abajo. Sin repositorios genéricos ni bus interno.
+  4. **Dos rutas `GET`, sin cuerpo y sin `Idempotency-Key`** (RN-18 aplica a escrituras):
+     - `GET /api/v1/negotiations/{negotiationId}/pdf`: detalle de una negociación.
+     - `GET /api/v1/negotiations/pdf`: listado global con los mismos filtros que `GET /negotiations`. Hoy el filtro es `status` (`NegotiationStatus`); un filtro que `GET /negotiations` agregue después se agrega aquí igual. `page` y `pageSize` **no** se aceptan (el PDF no se pagina): dan `400 VALIDATION_ERROR`. Mismo orden que el listado (creación descendente, desempate por id, SUP-06).
+     - `pdf` es un segmento literal. ASP.NET Core da prioridad a `/negotiations/pdf` sobre `/negotiations/{negotiationId}`; además el id lleva restricción `:guid`. No se confunden.
+  5. **Respuesta 200.** `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="<nombre>"`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Correlation-Id`. Sin sobre `{ data, meta }`: el cuerpo es el archivo (el sobre de ADR-020 es para JSON). Los errores siguen siendo JSON con el formato estándar y `correlationId`, aunque el cliente envíe `Accept: application/pdf`.
+  6. **Nombre de archivo determinista**, solo ASCII, sin datos personales:
+     - Una: `negociacion-<negotiationId>.pdf`.
+     - Global: `negociaciones-<filtro>-<fecha>.pdf`. `<filtro>` es el estado en minúsculas o `todas`. `<fecha>` es la fecha del reloj de negocio (`yyyy-MM-dd`, UTC-5, mismo proveedor de reloj de todo el sistema). Con el reloj fijo, el mismo pedido da el mismo nombre.
+  7. **Seguridad.**
+     - JWT obligatorio en ambas rutas (RN-19). Roles permitidos: `SUPPLIER` y `OPERATOR`. Sin token o con token malo: `401 UNAUTHENTICATED`.
+     - `SUPPLIER`: el servicio filtra por el `supplierId` **del token**. La negociación de otro proveedor responde `404 NOT_FOUND` idéntico al de una inexistente (ES-11). En el listado global solo entran las suyas.
+     - `OPERATOR`: todas.
+     - Rol y proveedor salen solo del token. Ningún parámetro acepta montos, tasas, proveedor ni rol; el único filtro es `status`. Todo valor impreso sale de la base.
+     - MigraDoc imprime los textos de la base como texto, sin interpretar marcado. Se recortan a un largo máximo por celda.
+     - El PDF no se guarda en disco ni en la base: se genera por solicitud y se descarta. Una `QUOTED` vencida se imprime ya como `EXPIRED` (ADR-011), igual que el JSON.
+     - Registro: un log estructurado por descarga con `correlationId`, rol, id del proveedor (o `ALL`), cantidad de negociaciones y bytes. No es auditoría RN-20 (no cambia estado ni cupo), así que no escribe en la tabla de auditoría.
+  8. **Tope de filas.** El listado global admite como máximo **100 negociaciones** por PDF (`Pdf:MaxNegotiations`, 100 por defecto). Con hasta 50 facturas por negociación (RN-09) son como máximo 5.000 líneas de factura. El servicio cuenta primero con el mismo predicado del listado y, si el total supera el tope, **no genera nada** y responde **`422 EXPORT_TOO_LARGE`** con `context.limit` y `context.count`; el mensaje pide filtrar por estado. 100 exactas se permiten. Cero coincidencias dan un PDF válido con "Sin negociaciones", no un error.
+  9. **Contenido** (todo desde la base; montos con dos decimales y tasa con cuatro, igual que el JSON):
+     - **Una negociación:** encabezado (id, estado, proveedor, pagador, creación, vencimiento de la cotización si está `QUOTED`, fecha valor, referencia de pago si existe, fecha de generación); tabla de facturas (número, vencimiento, plazo, tasa anual, valor, descuento, comisión, neto); totales (valor, descuento, comisión, neto); línea de tiempo resumida (instante, estado origen y destino, actor; incluye el resultado desconocido y su resolución, RN-17).
+     - **Global:** portada con el filtro, la fecha de generación y el conteo; luego el mismo bloque de detalle por cada negociación; al final un total general (suma de valores ya redondeados por negociación, RN-01, todo en USD).
+     - Pie de página con número de página y el `correlationId` de la solicitud, para soporte.
+  10. **Frontend (solo consume).** Descarga con `HttpClient` y `responseType: 'blob'`, para que el interceptor agregue `Authorization`. No se usa un enlace directo `<a href>`, porque no llevaría el token. El nombre del archivo sale de `Content-Disposition`. Un error llega como JSON: el cliente lee el blob de error como texto y lo interpreta como `Error`. Sin `Idempotency-Key`.
+- **Opciones consideradas.**
+
+  | Opción | Licencia | Linux sin navegador | Veredicto |
+  |---|---|---|---|
+  | **PDFsharp + MigraDoc 6.x** | MIT | Sí (build sin GDI+/WPF; requiere `IFontResolver` y una fuente) | **Elegida.** Licencia libre sin condiciones, solo código administrado, sin binarios nativos. |
+  | QuestPDF Community | Propia, no MIT: gratis bajo un umbral de ingresos anuales de la empresa | Sí (usa Skia nativo; trae binarios y puede pedir librerías de fuentes en la imagen) | Descartada. Mejor API de diseño, pero la licencia es condicional y debe declararse. Es la alternativa si la prueba de fuentes de abajo falla. |
+  | iText 7/8 | AGPL (comercial de pago) | Sí | Descartada: AGPL obliga a abrir el código de quien lo use en red. |
+  | HTML a PDF (Puppeteer, wkhtmltopdf, Playwright) | Libre | Requiere navegador o binario externo | Descartada: pide justo lo que el usuario excluyó. |
+  | Generar el PDF en Angular | Libre | n/a | Descartada: el usuario pidió backend, y el cliente no es fuente de confianza para los montos (RN-19). |
+  | Servicio externo de PDF | De pago o de terceros | n/a | Descartada: sin servicios externos y sin sacar datos financieros. |
+  | Guardar el PDF ya generado | n/a | n/a | Descartada: el estado cambia (reloj, desembolso). Generar por solicitud evita archivos viejos y almacenamiento que proteger. |
+
+  **Simplicidad.** Una dependencia MIT, dos puertos pequeños y un adaptador. Sin cola, sin almacenamiento, sin navegador. Hasta 100 negociaciones se generan en memoria y de forma síncrona. Sin trabajos asíncronos para PDF.
+- **Consecuencias.**
+  - El contrato crece en dos rutas `GET`, un código de error y las cabeceras de descarga. Sin cambios incompatibles. Un cliente generado desde el OpenAPI debe tratar `application/pdf` como binario.
+  - **Riesgo de fuente.** Sin `IFontResolver`, PDFsharp falla en Linux. El backend incluye la fuente en la imagen y una prueba que genera en el contenedor un PDF con "Ñandú ó é". Si esa prueba falla con MigraDoc, se pide a Conductor un ADR de reemplazo por QuestPDF Community.
+  - **Memoria y carga.** Un PDF de 100 negociaciones ocupa del orden de megabytes durante la solicitud; el tope lo acota. Generar PDF cuesta más que un JSON. // shortcut: sin limitador de descargas ni caché; agregar un límite por usuario si la API se abre a más público.
+  - **Datos sensibles.** El archivo descargado queda en el equipo del usuario. `Cache-Control: no-store` evita la caché de proxies y del navegador.
+  - **Pruebas.** (a) Vectores del Anexo B dentro del PDF (texto extraíble de INV-001: 131,25, 50,00 y 9.818,75). (b) `SUPPLIER` pide la negociación de otro proveedor: 404 con el mismo cuerpo que una inexistente. (c) Sin token: 401. (d) El listado de `SUPPLIER` trae solo lo suyo; el de `OPERATOR`, todo. (e) `status` inválido y `page`: 400. (f) 101 negociaciones dan 422 `EXPORT_TOO_LARGE`; 100 dan 200. (g) Cabeceras `Content-Type`, `Content-Disposition` y `Cache-Control: no-store`. (h) El nombre de archivo es igual en dos pedidos iguales con el reloj fijo. (i) El contenido empieza con `%PDF-`. (j) ES-01..ES-12 sin cambios.
+- **Riesgos.** (1) Un carácter fuera de la fuente sale como cuadro: la prueba de tildes lo detecta. (2) El filtro del PDF y el de `GET /negotiations` pueden separarse con el tiempo: ambos usan el mismo método de consulta y una prueba compara los ids. (3) Un PDF grande ocupa un hilo unos segundos; con el tope es tolerable.
+- **Reglas.** RN-01, RN-17, RN-18, RN-19, ES-11, SUP-04, SUP-06, ADR-011, ADR-019, ADR-020.
+
+## ADR-026. Rutas del frontend por rol
+
+- **Estado.** Pedido del usuario (2026-12-22, vía Conductor). **Solo frontend.** La API no cambia sus rutas y no hay cambio de contrato. Complementa ADR-021 (rol activo en el token).
+- **Contexto.** Hoy las pantallas de proveedor y de operador comparten rutas. El usuario quiere URLs distintas por rol.
+- **Decisión.**
+  1. `SUPPLIER` navega bajo **`/provider/...`** y `OPERATOR` bajo **`/operation/...`**. Cada árbol es una ruta Angular con carga diferida (`loadChildren`).
+  2. Una guarda de ruta (`CanActivateFn`) compara el rol activo del token con el prefijo. Un rol dentro del árbol del otro, o una ruta que no existe, muestra una **página 404 propia**, sin revelar qué existe en el otro árbol. No se redirige en silencio.
+  3. La raíz `/` y el login llevan al inicio del rol activo (`/provider/invoices` o `/operation/negotiations`). Tras `POST /auth/switch-role`, la interfaz va al inicio del nuevo rol.
+  4. **La guarda no es seguridad.** Es comodidad de navegación. La autorización real sigue en el backend por rol y por proveedor (RN-19, ES-10, ES-11). Ocultar una ruta no protege ningún dato.
+  5. La API conserva sus rutas `/api/v1/...`. No hay pruebas de API nuevas por esta decisión.
+  6. Los botones de descarga PDF (ADR-025) aparecen en ambos árboles: el proveedor descarga lo suyo; el operador, todo.
+- **Opciones consideradas.** (a) Una sola ruta con vistas según rol. Descartada: es lo que se quiere cambiar. (b) Redirigir al otro árbol. Descartada: oculta el error y confunde. (c) Dos árboles con 404 propia. Elegida.
+- **Consecuencias.** Hay que actualizar enlaces, pruebas de ruta del frontend y documentos que citen las rutas anteriores. Los marcadores viejos del navegador dan la 404 propia. Sin impacto en backend ni en `docs/api/`.
+- **Reglas.** RN-19, ES-10, ES-11, ADR-021.
