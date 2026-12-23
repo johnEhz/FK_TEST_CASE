@@ -9,8 +9,8 @@ Rama revisada: `origin/feature/frontend-panel-float` @0a57fcf, fusionada solo pa
 | Comando | Resultado |
 |---|---|
 | `dotnet build backend/ProntoPago.sln` | NO EJECUTADO: el diff no toca backend y hay poca memoria |
-| `ng build` (frontend/) | NO EJECUTADO: Conductor ordenó esperar 2,5 GB libres (había 1,5 GB) |
-| `docker compose -p prontopago-revfloat build web` | NO EJECUTADO: mismo motivo |
+| `ng build` (frontend/) | OK, exit 0, sin errores ni advertencias (commit de prueba 6143e6a) |
+| `docker compose -p prontopago-revfloat build web` | OK, exit 0, imagen `prontopago-web:local` construida |
 
 ## Geometría (calculada con el CSS)
 
@@ -36,4 +36,5 @@ Sea W = ancho − 264 (barra lateral), M = (W − 1056)/2 el margen entre la tab
 
 ## No probado y riesgo
 
-No probé render real, `ng build` ni imagen Docker. Riesgo: un error de sintaxis CSS o un solape por una barra de scroll distinta quedaría sin ver. Hacer los tres builds cuando haya 2,5 GB libres.
+No probé render real (sin navegador por instrucción), `dotnet build` (el diff no toca backend) ni tests. Riesgo: un solape con otra barra de scroll o un fallo visual no se vería; los builds pasan.
+
