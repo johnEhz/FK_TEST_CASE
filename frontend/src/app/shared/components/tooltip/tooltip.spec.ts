@@ -119,4 +119,23 @@ describe('Tooltip', () => {
     expect(getComputedStyle(panel).position).toBe('absolute');
     expect(getComputedStyle(panel).display).toBe('block');
   });
+
+  it('overlay_AlAbrir_FijaAnchoDisponibleYNoMarcaArribaSiHayEspacio', () => {
+    const over = TestBed.createComponent(OverlayHost);
+    over.detectChanges();
+    const root = over.nativeElement as HTMLElement;
+    const host = root.querySelector('app-tooltip') as HTMLElement;
+    root.querySelector<HTMLButtonElement>('.info')!.click();
+    over.detectChanges();
+    expect(host.style.getPropertyValue('--tip-room')).toMatch(/^\d+px$/);
+    expect(host.classList.contains('up')).toBe(false);
+  });
+
+  it('inline_AlAbrir_NoFijaAnchoNiArriba', () => {
+    btn().dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    const host = el().querySelector('app-tooltip') as HTMLElement;
+    expect(host.classList.contains('up')).toBe(false);
+    expect(host.classList.contains('overlay')).toBe(false);
+  });
 });
