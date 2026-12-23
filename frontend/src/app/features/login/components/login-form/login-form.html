@@ -14,7 +14,7 @@
            (change)="onRemember($any($event.target).checked)" />
     Recordar mi correo
   </label>
-  <button type="submit" class="btn btn-primary" [disabled]="loading() || waitSeconds() > 0 || !f.valid">
+  <button type="submit" class="btn btn-primary submit" [disabled]="loading() || waitSeconds() > 0 || !f.valid">
     {{ submitLabel() }}
   </button>
 </form>

@@ -1,1 +1,2 @@
-.check { margin: 0 0 12px; }
+.check { display: flex; width: 100%; max-width: 420px; margin: 0; }
+.submit { display: flex; width: 100%; max-width: 420px; min-height: var(--control-h); height: var(--control-h); margin-top: 18px; padding: 0 18px; border-radius: 12px; }
