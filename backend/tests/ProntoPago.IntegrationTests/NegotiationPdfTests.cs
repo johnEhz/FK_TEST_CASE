@@ -40,6 +40,8 @@ public sealed class NegotiationPdfTests : IDisposable
         Assert.True(response.Headers.Contains("X-Correlation-Id"));
     }
 
+    private static string Short(string id) => "#" + id.Replace("-", "")[..8].ToUpperInvariant();
+
     [Fact]
     public async Task One_Owner_GetsPdfWithStoredAmounts()
     {
@@ -53,7 +55,7 @@ public sealed class NegotiationPdfTests : IDisposable
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(bytes, 0, 5));
         var text = PdfPlainText.Read(bytes);
         Assert.Contains(id, text);
-        foreach (var expected in new[] { "131.25", "9818.75", "18.75", "2469.25", "197.50", "12485.50" })
+        foreach (var expected in new[] { "$131.25", "$9,818.75", "$18.75", "$2,469.25", "$197.50", "$12,485.50" })
         {
             Assert.Contains(expected, text);
         }
@@ -103,7 +105,7 @@ public sealed class NegotiationPdfTests : IDisposable
 
         AssertPdf(one, $"negociacion-{id}.pdf");
         AssertPdf(all, "negociaciones-todas-2026-03-02.pdf");
-        Assert.Contains(id, PdfPlainText.Read(await all.Content.ReadAsByteArrayAsync()));
+        Assert.Contains(Short(id), PdfPlainText.Read(await all.Content.ReadAsByteArrayAsync()));
     }
 
     [Fact]
@@ -121,11 +123,11 @@ public sealed class NegotiationPdfTests : IDisposable
         var own = PdfPlainText.Read(await everything.Content.ReadAsByteArrayAsync());
 
         AssertPdf(everything, "negociaciones-todas-2026-03-02.pdf");
-        Assert.Contains(confirmed, onlyConfirmed);
-        Assert.DoesNotContain(quoted, onlyConfirmed);
-        Assert.Contains(quoted, own);
-        Assert.Contains(confirmed, own);
-        Assert.DoesNotContain(foreign, own);
+        Assert.Contains(Short(confirmed), onlyConfirmed);
+        Assert.DoesNotContain(Short(quoted), onlyConfirmed);
+        Assert.Contains(Short(quoted), own);
+        Assert.Contains(Short(confirmed), own);
+        Assert.DoesNotContain(Short(foreign), own);
     }
 
     [Fact]
@@ -140,7 +142,7 @@ public sealed class NegotiationPdfTests : IDisposable
         var text = PdfPlainText.Read(await (await client.GetAsync("/api/v1/negotiations/pdf")).Content.ReadAsByteArrayAsync());
 
         Assert.Equal(2, ids.Count);
-        Assert.All(ids, i => Assert.Contains(i, text));
+        Assert.All(ids, i => Assert.Contains(Short(i), text));
         Assert.Contains(a, ids);
         Assert.Contains(b, ids);
     }

@@ -14,6 +14,7 @@ public static class DependencyInjection
         services.AddScoped<AuthService>();
         services.AddScoped<InvoiceQueryService>();
         services.AddScoped<CreditImpactService>();
+        services.AddScoped<InvoiceSelectionService>();
         services.AddScoped<SimulateService>();
         services.AddScoped<CreditService>();
         services.AddScoped<NegotiationService>();

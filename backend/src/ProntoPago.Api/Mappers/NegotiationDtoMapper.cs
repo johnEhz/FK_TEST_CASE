@@ -27,7 +27,7 @@ public static class NegotiationDtoMapper
     private static NegotiationSummaryDto ToSummary(NegotiationSummary n) => new(n.Id.ToString("D"), n.Status, n.SupplierId,
         Fmt.Date(n.ValueDate), n.CreatedAt, n.ExpiresAt, n.InvoiceCount, ToTotals(n.Totals), n.PaymentUnconfirmed);
 
-    private static CreditImpactDto? ToImpact(CreditImpact? c) => c is null ? null : new(
+    public static CreditImpactDto? ToImpact(CreditImpact? c) => c is null ? null : new(
         c.AsOf, Fmt.Money(c.ToReserve), ToProjection(c.Payer), c.Supplier is null ? null : ToProjection(c.Supplier), c.Sufficient);
 
     private static CreditProjectionDto ToProjection(CreditProjectionData p) =>
