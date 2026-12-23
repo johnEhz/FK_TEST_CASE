@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -99,7 +99,8 @@ public sealed class CreditImpactScenarioTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, sim.Status);
         var impact = sim.Json.GetProperty("creditImpact");
         Assert.False(impact.GetProperty("sufficient").GetBoolean());
-        Assert.Equal("-5000.00", Money(impact.GetProperty("payer"), "availableAfter"));
+        Assert.Equal("0.00", Money(impact.GetProperty("payer"), "availableAfter")); // ADR-028: nunca negativo
+        Assert.Equal("5000.00", Money(impact.GetProperty("payer"), "shortfall"));
         // RN-11/RN-12: confirmar revalida y nunca deja el cupo negativo.
         var confirm = await AcceptanceApp.Confirm(s1, sim.Str("id"));
         Assert.Equal(HttpStatusCode.Conflict, confirm.Status);
@@ -141,7 +142,8 @@ public sealed class CreditImpactScenarioTests : IDisposable
 
         var supplier = sim.Json.GetProperty("creditImpact").GetProperty("supplier");
         Assert.Equal("8000.00", Money(supplier, "limit"));
-        Assert.Equal("-2000.00", Money(supplier, "availableAfter"));
+        Assert.Equal("0.00", Money(supplier, "availableAfter")); // ADR-028: nunca negativo
+        Assert.Equal("2000.00", Money(supplier, "shortfall"));
         Assert.False(sim.Json.GetProperty("creditImpact").GetProperty("sufficient").GetBoolean());
         // ES-11: un recurso ajeno responde igual que uno inexistente.
         var foreign = await s2.Get($"/api/v1/negotiations/{sim.Str("id")}");
