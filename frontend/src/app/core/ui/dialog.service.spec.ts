@@ -17,7 +17,7 @@ const inv = (id: string, amount: string): Invoice => ({
 const quote = {
   id: 'n-1',
   status: 'QUOTED',
-  items: [{ invoiceId: 'INV-001', annualRate: '0.1050' }],
+  items: [{ invoiceId: 'INV-001', annualRate: '0.1050', termDays: 45 }],
   totals: { amount: '10000.00', discount: '131.25', commission: '50.00', net: '9818.75' },
   creditImpact: null,
 } as unknown as Negotiation;
@@ -31,15 +31,15 @@ describe('DialogService', () => {
     service = TestBed.inject(DialogService);
   });
 
-  it('confirmSimulation_Acepta_DevuelveTrueYMuestraLaTablaDeFacturas', async () => {
+  it('confirmSimulation_Acepta_DevuelveTrue_TituloConCantidadSinTabla', async () => {
     fire.mockResolvedValue({ isConfirmed: true });
     expect(await service.confirmSimulation([inv('INV-001', '10000.00'), inv('INV-002', '250.50')])).toBe(true);
     const opts = fire.mock.calls[0][0];
     expect(opts.showCancelButton).toBe(true);
+    expect(opts.title).toBe('¿Simular 2 facturas?');
     const html = opts.html as HTMLElement;
-    expect(html.querySelectorAll('tbody tr').length).toBe(2);
-    expect(html.textContent).toContain('INV-002');
-    expect(html.textContent).toContain('.50');
+    expect(html.querySelector('table')).toBeNull();
+    expect(html.textContent).toContain('Simular no reserva nada.');
     expect(opts.customClass.container).toBe('pp-swal');
   });
 
@@ -53,6 +53,7 @@ describe('DialogService', () => {
     expect(await service.confirmNegotiation(quote)).toBe(true);
     const html = (fire.mock.calls[0][0].html as HTMLElement).textContent;
     expect(html).toContain('10.50%');
+    expect(html).toContain('Recibes');
     expect(html).toContain('$9,818.75');
   });
 

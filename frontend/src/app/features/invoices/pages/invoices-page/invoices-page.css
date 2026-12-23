@@ -4,6 +4,9 @@
 @media (max-width: 640px) {
   .list-card { border: 0; background: transparent; box-shadow: none; padding: 0; }
 }
-/* Deja espacio para el botón flotante: no tapa la última fila. */
-.has-fab { margin-bottom: calc(88px + env(safe-area-inset-bottom)); }
-@media (max-width: 860px) { .has-fab { margin-bottom: calc(150px + env(safe-area-inset-bottom)); } }
+/* Con elegidas: lista y panel lateral de ~300 px. En móvil el panel es una hoja fija abajo. */
+.layout { display: block; }
+@media (min-width: 861px) {
+  .layout.has-panel { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+}
+@media (max-width: 860px) { .layout.has-panel { margin-bottom: calc(80px + env(safe-area-inset-bottom)); } }
