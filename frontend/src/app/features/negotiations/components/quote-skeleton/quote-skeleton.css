@@ -1,0 +1,24 @@
+:host { display: block; }
+.sk { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.bar {
+  display: block; height: 14px; border-radius: 7px;
+  background: linear-gradient(90deg, var(--skel-1) 25%, var(--skel-2) 50%, var(--skel-1) 75%); background-size: 200% 100%;
+  animation: sk-shimmer 1.4s linear infinite;
+}
+.title { width: 40%; height: 24px; }
+.subtitle { width: 60%; }
+.rows { display: grid; gap: 8px; }
+.row { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.badge { flex: none; width: 36px; height: 36px; border-radius: 8px; }
+.cell { flex: 1; }
+.cell.wide { flex: 1.5; }
+.totals { display: grid; justify-items: end; gap: 8px; }
+.total { width: 180px; }
+.total.big { width: 140px; height: 22px; }
+@keyframes sk-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .bar { animation: none; background: var(--skel-1); }
+}
+@media (max-width: 600px) {
+  .cell:nth-last-child(-n + 2) { display: none; }
+}

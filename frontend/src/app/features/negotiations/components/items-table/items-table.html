@@ -5,23 +5,24 @@
       <tr>
         <th scope="col">Factura</th>
         <th scope="col" class="num">Valor</th>
-        <th scope="col">Plazo (días)</th>
-        <th scope="col">Tasa anual</th>
-        <th scope="col">Descuento</th>
-        <th scope="col">Comisión</th>
-        <th scope="col">Neto</th>
+        <th scope="col">Plazo · tasa</th>
+        <th scope="col" class="num">Descuento</th>
+        <th scope="col" class="num">Comisión</th>
+        <th scope="col" class="num">Neto</th>
       </tr>
     </thead>
     <tbody>
       @for (it of items(); track it.invoiceId) {
         <tr>
-          <th scope="row">{{ it.invoiceId }}</th>
+          <th scope="row" data-label="Factura">
+            <span class="code" aria-hidden="true">{{ it.invoiceId | invoiceCode }}</span>
+            <span class="id">{{ it.invoiceId }}</span>
+          </th>
           <td class="num" data-label="Valor">{{ it.amount | currency: 'USD' }}</td>
-          <td class="num" data-label="Plazo (días)">{{ it.termDays }}</td>
-          <td class="num" data-label="Tasa anual">{{ it.annualRate | ratePercent }}</td>
-          <td class="num" data-label="Descuento">{{ it.discount | currency: 'USD' }}</td>
-          <td class="num" data-label="Comisión">{{ it.commission | currency: 'USD' }}</td>
-          <td class="num" data-label="Neto">{{ it.net | currency: 'USD' }}</td>
+          <td data-label="Plazo · tasa">{{ it.termDays }} d · <span class="rate">{{ it.annualRate | ratePercent }}</span></td>
+          <td class="num minus" data-label="Descuento"><span aria-hidden="true">−</span>{{ it.discount | currency: 'USD' }}</td>
+          <td class="num minus" data-label="Comisión"><span aria-hidden="true">−</span>{{ it.commission | currency: 'USD' }}</td>
+          <td class="num net" data-label="Neto">{{ it.net | currency: 'USD' }}</td>
         </tr>
       }
     </tbody>
@@ -31,10 +32,9 @@
         <th scope="row">Totales</th>
         <td class="num" data-label="Valor">{{ totals().amount | currency: 'USD' }}</td>
         <td></td>
-        <td></td>
-        <td class="num" data-label="Descuento">{{ totals().discount | currency: 'USD' }}</td>
-        <td class="num" data-label="Comisión">{{ totals().commission | currency: 'USD' }}</td>
-        <td class="num strong" data-label="Neto">{{ totals().net | currency: 'USD' }}</td>
+        <td class="num minus" data-label="Descuento"><span aria-hidden="true">−</span>{{ totals().discount | currency: 'USD' }}</td>
+        <td class="num minus" data-label="Comisión"><span aria-hidden="true">−</span>{{ totals().commission | currency: 'USD' }}</td>
+        <td class="num net" data-label="Neto">{{ totals().net | currency: 'USD' }}</td>
       </tr>
     </tfoot>
     }

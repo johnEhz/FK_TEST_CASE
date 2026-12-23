@@ -2,6 +2,7 @@ import { CurrencyPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 import { NegotiationItem, Totals } from '../../../../core/api/models';
+import { InvoiceCodePipe } from '../../../../shared/pipes/invoice-code-pipe';
 import { RatePercentPipe } from '../../../../shared/pipes/rate-percent-pipe';
 
 /**
@@ -10,7 +11,7 @@ import { RatePercentPipe } from '../../../../shared/pipes/rate-percent-pipe';
  */
 @Component({
   selector: 'app-items-table',
-  imports: [CurrencyPipe, RatePercentPipe],
+  imports: [CurrencyPipe, InvoiceCodePipe, RatePercentPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './items-table.html',
   styleUrl: './items-table.css',
