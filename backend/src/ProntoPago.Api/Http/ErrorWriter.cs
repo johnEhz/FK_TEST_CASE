@@ -37,6 +37,10 @@ public static class ErrorWriter
         response.Clear();
         response.StatusCode = status ?? StatusOf(code);
         response.ContentType = "application/json; charset=utf-8";
+        if (http.Request.Path.Value?.EndsWith("/pdf", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            response.Headers.CacheControl = "no-store"; // B-02: también los errores de las rutas PDF
+        }
         if (code == ErrorCode.Unauthenticated)
         {
             response.Headers.WWWAuthenticate = "Bearer"; // sin error_description: no distingue la causa
