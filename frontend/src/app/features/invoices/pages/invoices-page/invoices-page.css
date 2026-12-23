@@ -8,3 +8,4 @@
    Bajo 1668 px el panel es una hoja fija abajo, con espacio inferior para no tapar la lista. */
 .layout { display: block; }
 @media (max-width: 1667px) { .layout.has-panel { padding-bottom: calc(140px + env(safe-area-inset-bottom)); } }
+@media (min-width: 1668px) { .layout { position: relative; } }
