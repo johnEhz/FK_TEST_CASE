@@ -9,7 +9,8 @@
     "glob",
     "execute_bash",
     "web_search",
-    "web_fetch"
+    "web_fetch",
+    "@kirocrew-work"
   ],
   "resources": [
     "file://docs/source/prueba-tecnica.md",
@@ -22,5 +23,21 @@
     "skill://.kiro/skills/dotnet-backend/SKILL.md",
     "skill://.kiro/skills/financial-domain/SKILL.md"
   ],
-  "includeMcpJson": false
+  "includeMcpJson": false,
+  "allowedTools": [
+    "@kirocrew-work/work_brief",
+    "@kirocrew-work/work_report"
+  ],
+  "mcpServers": {
+    "kirocrew-work": {
+      "command": "C:\\Users\\johnh\\AppData\\Local\\Programs\\KiroCrew\\resources\\backend-dist\\kirocrew-backend\\python.exe",
+      "args": [
+        "-s",
+        "-P",
+        "-m",
+        "kiro_crew",
+        "mcp-work"
+      ]
+    }
+  }
 }

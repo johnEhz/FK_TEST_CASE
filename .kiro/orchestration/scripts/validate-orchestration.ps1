@@ -43,7 +43,7 @@ function Get-FrontMatter([string]$text) {
 
 # ---------- Agentes ----------
 $agentsDir = Join-Path $repo '.kiro\agents'
-$allowedKeys = @('name','description','prompt','model','tools','excludedTools','resources','includeMcpJson','includePowers','mcpServers','permissions','welcomeMessage')
+$allowedKeys = @('name','description','prompt','model','tools','excludedTools','allowedTools','resources','includeMcpJson','includePowers','mcpServers','permissions','welcomeMessage')
 $agentFiles = Get-ChildItem $agentsDir -Filter '*.json' -File
 $agentNames = @()
 foreach ($f in $agentFiles) {
