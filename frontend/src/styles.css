@@ -277,3 +277,12 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 .pp-role input { flex: none; }
 .pp-role-text { display: flex; flex-direction: column; }
 .pp-role-text span { color: var(--muted); font-size: var(--fs-sm); }
+
+/* Pantallas anchas: al elegir facturas, el bloque de contenido se mueve a la izquierda lo justo para dejar sitio al panel
+   (300 px + 16 + 16). No cambia de ancho y no usa transform, para no alterar el posicionamiento fijo del panel. */
+@media (min-width: 1668px) and (prefers-reduced-motion: no-preference) {
+  main { position: relative; left: 0; transition: left 0.26s ease-out; }
+}
+@media (min-width: 1668px) {
+  main:has(.layout.has-panel) { position: relative; left: calc(-1 * max(0px, 332px - (100vw - 264px - (var(--content-max) - 64px)) / 2)); }
+}

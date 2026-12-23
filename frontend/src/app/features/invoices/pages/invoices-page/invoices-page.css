@@ -4,10 +4,7 @@
 @media (max-width: 640px) {
   .list-card { border: 0; background: transparent; box-shadow: none; padding: 0; }
 }
-/* Escritorio (>= 1024 px): la columna del panel mide siempre 300 px, vacia si no hay elegidas; la lista no cambia de ancho.
-   Bajo 1024 px el panel es una hoja fija abajo y la lista queda quieta, con espacio inferior para no taparla. */
+/* La lista ocupa siempre todo el ancho. El panel de elegidas va en el margen derecho (ver selection-panel.css).
+   Bajo 1668 px el panel es una hoja fija abajo, con espacio inferior para no tapar la lista. */
 .layout { display: block; }
-@media (min-width: 1024px) {
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 16px; align-items: start; }
-}
-@media (max-width: 1023px) { .layout.has-panel { padding-bottom: calc(140px + env(safe-area-inset-bottom)); } }
+@media (max-width: 1667px) { .layout.has-panel { padding-bottom: calc(140px + env(safe-area-inset-bottom)); } }
