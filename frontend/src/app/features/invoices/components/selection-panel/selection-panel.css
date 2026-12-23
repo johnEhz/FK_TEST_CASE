@@ -28,8 +28,8 @@
 .term { margin: -4px 0 0; color: var(--muted); font-size: 0.8rem; text-align: right; }
 .go { width: 100%; }
 
-/* Móvil: barra abajo con el botón y hoja que sube. */
-@media (max-width: 860px) {
+/* Bajo 1024 px: barra abajo con el boton y hoja que sube. */
+@media (max-width: 1023px) {
   .panel {
     position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 24;
     padding: 8px; box-shadow: var(--shadow-pop);
@@ -38,18 +38,22 @@
   .body { display: none; max-height: 60vh; padding: 8px 4px 0; }
   .open .body { display: flex; animation: sheet-up 0.2s ease-out; }
 }
+/* 861-1023 px: hay barra lateral (264 px) y no hay barra movil. */
+@media (min-width: 861px) and (max-width: 1023px) {
+  .panel { left: calc(264px + 8px); bottom: calc(8px + env(safe-area-inset-bottom)); }
+}
 /* Entrada y salida suaves (animate.enter / animate.leave). */
 .panel-in { animation: panel-in 0.22s ease-out; }
-.panel-out { animation: panel-out 0.2s ease-out forwards; }
+.panel-out { animation: panel-out 0.22s ease-out forwards; }
 .row-in { animation: row-in 0.22s ease-out; }
 .row-out { animation: row-out 0.2s ease-out forwards; overflow: hidden; }
 .total strong { font-variant-numeric: tabular-nums; }
-@keyframes panel-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
-@keyframes panel-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
+@keyframes panel-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+@keyframes panel-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(10px); } }
 @keyframes panel-out-up { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(24px); } }
 @keyframes row-in { from { opacity: 0; max-height: 0; } to { opacity: 1; max-height: 80px; } }
 @keyframes row-out { from { opacity: 1; max-height: 80px; } to { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; } }
-@media (max-width: 860px) {
+@media (max-width: 1023px) {
   .panel-in { animation-name: sheet-up; }
   .panel-out { animation-name: panel-out-up; }
 }
@@ -58,6 +62,6 @@
   .open .body, .panel-in, .panel-out, .row-in, .row-out { animation: none; }
 }
 /* Escritorio: columna fija mientras se recorre la lista. */
-@media (min-width: 861px) {
+@media (min-width: 1024px) {
   :host { position: sticky; top: 80px; }
 }
