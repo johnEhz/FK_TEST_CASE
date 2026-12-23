@@ -217,11 +217,11 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 .pp-swal .swal2-html-container { color: var(--fg); font-size: 1rem; text-align: left; }
 /* Pie de todas las ventanas: línea superior, botones abajo a la derecha, secundario primero y primario al final (reverseButtons). */
 .pp-swal .swal2-popup:not(.swal2-toast) .swal2-actions {
-  box-sizing: border-box; width: 100%; margin: 16px 0 0; padding: 14px 0 0; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border);
+  box-sizing: border-box; width: 100%; margin: 16px 0 0; padding: 16px 24px 4px; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border);
 }
 .pp-swal .swal2-styled { min-height: 36px; height: 36px; margin: 0; padding: 0 18px; font-weight: 700; font-size: 0.9rem; }
 @media (max-width: 480px) {
-  .pp-swal .swal2-popup:not(.swal2-toast) .swal2-actions { flex-direction: column-reverse; align-items: stretch; }
+  .pp-swal .swal2-popup:not(.swal2-toast) .swal2-actions { flex-direction: column-reverse; align-items: stretch; padding-inline: 16px; }
   .pp-swal .swal2-popup:not(.swal2-toast) .swal2-actions .swal2-styled { width: 100%; }
 }
 .pp-swal .swal2-cancel { border: 1px solid var(--primary); }

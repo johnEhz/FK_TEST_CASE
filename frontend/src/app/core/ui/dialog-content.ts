@@ -36,6 +36,8 @@ interface BarSegment {
   label: string;
   value: string;
   tone: BarTone;
+  /** false: solo aparece en la leyenda (cifra de la API que no es un tramo). */
+  draw?: boolean;
 }
 
 /**
@@ -48,7 +50,7 @@ function creditBar(title: string, segments: readonly BarSegment[], f: Formatters
   const bar = el('div', 'pp-bar');
   bar.setAttribute('role', 'img');
   bar.setAttribute('aria-label', `${title ? title + ': ' : ''}${segments.map((s) => `${s.label} ${f.money(s.value)}`).join(', ')}`);
-  for (const s of segments) {
+  for (const s of segments.filter((x) => x.draw !== false)) {
     const seg = el('span', `pp-bar-seg pp-bar-${s.tone}`);
     const grow = Number(s.value);
     seg.style.flexGrow = String(Number.isFinite(grow) && grow > 0 ? grow : 0);
@@ -96,10 +98,11 @@ export function simulationContent(count: number, state: SummaryState, f: Formatt
     box.append(err);
   } else {
     const ci = state.summary.creditImpact;
-    if (hasShortfall(ci)) box.append(shortfallNotice(ci, f));
+    if (hasShortfall(ci)) box.append(el('p', 'pp-bar-title', 'Cupo del pagador'), shortfallNotice(ci, f));
     else {
       box.append(
         creditBar('Cupo del pagador', [
+          { label: 'Disponible', value: ci.payer.availableBefore, tone: 'free', draw: false },
           { label: 'Estas facturas', value: ci.toReserve, tone: 'sel' },
           { label: 'Libre después', value: ci.payer.availableAfter, tone: 'free' },
         ], f),
@@ -137,6 +140,11 @@ export function shortfallNotice(ci: CreditImpact, f: Formatters): HTMLElement {
     ['ok', 'Disponible', limit.availableBefore],
     ['over', 'Exceso', ci.shortfall],
   ];
+  const figures: [string, string][] = [
+    ['Disponible', limit.availableBefore],
+    ['Estas facturas', ci.toReserve],
+    ['Libre después', limit.availableAfter],
+  ];
   for (const [tone, , value] of parts) {
     const seg = el('span', `pp-bar-seg pp-bar-${tone}`);
     const grow = Number(value);
@@ -144,9 +152,9 @@ export function shortfallNotice(ci: CreditImpact, f: Formatters): HTMLElement {
     bar.append(seg);
   }
   const legend = el('ul', 'pp-bar-legend');
-  for (const [tone, label, value] of parts) {
+  for (const [label, value] of figures) {
     const item = el('li');
-    item.append(el('span', `pp-dot pp-bar-${tone}`), el('span', undefined, `${label} `), el('strong', 'num', f.money(value)));
+    item.append(el('span', undefined, `${label} `), el('strong', 'num', f.money(value)));
     legend.append(item);
   }
   box.append(bar, legend, el('p', 'pp-short-title', `Faltan ${f.money(ci.shortfall)} de cupo`));

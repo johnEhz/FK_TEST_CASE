@@ -44,6 +44,8 @@ describe('dialog-content', () => {
     expect(t).toContain('Estas facturas');
     expect(t).toContain('Simular no reserva nada.');
     expect(flex(box)).toEqual(['10000', '40000']);
+    expect(t).toContain('Cupo del pagador');
+    expect(t).toContain('Disponible $50000.00');
   });
 
   it('simulation_Cargando_MuestraSkeletonYSoloLaCantidad', () => {
@@ -69,6 +71,10 @@ describe('dialog-content', () => {
     expect(box.textContent).toContain('Faltan $15000.00 de cupo');
     expect(box.textContent).toContain('hasta llegar a $40000.00');
     expect(flex(box)).toEqual(['40000', '15000']);
+    expect(box.textContent).toContain('Cupo del pagador');
+    expect(box.textContent).toContain('Disponible $40000.00');
+    expect(box.textContent).toContain('Estas facturas $10000.00');
+    expect(box.textContent).toContain('Libre después $0.00');
     expect(box.textContent).not.toContain('-$');
   });
   it('creditImpact_BarrasAntesYDespues_ConLosSaldosDeLaApi', () => {

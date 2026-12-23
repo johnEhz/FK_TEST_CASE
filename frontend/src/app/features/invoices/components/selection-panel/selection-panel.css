@@ -61,13 +61,12 @@
 @media (prefers-reduced-motion: reduce) {
   .open .body, .panel-in, .panel-out, .row-in, .row-out { animation: none; }
 }
-/* Pantallas anchas (>= 1668 px): tarjeta en el margen derecho, fuera de la lista. Left de la lista + 16 px.
+/* Pantallas anchas (>= 1668 px): tarjeta en el margen derecho, 16 px a la derecha de la lista. El anfitrion mide lo mismo que
+   la lista (.layout es su referencia, ver invoices-page.css), asi el borde superior del panel arranca al nivel de la tarjeta
+   "Sus facturas". El panel es sticky: baja con el scroll sin subir de ese borde y sin salir de la altura de la lista.
    Si el margen no alcanza, styles.css mueve el bloque de contenido a la izquierda lo justo. La lista no cambia de ancho. */
 @media (min-width: 1668px) {
-  :host {
-    position: fixed; top: 96px; z-index: 30; width: 300px;
-    right: max(16px, calc((100vw - 264px - (var(--content-max) - 64px)) / 2 - 316px));
-  }
-  .panel { box-shadow: var(--shadow-pop); }
+  :host { position: absolute; top: 0; bottom: 0; left: calc(100% + 16px); z-index: 30; width: 300px; pointer-events: none; }
+  .panel { position: sticky; top: 96px; pointer-events: auto; box-shadow: var(--shadow-pop); }
   .body { max-height: calc(100vh - 96px - 24px); }
-}.short { margin: 8px 0; padding: 6px 10px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-fg); font-size: var(--fs-sm); font-weight: 700; }
+}
