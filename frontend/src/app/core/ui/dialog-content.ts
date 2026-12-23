@@ -29,11 +29,19 @@ export function simulationContent(ids: readonly string[]): HTMLElement {
   return box;
 }
 
+const IMPACT_COLUMNS = ['Disponible antes', 'A reservar', 'Disponible después'];
+
 function projectionRow(label: string, p: CreditProjection, toReserve: string, f: Formatters): HTMLTableRowElement {
   const row = el('tr');
   row.append(el('th', undefined, label));
   row.lastElementChild?.setAttribute('scope', 'row');
-  for (const value of [p.availableBefore, toReserve, p.availableAfter]) row.append(el('td', 'num', f.money(value)));
+  const values = [p.availableBefore, toReserve, p.availableAfter];
+  for (const [i, value] of values.entries()) {
+    const cell = el('td', 'num', f.money(value));
+    // Etiqueta de columna para la vista apilada en pantallas angostas (DEF-UX-02).
+    cell.setAttribute('data-label', IMPACT_COLUMNS[i]);
+    row.append(cell);
+  }
   return row;
 }
 

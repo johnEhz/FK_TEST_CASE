@@ -238,6 +238,12 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 .pp-role input { flex: none; }
 .pp-role-text { display: flex; flex-direction: column; }
 .pp-role-text span { color: var(--muted); font-size: var(--fs-sm); }
+.pp-impact-table td.num, .pp-impact-table th.num { white-space: nowrap; }
 @media (max-width: 480px) {
-  .pp-impact-table th, .pp-impact-table td { padding: 6px 4px; }
+  .pp-impact-table, .pp-impact-table tbody, .pp-impact-table tr, .pp-impact-table th, .pp-impact-table td { display: block; width: 100%; }
+  .pp-impact-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .pp-impact-table tbody tr { padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .pp-impact-table tbody th { padding: 4px 0; border-bottom: 0; }
+  .pp-impact-table td { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border-bottom: 0; }
+  .pp-impact-table td::before { content: attr(data-label); font-weight: 400; text-align: left; }
 }
