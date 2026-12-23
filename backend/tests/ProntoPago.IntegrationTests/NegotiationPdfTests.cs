@@ -216,4 +216,48 @@ public sealed class NegotiationPdfTests : IDisposable
         AssertPdf(response, $"negociacion-{id}.pdf");
         Assert.Contains("Corporación", PdfPlainText.Read(await response.Content.ReadAsByteArrayAsync()));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cors_AllowedOrigin_ExposesContentDispositionAndKeepsTheOtherHeaders(bool list)
+    {
+        var client = await _app.ClientAsync("proveedor1@demo.test");
+        var id = await SimulateAsync(client, "INV-001");
+        var request = new HttpRequestMessage(HttpMethod.Get, list ? "/api/v1/negotiations/pdf" : $"/api/v1/negotiations/{id}/pdf");
+        request.Headers.Add("Origin", "http://localhost:4200");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("http://localhost:4200", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        var exposed = string.Join(",", response.Headers.GetValues("Access-Control-Expose-Headers"))
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains("Content-Disposition", exposed, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("X-Correlation-Id", exposed, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("Idempotent-Replayed", exposed, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("Retry-After", exposed, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task JsonErrors_OnBothPdfRoutes_CarryNoStore()
+    {
+        var supplier = await _app.ClientAsync("proveedor1@demo.test");
+        var anonymous = await _app.ClientAsync();
+
+        var notFound = await supplier.GetAsync($"/api/v1/negotiations/{Guid.NewGuid()}/pdf");
+        var badQuery = await supplier.GetAsync("/api/v1/negotiations/pdf?status=NOPE");
+        var unauthOne = await anonymous.GetAsync($"/api/v1/negotiations/{Guid.NewGuid()}/pdf");
+        var unauthList = await anonymous.GetAsync("/api/v1/negotiations/pdf");
+
+        Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badQuery.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthOne.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthList.StatusCode);
+        foreach (var response in new[] { notFound, badQuery, unauthOne, unauthList })
+        {
+            Assert.Equal("application/json", response.Content.Headers.ContentType!.MediaType);
+            Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
+        }
+    }
 }
