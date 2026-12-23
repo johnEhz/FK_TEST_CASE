@@ -39,10 +39,16 @@ describe('QuoteActions', () => {
   it('render_Confirmada_EnlazaAlDetalleYEmiteFinish', () => {
     fixture.componentRef.setInput('confirmed', true);
     fixture.detectChanges();
-    expect(el().querySelector('a')!.getAttribute('href')).toBe('/negotiations/q-1');
+    expect(el().querySelector('a')!.getAttribute('href')).toBe('/provider/negotiations/q-1');
     let n = 0;
     fixture.componentInstance.finish.subscribe(() => n++);
     el().querySelectorAll('a')[1].dispatchEvent(new Event('click'));
     expect(n).toBe(1);
+  });
+
+  it('render_SinConfirmar_NoDejaUnEnlaceSueltoDeVolver_YElBotonLlevaIcono', () => {
+    fixture.detectChanges();
+    expect(el().querySelector('a')).toBeNull();
+    expect(el().querySelector('button app-icon svg')).not.toBeNull();
   });
 });

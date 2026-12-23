@@ -1,8 +1,15 @@
+<div class="inv-head">
+  <input type="checkbox" id="sel-all" [checked]="allSelected()" [indeterminate]="someSelected()"
+         [disabled]="eligibleCount() === 0" (change)="selectAll.emit($any($event.target).checked)" />
+  <label for="sel-all">Seleccionar todas las elegibles de esta página</label>
+</div>
 <ul class="inv-list" aria-label="Facturas del proveedor">
   @for (inv of invoices(); track inv.id) {
-    <li class="inv-row" [class.row-disabled]="inv.displayStatus !== 'ELIGIBLE'" [class.row-selected]="isSelected(inv.id)">
+    <li class="inv-row" [class.row-disabled]="inv.displayStatus !== 'ELIGIBLE'" [class.row-selected]="isSelected(inv.id)"
+        [class.row-pick]="canToggle(inv)" [attr.tabindex]="canToggle(inv) ? 0 : null"
+        (click)="onRowClick($event, inv)" (keydown)="onRowKey($event, inv)">
       <span class="inv-check">
-        <input type="checkbox" [id]="'sel-' + inv.id"
+        <input type="checkbox" [id]="'sel-' + inv.id" tabindex="-1"
                [checked]="isSelected(inv.id)"
                [disabled]="inv.displayStatus !== 'ELIGIBLE' || (limitReached() && !isSelected(inv.id))"
                [attr.aria-describedby]="showReasons(inv) ? 'why-' + inv.id : null"

@@ -17,6 +17,7 @@ import { DialogService } from '../../../../core/ui/dialog.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { StoredQuote } from '../../../../core/services/stored-quote';
+import { Icon } from '../../../../shared/components/icon/icon';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
 import { Steps } from '../../../../shared/components/steps/steps';
@@ -29,6 +30,7 @@ import { QuoteTotals } from '../../components/quote-totals/quote-totals';
 import { ItemsTable } from '../../components/items-table/items-table';
 import { NegotiationsService } from '../../services/negotiations.service';
 import { confirmIntent } from './confirm-intent';
+import { PROVIDER_HOME } from '../../../../core/auth/role-routes';
 
 /** Códigos que significan que la cotización ya no sirve y hay que simular de nuevo. */
 const RESIMULATE_CODES = new Set(['QUOTE_EXPIRED', 'INVOICES_NOT_ELIGIBLE', 'NOT_FOUND']);
@@ -39,7 +41,7 @@ const RESIMULATE_CODES = new Set(['QUOTE_EXPIRED', 'INVOICES_NOT_ELIGIBLE', 'NOT
  */
 @Component({
   selector: 'app-quote-page',
-  imports: [RouterLink, CreditImpactView, CreditPanel, ErrorAlert, ItemsTable, QuoteActions, QuoteHeader, QuoteTotals, Steps, NegotiationStatusPipe],
+  imports: [RouterLink, Icon, CreditImpactView, CreditPanel, ErrorAlert, ItemsTable, QuoteActions, QuoteHeader, QuoteTotals, Steps, NegotiationStatusPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quote-page.html',
   styleUrl: './quote-page.css',
@@ -122,7 +124,7 @@ export class QuotePage implements OnInit, OnDestroy {
 
   resimulate(): void {
     this.finish();
-    void this.router.navigate(['/invoices']);
+    void this.router.navigate([PROVIDER_HOME]);
   }
 
   /** Termina el intento lógico: la próxima cotización usará claves nuevas. */

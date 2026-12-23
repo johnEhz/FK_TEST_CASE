@@ -4,6 +4,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
 import { NegotiationPage, NegotiationStatus } from '../../../../core/api/models';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { PdfDownloadButton } from '../../components/pdf-download-button/pdf-download-button';
+import { Icon } from '../../../../shared/components/icon/icon';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
 import { Paginator } from '../../../../shared/components/paginator/paginator';
 import { Skeleton } from '../../../../shared/components/skeleton/skeleton';
@@ -26,7 +28,7 @@ const ALL_STATUSES: NegotiationStatus[] = [
  */
 @Component({
   selector: 'app-negotiations-page',
-  imports: [ErrorAlert, NegotiationsFilter, NegotiationsTable, Paginator, Skeleton, Spinner],
+  imports: [ErrorAlert, Icon, PdfDownloadButton, NegotiationsFilter, NegotiationsTable, Paginator, Skeleton, Spinner],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './negotiations-page.html',
   styleUrl: './negotiations-page.css',

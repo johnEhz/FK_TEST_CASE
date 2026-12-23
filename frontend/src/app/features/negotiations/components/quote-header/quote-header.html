@@ -1,4 +1,9 @@
-<h1 id="quote-title">{{ title() }}</h1>
+<div class="title-row">
+  <h1 id="quote-title">{{ title() }}</h1>
+  @if (!confirmed()) {
+    <a routerLink="/provider/invoices" class="btn btn-secondary btn-sm"><app-icon name="back" />Volver a facturas</a>
+  }
+</div>
 @if (!confirmed()) {
   <p class="countdown" [class.expired]="expired()" [attr.aria-hidden]="expired() ? true : null">
     @if (expired()) {

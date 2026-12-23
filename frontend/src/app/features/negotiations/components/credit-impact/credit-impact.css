@@ -1,9 +1,13 @@
 :host { display: block; }
-.impact { margin-bottom: 0; }
-table { min-width: 0; }
-th, td { padding: 10px 12px; }
-tbody th { font-weight: 700; }
-.note { margin: 8px 0 0; font-size: var(--fs-sm); }
-@media (max-width: 480px) {
-  th, td { padding: 8px 6px; font-size: var(--fs-sm); }
-}
+.impact { margin-bottom: 0; padding: 16px 20px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.head h2 { margin: 0; font-size: 1rem; }
+.group + .group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+h3 { margin: 4px 0 0; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+dl { margin: 0; }
+dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 0; }
+dt { color: var(--muted); }
+dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.after dt { color: var(--fg); font-weight: 700; }
+.after dd { font-weight: 700; }
+.notice { margin: 8px 0 0; }

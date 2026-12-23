@@ -1,0 +1,12 @@
+:host { display: contents; }
+/* Escritorio: flota abajo a la derecha. */
+.fab-bar { position: fixed; right: 24px; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 24; }
+.fab { box-shadow: var(--shadow-pop); padding: 0 22px; }
+/* Móvil: barra fija a lo ancho, sobre las pestañas. */
+@media (max-width: 860px) {
+  .fab-bar {
+    left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); padding: 8px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-pop);
+  }
+  .fab { width: 100%; }
+}

@@ -77,6 +77,65 @@ describe('InvoicesPage', () => {
     expect(page.selectedCount()).toBe(50);
   });
 
+  it('SeleccionarTodas_MarcaSoloLasElegiblesYDesmarcaLasDeLaPagina', async () => {
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.selectVisible(true);
+    expect([...page.selected()]).toEqual(['INV-001']);
+    page.selectVisible(false);
+    expect(page.selectedCount()).toBe(0);
+  });
+
+  it('BotonFlotante_AparecaConUnaOMasElegidasYDesapareceAlQuitarlas', async () => {
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-simulate-fab button')).toBeNull();
+    expect(el.querySelector('app-credit-strip button')).toBeNull();
+    fixture.componentInstance.toggle('INV-001');
+    fixture.detectChanges();
+    const fab = el.querySelector<HTMLButtonElement>('app-simulate-fab button')!;
+    expect(fab.textContent).toContain('Simular (1)');
+    expect(fab.getAttribute('aria-label')).toBe('Simular 1 factura elegida');
+    fixture.componentInstance.clearSelection();
+    fixture.detectChanges();
+    expect(el.querySelector('app-simulate-fab button')).toBeNull();
+  });
+
+  it('Bandeja_ListaLasElegidasConDatosDeLaApi_YQuitarUnaLaSacaDeLaSeleccion', async () => {
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    fixture.componentInstance.toggle('INV-001');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-selection-tray')!.textContent).toContain('INV-001');
+    expect(el.querySelector('app-selection-tray')!.textContent).toContain('$10,000.00');
+    el.querySelector<HTMLButtonElement>('app-selection-tray .chip-x')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isSelected('INV-001')).toBe(false);
+    expect(fixture.componentInstance.selectedCount()).toBe(0);
+    expect(el.querySelector('app-selection-tray .chip')).toBeNull();
+  });
+
+  it('Seleccion_SeMantieneAlCambiarDePaginaYDeFiltro_YLaBandejaLaSigueMostrando', async () => {
+    const other: InvoiceList = {
+      ...invoices, page: 2, totalPages: 2,
+      items: [{ ...invoices.items[0], id: 'INV-020', amount: '300.00' }],
+    };
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.toggle('INV-001');
+    list.mockReturnValue(of(other));
+    page.go(2);
+    page.toggle('INV-020');
+    expect(page.picked().map((i) => i.id)).toEqual(['INV-001', 'INV-020']);
+    page.setStatus('ELIGIBLE');
+    expect(page.selectedCount()).toBe(2);
+    expect(page.picked()[0].amount).toBe('10000.00');
+  });
+
   it('Simular_EnviaSoloIdsUnaVezYGuardaLaCotizacion', async () => {
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();
@@ -87,14 +146,14 @@ describe('InvoicesPage', () => {
     const second = page.simulate();
     await Promise.all([first, second]);
     expect(confirmSimulation).toHaveBeenCalledTimes(1);
-    expect(confirmSimulation).toHaveBeenCalledWith(['INV-001']);
+    expect(confirmSimulation).toHaveBeenCalledWith([expect.objectContaining({ id: 'INV-001', amount: '10000.00' })]);
     expect(simulate).toHaveBeenCalledTimes(1);
     expect(simulate.mock.calls[0][0]).toEqual(['INV-001']);
     const quote = { id: 'n-1', createdAt: '2026-03-02T10:00:00-05:00', expiresAt: '2026-03-02T10:15:00-05:00' } as Negotiation;
     simulate$.next(quote);
     simulate$.complete();
     expect(TestBed.inject(QuoteStore).load()?.quote.id).toBe('n-1');
-    expect(navigate).toHaveBeenCalledWith(['/quote']);
+    expect(navigate).toHaveBeenCalledWith(['/provider/quote']);
   });
 
   it('Simular_SiCancelaLaVentana_NoLlamaALaApi', async () => {

@@ -1,0 +1,19 @@
+<section class="tray" aria-labelledby="tray-title" [hidden]="invoices().length === 0">
+  <div class="tray-head">
+    <h2 id="tray-title">Facturas elegidas ({{ invoices().length }})</h2>
+    <button type="button" class="btn btn-secondary btn-sm" (click)="clear.emit()">Quitar todas</button>
+  </div>
+  <!-- Región viva: anuncia al quitar o agregar facturas. -->
+  <ul class="chips" aria-live="polite" aria-relevant="additions removals" aria-label="Facturas elegidas">
+    @for (inv of invoices(); track inv.id) {
+      <li class="chip">
+        <span class="chip-id">{{ inv.id }}</span>
+        <span class="chip-meta">Vence {{ inv.dueDate }}</span>
+        <span class="chip-amount num">{{ inv.amount | currency: 'USD' }}</span>
+        <button type="button" class="chip-x" (click)="remove.emit(inv.id)" [attr.aria-label]="'Quitar ' + inv.id + ' de la selección'">
+          <span aria-hidden="true">×</span>
+        </button>
+      </li>
+    }
+  </ul>
+</section>

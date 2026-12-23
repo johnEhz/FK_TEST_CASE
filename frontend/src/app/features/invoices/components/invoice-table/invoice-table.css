@@ -34,3 +34,11 @@
   .inv-due { grid-column: 2; grid-row: 3; font-size: 0.875rem; }
   .inv-amount { grid-column: 3; grid-row: 1 / span 3; }
 }
+.inv-head { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 4px 16px; }
+.inv-head input { width: 24px; height: 24px; cursor: pointer; }
+.inv-head input:disabled { cursor: default; }
+.inv-head label { cursor: pointer; font-weight: 600; }
+.row-pick { cursor: pointer; }
+.row-pick:hover { background: var(--primary-soft); }
+.row-pick:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+.row-pick input, .row-pick label { cursor: pointer; }

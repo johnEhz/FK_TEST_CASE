@@ -3,7 +3,7 @@ import { Injectable, LOCALE_ID, inject } from '@angular/core';
 import Swal from 'sweetalert2/dist/sweetalert2.esm.all.js';
 import type { SweetAlertOptions } from 'sweetalert2';
 
-import { Negotiation, Role } from '../api/models';
+import { Invoice, Negotiation, Role } from '../api/models';
 import { DisplayError } from '../api/api-error';
 import { Formatters, chosenRole, confirmationContent, roleChoiceContent, simulationContent } from './dialog-content';
 
@@ -25,11 +25,11 @@ export class DialogService {
   };
 
   /** Antes de simular. Devuelve true si la persona acepta. */
-  async confirmSimulation(ids: readonly string[]): Promise<boolean> {
+  async confirmSimulation(invoices: readonly Invoice[]): Promise<boolean> {
     const r = await Swal.fire(
       this.base({
         title: '¿Simular esta negociación?',
-        html: simulationContent(ids),
+        html: simulationContent(invoices, this.formats),
         confirmButtonText: 'Simular',
         showCancelButton: true,
         cancelButtonText: 'Cancelar',
@@ -54,19 +54,22 @@ export class DialogService {
     return r.isConfirmed;
   }
 
-  /** Elección obligatoria del rol (ADR-024): sin botón de cerrar, sin Escape ni clic fuera. Devuelve el rol elegido. */
-  async chooseRole(roles: readonly Role[], active: Role): Promise<Role> {
+  /** Elección del rol al ingresar con varios roles. Devuelve el rol elegido o null si la persona cancela, cierra o pulsa Escape: sin sesión, se queda en el ingreso. */
+  async chooseRole(roles: readonly Role[], active: Role): Promise<Role | null> {
     const r = await Swal.fire(
       this.base({
         title: '¿Con qué rol quiere entrar?',
         html: roleChoiceContent(roles, active),
         confirmButtonText: 'Continuar',
-        allowEscapeKey: false,
+        showCancelButton: true,
+        cancelButtonText: 'Cancelar',
+        showCloseButton: true,
+        allowEscapeKey: true,
         allowOutsideClick: false,
         preConfirm: () => chosenRole(Swal.getHtmlContainer()) ?? active,
       }),
     );
-    return (r.value as Role | undefined) ?? active;
+    return r.isConfirmed ? ((r.value as Role | undefined) ?? active) : null;
   }
 
   /** Aviso de éxito. */

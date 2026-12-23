@@ -14,7 +14,8 @@ const many: LoginResponse = { ...one, roles: ['SUPPLIER', 'OPERATOR'] };
 
 describe('Login', () => {
   const login = vi.fn();
-  const switchRole = vi.fn();
+const start = vi.fn();
+  const switchRoleWith = vi.fn();
   const chooseRole = vi.fn();
   const error = vi.fn();
   let navigate: ReturnType<typeof vi.spyOn>;
@@ -22,13 +23,14 @@ describe('Login', () => {
   beforeEach(() => {
     sessionStorage.clear();
     login.mockReset();
-    switchRole.mockReset();
+    start.mockReset();
+    switchRoleWith.mockReset();
     chooseRole.mockReset();
     TestBed.configureTestingModule({
       imports: [Login],
       providers: [
         provideRouter([]),
-        { provide: AuthService, useValue: { login, switchRole, homeFor: (r: string) => (r === 'SUPPLIER' ? '/invoices' : '/credit') } },
+        { provide: AuthService, useValue: { authenticate: login, start, switchRoleWith, homeFor: (r: string) => (r === 'SUPPLIER' ? '/provider/invoices' : '/operation/negotiations') } },
         { provide: DialogService, useValue: { chooseRole, error } },
       ],
     });
@@ -44,29 +46,60 @@ describe('Login', () => {
     await flush();
     expect(login).toHaveBeenCalledWith('a@demo.test', 'x');
     expect(chooseRole).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('/invoices');
+    expect(start).toHaveBeenCalledWith(one, 'a@demo.test');
+    expect(navigate).toHaveBeenCalledWith('/provider/invoices');
   });
 
-  it('VariosRoles_ElegirElActivo_NoLlamaASwitchRole', async () => {
+  it('VariosRoles_ElegirElActivo_GuardaLaSesionDelPrimerIngreso', async () => {
     login.mockReturnValue(of(many));
     chooseRole.mockResolvedValue('SUPPLIER');
     TestBed.createComponent(Login).componentInstance.submit(creds(false));
     await flush();
     expect(chooseRole).toHaveBeenCalledWith(['SUPPLIER', 'OPERATOR'], 'SUPPLIER');
-    expect(switchRole).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('/invoices');
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith(many, 'a@demo.test');
+    expect(navigate).toHaveBeenCalledWith('/provider/invoices');
   });
 
-  it('VariosRoles_ElegirOtro_LlamaASwitchRoleYVaAlInicioDelRol', async () => {
+  it('VariosRoles_ElegirOtro_IngresaConEseRolYVaAlInicioDelRol', async () => {
+    const operator = { ...many, activeRole: 'OPERATOR' as const };
     login.mockReturnValue(of(many));
+    switchRoleWith.mockReturnValue(of(operator));
     chooseRole.mockResolvedValue('OPERATOR');
-    switchRole.mockReturnValue(of({ ...many, activeRole: 'OPERATOR' }));
     TestBed.createComponent(Login).componentInstance.submit(creds(false));
     await flush();
-    expect(switchRole).toHaveBeenCalledWith('OPERATOR');
-    expect(navigate).toHaveBeenCalledWith('/credit');
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(switchRoleWith).toHaveBeenCalledWith(many.accessToken, 'OPERATOR');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith(operator, 'a@demo.test');
+    expect(navigate).toHaveBeenCalledWith('/operation/negotiations');
   });
 
+  it('VariosRoles_CancelarCerrarOEscape_NoGuardaSesionNiNavega', async () => {
+    login.mockReturnValue(of(many));
+    chooseRole.mockResolvedValue(null);
+    const page = TestBed.createComponent(Login).componentInstance;
+    page.submit(creds(false));
+    await flush();
+    expect(start).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(page.loading()).toBe(false);
+    expect(page.error()?.message).toBe('Elija un rol para continuar.');
+  });
+
+  it('VariosRoles_FallaElIngresoConElRolElegido_NoGuardaSesionNiNavega', async () => {
+    login.mockReturnValue(of(many));
+    switchRoleWith.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 403, error: { code: 'ROLE_NOT_ASSIGNED', message: 'No tiene ese rol.', correlationId: 'c-9' } })),
+    );
+    chooseRole.mockResolvedValue('OPERATOR');
+    const page = TestBed.createComponent(Login).componentInstance;
+    page.submit(creds(false));
+    await flush();
+    expect(start).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(page.error()?.code).toBe('ROLE_NOT_ASSIGNED');
+  });
   it('Recordar_Marcada_GuardaSoloElCorreoEnPpEmail', async () => {
     login.mockReturnValue(of(one));
     TestBed.createComponent(Login).componentInstance.submit(creds(true));

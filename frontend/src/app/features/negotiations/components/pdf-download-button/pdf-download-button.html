@@ -1,0 +1,7 @@
+<button type="button" class="btn btn-secondary btn-sm" (click)="download()" [disabled]="busy()" [attr.aria-busy]="busy()">
+  @if (busy()) {
+    <app-spinner />Descargando…
+  } @else {
+    <app-icon name="download" />Descargar PDF
+  }
+</button>

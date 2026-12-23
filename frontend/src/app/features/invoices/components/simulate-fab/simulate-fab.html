@@ -1,0 +1,12 @@
+@if (count() > 0) {
+  <div class="fab-bar">
+    <button type="button" class="btn btn-primary fab" (click)="simulate.emit()" [disabled]="busy()" [attr.aria-busy]="busy()"
+            [attr.aria-label]="busy() ? 'Simulando ' + count() + ' facturas' : 'Simular ' + count() + (count() === 1 ? ' factura elegida' : ' facturas elegidas')">
+      @if (busy()) {
+        <app-spinner />Simulando…
+      } @else {
+        <app-icon name="play" />Simular ({{ count() }})
+      }
+    </button>
+  </div>
+}
