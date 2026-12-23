@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Subject, of, throwError } from 'rxjs';
 
 import { CreditView, InvoiceList, InvoiceSelectionSummary, Negotiation } from '../../../../core/api/models';
 import { DialogService } from '../../../../core/ui/dialog.service';
@@ -29,7 +30,7 @@ const credit: CreditView = {
 
 const summary: InvoiceSelectionSummary = {
   count: 1, totalAmount: '10000.00', minTermDays: 45, maxTermDays: 45, items: [],
-  creditImpact: { asOf: '2026-03-02T10:00:00-05:00', toReserve: '10000.00', payer: { availableBefore: '50000.00', availableAfter: '40000.00' }, supplier: null, sufficient: true },
+  creditImpact: { asOf: '2026-03-02T10:00:00-05:00', toReserve: '10000.00', payer: { availableBefore: '50000.00', availableAfter: '40000.00', shortfall: '0.00' }, supplier: null, sufficient: true, shortfall: '0.00' },
 };
 
 describe('InvoicesPage', () => {
@@ -46,7 +47,7 @@ describe('InvoicesPage', () => {
     simulate$ = new Subject<Negotiation>();
     simulate = vi.fn(() => simulate$);
     list = vi.fn((..._args: unknown[]) => of(invoices));
-    confirmSimulation = vi.fn(() => Promise.resolve(true));
+    confirmSimulation = vi.fn(async (_n: number, _s: unknown, _r: unknown, run: () => Promise<void>) => { await run(); return true; });
     TestBed.configureTestingModule({
       imports: [InvoicesPage],
       providers: [
@@ -154,20 +155,18 @@ describe('InvoicesPage', () => {
     fixture.detectChanges();
     const first = page.simulate();
     const second = page.simulate();
+    simulate$.next({ id: 'n-1', createdAt: '2026-03-02T10:00:00-05:00', expiresAt: '2026-03-02T10:15:00-05:00' } as Negotiation);
+    simulate$.complete();
     await Promise.all([first, second]);
     expect(confirmSimulation).toHaveBeenCalledTimes(1);
-    expect(confirmSimulation).toHaveBeenCalledWith([expect.objectContaining({ id: 'INV-001', amount: '10000.00' })], summary);
+    expect(confirmSimulation.mock.calls[0][0]).toBe(1);
     expect(simulate).toHaveBeenCalledTimes(1);
     expect(simulate.mock.calls[0][0]).toEqual(['INV-001']);
-    const quote = { id: 'n-1', createdAt: '2026-03-02T10:00:00-05:00', expiresAt: '2026-03-02T10:15:00-05:00' } as Negotiation;
-    simulate$.next(quote);
-    simulate$.complete();
-    expect(TestBed.inject(QuoteStore).load()?.quote.id).toBe('n-1');
-    expect(navigate).toHaveBeenCalledWith(['/provider/quote']);
+    expect(TestBed.inject(QuoteStore).load()?.quote.id).toBe('n-1');    expect(navigate).toHaveBeenCalledWith(['/provider/quote']);
   });
 
   it('Simular_SiCancelaLaVentana_NoLlamaALaApi', async () => {
-    confirmSimulation.mockResolvedValue(false);
+    confirmSimulation.mockImplementation(() => Promise.resolve(false));
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();
     fixture.componentInstance.toggle('INV-001');
@@ -176,6 +175,46 @@ describe('InvoicesPage', () => {
     expect(fixture.componentInstance.simulating()).toBe(false);
   });
 
+  it('CambiarSeleccion_CancelaLaPeticionVieja_YLaRespuestaViejaNoPisaALaActual', async () => {
+    const first$ = new Subject<InvoiceSelectionSummary>();
+    const second$ = new Subject<InvoiceSelectionSummary>();
+    getSummary.mockReturnValueOnce(first$).mockReturnValueOnce(second$);
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.toggle('INV-001');
+    await fixture.whenStable();
+    expect(page.summaryLoading()).toBe(true);
+    expect(first$.observed).toBe(true);
+    page.toggle('INV-001');
+    page.toggle('INV-001');
+    await fixture.whenStable();
+    expect(first$.observed).toBe(false);
+    first$.next({ ...summary, totalAmount: '1.00' });
+    expect(page.summary()).toBeNull();
+    second$.next(summary);
+    expect(page.summary()?.totalAmount).toBe('10000.00');
+  });
+
+  it('SimularEspera_ElResumenDeLaSeleccionActual_ElBotonEstaDeshabilitado', async () => {
+    getSummary.mockReturnValue(new Subject<InvoiceSelectionSummary>());
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    fixture.componentInstance.toggle('INV-001');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const go = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('app-selection-panel .go')!;
+    expect(go.disabled).toBe(true);
+  });
+
+  it('ResumenConError_GuardaElEstadoDeErrorConCorrelationId', async () => {
+    getSummary.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { error: { code: 'INTERNAL_ERROR', message: 'Falla', correlationId: 'c-1' } } })));
+    const fixture = TestBed.createComponent(InvoicesPage);
+    await fixture.whenStable();
+    fixture.componentInstance.toggle('INV-001');
+    await fixture.whenStable();
+    expect(fixture.componentInstance.summaryState()?.status).toBe('error');
+  });
   it('NoElegible_MuestraMotivoDelBackendYNoSeSelecciona', async () => {
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();

@@ -24,8 +24,18 @@
     </section>
   }
   <div aria-live="polite">
-    @if (!impact().sufficient) {
-      <p class="notice" role="status">El cupo disponible no alcanza para esta cotización. Puede confirmar: el sistema revisa el cupo y decide.</p>
+    @if (short()) {
+      <div class="short" role="alert">
+        <div class="bar" role="img"
+             [attr.aria-label]="'Disponible ' + (limiting().availableBefore | currency: 'USD') + ', faltan ' + (impact().shortfall | currency: 'USD')">
+          <span class="seg ok" [style.flex-grow]="grow(limiting().availableBefore)"></span>
+          <span class="seg over" [style.flex-grow]="grow(impact().shortfall)"></span>
+        </div>
+        <p class="bar-legend"><span><i class="dot ok"></i>Disponible {{ limiting().availableBefore | currency: 'USD' }}</span>
+          <span><i class="dot over"></i>Exceso {{ impact().shortfall | currency: 'USD' }}</span></p>
+        <p class="alert-title">Faltan {{ impact().shortfall | currency: 'USD' }} de cupo</p>
+        <p class="alert-help">Quite facturas hasta llegar a {{ limiting().availableBefore | currency: 'USD' }}. Para quitarlas, simule de nuevo desde la lista.</p>
+      </div>
     }
   </div>
 </section>

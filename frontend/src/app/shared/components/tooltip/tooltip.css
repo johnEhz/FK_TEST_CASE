@@ -14,6 +14,9 @@
 /* Modo overlay: el host es la referencia de posicion y el panel flota debajo del icono, sobre el contenido, sin ocupar espacio. */
 :host(.overlay) { display: inline-block; position: relative; }
 :host(.overlay) .tip {
-  position: absolute; top: 100%; left: 0; z-index: 40; flex: none; width: max-content; max-width: min(280px, calc(100vw - 48px)); margin: 4px 0 0;
+  position: absolute; top: 100%; left: 0; z-index: 40; flex: none; width: max-content; max-width: min(280px, var(--tip-room, 280px), calc(100vw - 24px)); margin: 4px 0 0;
 }
+:host(.overlay.up) .tip { top: auto; bottom: 100%; margin: 0 0 4px; }
+@media (prefers-reduced-motion: no-preference) { :host(.overlay) .tip.open { animation: tip-in 120ms ease-out; } }
+@keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 860px) { .info { width: 40px; height: 40px; } }

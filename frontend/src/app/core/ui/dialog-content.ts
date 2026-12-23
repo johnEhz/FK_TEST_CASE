@@ -1,4 +1,6 @@
-import { CreditImpact, CreditProjection, Invoice, Negotiation, Role, InvoiceSelectionSummary } from '../api/models';
+import { DisplayError } from '../api/api-error';
+import { hasShortfall, limitingProjection } from '../api/credit-shortfall';
+import { CreditImpact, CreditProjection, Negotiation, Role, InvoiceSelectionSummary } from '../api/models';
 
 /** Formato de presentación. Solo da formato a textos que entrega el backend; no calcula nada. */
 export interface Formatters {
@@ -66,31 +68,89 @@ function creditBar(title: string, segments: readonly BarSegment[], f: Formatters
  * Contenido de la ventana previa a simular: cantidad, valor total y cupo del pagador, sin tabla.
  * El valor total y la barra salen del resumen del backend; sin resumen solo se muestra la cantidad.
  */
-export function simulationContent(invoices: readonly Invoice[], summary: InvoiceSelectionSummary | null, f: Formatters): HTMLElement {
+export function simulationContent(count: number, state: SummaryState, f: Formatters, onRetry: () => void = () => undefined): HTMLElement {
   const box = el('div', 'pp-dialog pp-sim');
   const facts = el('dl', 'pp-sim-facts');
-  const count = el('div');
-  count.append(el('dt', undefined, 'Facturas'), el('dd', 'num', String(invoices.length)));
-  facts.append(count);
-  if (summary) {
-    const total = el('div');
-    total.append(el('dt', undefined, 'Valor total'), el('dd', 'num', f.money(summary.totalAmount)));
-    facts.append(total);
-    const term = el('div');
-    term.append(el('dt', undefined, 'Plazo'), el('dd', 'num', termRange(summary.minTermDays, summary.maxTermDays)));
-    facts.append(term);
+  facts.append(fact('Facturas', String(count)));
+  if (state.status === 'ready') {
+    const s = state.summary;
+    facts.append(fact('Valor total', f.money(s.totalAmount)), fact('Plazo', termRange(s.minTermDays, s.maxTermDays)));
   }
   box.append(facts);
-  if (summary) {
-    const { creditImpact: ci } = summary;
-    box.append(
-      creditBar('Cupo del pagador', [
-        { label: 'Estas facturas', value: ci.toReserve, tone: 'sel' },
-        { label: 'Libre después', value: ci.payer.availableAfter, tone: 'free' },
-      ], f),
-    );
+  if (state.status === 'loading') {
+    const sk = el('div', 'pp-sim-skeleton');
+    sk.setAttribute('aria-hidden', 'true');
+    sk.append(el('span', 'pp-sk-line pp-sk-wide'), el('span', 'pp-sk-line pp-sk-bar'), el('span', 'pp-sk-line'));
+    const status = el('p', 'visually-hidden', 'Calculando el resumen de la selección…');
+    status.setAttribute('role', 'status');
+    box.append(sk, status);
+  } else if (state.status === 'error') {
+    const err = el('div', 'pp-sim-error');
+    err.setAttribute('role', 'alert');
+    err.append(el('p', undefined, state.error.message));
+    if (state.error.correlationId) err.append(el('small', 'pp-toast-id', `Referencia: ${state.error.correlationId}`));
+    const retry = el('button', 'pp-retry', 'Reintentar');
+    retry.type = 'button';
+    retry.addEventListener('click', onRetry);
+    err.append(retry);
+    box.append(err);
+  } else {
+    const ci = state.summary.creditImpact;
+    if (hasShortfall(ci)) box.append(shortfallNotice(ci, f));
+    else {
+      box.append(
+        creditBar('Cupo del pagador', [
+          { label: 'Estas facturas', value: ci.toReserve, tone: 'sel' },
+          { label: 'Libre después', value: ci.payer.availableAfter, tone: 'free' },
+        ], f),
+      );
+    }
   }
   box.append(paragraph('Simular no reserva nada.', 'pp-dialog-note'));
+  return box;
+}
+
+/** Estado del resumen de la selección actual que espera el modal de simular. */
+export type SummaryState =
+  | { status: 'loading' }
+  | { status: 'ready'; summary: InvoiceSelectionSummary }
+  | { status: 'error'; error: Pick<DisplayError, 'message' | 'correlationId'> };
+
+function fact(label: string, value: string): HTMLElement {
+  const row = el('div');
+  row.append(el('dt', undefined, label), el('dd', 'num', value));
+  return row;
+}
+
+/**
+ * Aviso de cupo insuficiente (ADR-028, diseño A): barra con el disponible en verde y el exceso en rojo, alerta con el faltante
+ * y qué hacer. Los valores son los de la API; los anchos son esos valores como flex-grow. Nunca muestra un disponible negativo.
+ */
+export function shortfallNotice(ci: CreditImpact, f: Formatters): HTMLElement {
+  const limit = limitingProjection(ci);
+  const box = el('div', 'pp-short');
+  box.setAttribute('role', 'alert');
+  const bar = el('div', 'pp-bar');
+  bar.setAttribute('role', 'img');
+  bar.setAttribute('aria-label', `Disponible ${f.money(limit.availableBefore)}, exceso ${f.money(ci.shortfall)}`);
+  const parts: [string, string, string][] = [
+    ['ok', 'Disponible', limit.availableBefore],
+    ['over', 'Exceso', ci.shortfall],
+  ];
+  for (const [tone, , value] of parts) {
+    const seg = el('span', `pp-bar-seg pp-bar-${tone}`);
+    const grow = Number(value);
+    seg.style.flexGrow = String(Number.isFinite(grow) && grow > 0 ? grow : 0);
+    bar.append(seg);
+  }
+  const legend = el('ul', 'pp-bar-legend');
+  for (const [tone, label, value] of parts) {
+    const item = el('li');
+    item.append(el('span', `pp-dot pp-bar-${tone}`), el('span', undefined, `${label} `), el('strong', 'num', f.money(value)));
+    legend.append(item);
+  }
+  box.append(bar, legend, el('p', 'pp-short-title', `Faltan ${f.money(ci.shortfall)} de cupo`));
+  box.append(el('p', 'pp-short-help', `Quite facturas hasta llegar a ${f.money(limit.availableBefore)}.`));
   return box;
 }
 
@@ -113,11 +173,7 @@ export function creditImpactContent(impact: CreditImpact, f: Formatters): HTMLEl
   const box = el('div', 'pp-impact');
   box.append(projectionBars('Pagador', impact.payer, impact.toReserve, f));
   if (impact.supplier) box.append(projectionBars('Proveedor', impact.supplier, impact.toReserve, f));
-  if (!impact.sufficient) {
-    const warn = paragraph('El cupo disponible no alcanza para esta cotización. Puede confirmar; el sistema revisa el cupo y decide.', 'pp-dialog-warn');
-    warn.setAttribute('role', 'alert');
-    box.append(warn);
-  }
+  if (hasShortfall(impact)) box.append(shortfallNotice(impact, f));
   return box;
 }
 

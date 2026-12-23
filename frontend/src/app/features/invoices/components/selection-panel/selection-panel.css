@@ -70,4 +70,4 @@
   }
   .panel { box-shadow: var(--shadow-pop); }
   .body { max-height: calc(100vh - 96px - 24px); }
-}
+}.short { margin: 8px 0; padding: 6px 10px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-fg); font-size: var(--fs-sm); font-weight: 700; }

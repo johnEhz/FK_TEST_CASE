@@ -35,7 +35,7 @@ Los 11 tipos que exige el enunciado (sección 4.1) más uno para lo inesperado.
 
 | # | Código | HTTP | Cuándo ocurre | Escenario que lo prueba |
 |---|---|---|---|---|
-| 1 | `VALIDATION_ERROR` | 400 | Cuerpo mal formado o con propiedades desconocidas (por ejemplo `amount`, `rate`, `status`, `role`, `supplierId`; se rechazan salvo `role` en login y switch-role (ADR-021); con `JsonUnmappedMemberHandling.Disallow`), lote vacío o de más de 50 ids, id vacío, `page` o `pageSize` fuera de rango, clave con formato inválido, límite de proveedor menor que reservado + utilizado, `ids` vacío, con más de 50 elementos, con repetidos o con un elemento vacío en `GET /invoices/selection-summary` (ADR-027), modo de tesorería desconocido. | ES-02 (lote sin ids), AC de validación |
+| 1 | `VALIDATION_ERROR` | 400 | Cuerpo mal formado o con propiedades desconocidas (por ejemplo `amount`, `rate`, `status`, `role`, `supplierId`; se rechazan salvo `role` en login y switch-role (ADR-021); con `JsonUnmappedMemberHandling.Disallow`), lote vacío o de más de 50 ids, id vacío, `page` o `pageSize` fuera de rango, clave con formato inválido, límite de proveedor menor que reservado + utilizado, `invoiceIds` vacío, con más de 50 elementos, con repetidos o con un elemento vacío en `POST /invoices/selection-summary` (ADR-027, ADR-028; mismo cuerpo estricto: otras propiedades también dan 400), modo de tesorería desconocido. | ES-02 (lote sin ids), AC de validación |
 | 2 | `UNAUTHENTICATED` | 401 | Sin `Authorization`, token vencido, token alterado, firma o emisor inválidos, credencial de login incorrecta. Mismo cuerpo en todos los casos, sin pista de la causa. Lleva `WWW-Authenticate: Bearer`. | ES-11 (b) y (c) |
 | 3 | `FORBIDDEN` | 403 | Token válido con un rol que no puede usar la ruta. Se decide antes de mirar el recurso, así que no revela si existe. | ES-10 (c) |
 | 4 | `NOT_FOUND` | 404 | El recurso no existe **o** es de otro proveedor. Código, mensaje, forma y estado idénticos en ambos casos. También es el motivo por factura de un id ajeno o inexistente dentro de un lote. | ES-11 (a), ES-02 |
@@ -163,7 +163,12 @@ Se mantiene un solo código de transición (SUP-14) y los casos se distinguen po
 
 - Login: correo desconocido y contraseña incorrecta dan el mismo `UNAUTHENTICATED` (cuerpo y tiempo). `ROLE_NOT_ASSIGNED` solo aparece después de verificar la credencial y solo si el cliente envía `role`; la pantalla normal no lo envía.
 - `GET /invoices?status=` acepta los valores de `displayStatus` (`NEGOTIATED`, `RESERVED`, `BLOCKED`, `PAST_DUE`, `ELIGIBLE`, `NOT_ELIGIBLE`). `AVAILABLE` o `eligible=` dan 400 `VALIDATION_ERROR` con el parámetro en `details`.
-- `creditImpact` no agrega códigos: un cupo insuficiente se informa con `sufficient=false` al simular y como `INSUFFICIENT_CREDIT` solo al confirmar (RN-11).
+- `creditImpact` no agrega códigos: un cupo insuficiente se informa con `sufficient=false` y `shortfall > 0` al simular y como `INSUFFICIENT_CREDIT` solo al confirmar (RN-11). `availableAfter` nunca es negativo (ADR-028).
+
+## 9. Cambios de ADR-028 (resumen de selección por POST)
+
+- `POST /invoices/selection-summary` es una lectura: no devuelve `IDEMPOTENCY_KEY_REQUIRED` ni `IDEMPOTENCY_KEY_REUSED`, y ignora una `Idempotency-Key` enviada.
+- Un id ajeno o inexistente da `NOT_FOUND` idéntico (ES-11). Vacío, más de 50, repetidos o propiedades extra dan `VALIDATION_ERROR`.
 
 ## 8. Cambios de ADR-025 (descarga en PDF)
 

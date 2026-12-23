@@ -3,9 +3,11 @@ import { Injectable, LOCALE_ID, inject } from '@angular/core';
 import Swal from 'sweetalert2/dist/sweetalert2.esm.all.js';
 import type { SweetAlertOptions } from 'sweetalert2';
 
-import { Invoice, Negotiation, Role, InvoiceSelectionSummary } from '../api/models';
+import type { Observable, Subscription } from 'rxjs';
+
+import { Negotiation, Role } from '../api/models';
 import { DisplayError } from '../api/api-error';
-import { Formatters, chosenRole, confirmationContent, plural, roleChoiceContent, simulationContent } from './dialog-content';
+import { Formatters, SummaryState, chosenRole, confirmationContent, plural, roleChoiceContent, simulationContent } from './dialog-content';
 
 /** Clase del contenedor: en styles.css fija los colores de SweetAlert2 con las variables del tema. */
 const SKIN = 'pp-swal';
@@ -25,15 +27,45 @@ export class DialogService {
   };
 
   /** Antes de simular. Devuelve true si la persona acepta. */
-  async confirmSimulation(invoices: readonly Invoice[], summary: InvoiceSelectionSummary | null = null): Promise<boolean> {
+  async confirmSimulation(
+    count: number,
+    state$: Observable<SummaryState>,
+    retry: () => void,
+    run: () => Promise<void>,
+  ): Promise<boolean> {
+    let sub: Subscription | undefined;
     const r = await Swal.fire(
       this.base({
-        title: `¿Simular ${plural(invoices.length, 'factura', 'facturas')}?`,
-        html: simulationContent(invoices, summary, this.formats),
+        title: `¿Simular ${plural(count, 'factura', 'facturas')}?`,
+        html: simulationContent(count, { status: 'loading' }, this.formats),
         confirmButtonText: 'Simular',
         showCancelButton: true,
         cancelButtonText: 'Cancelar',
         focusCancel: false,
+        // Mientras se genera la cotización la ventana no se cierra sola.
+        allowOutsideClick: () => !Swal.isLoading(),
+        allowEscapeKey: () => !Swal.isLoading(),
+        didOpen: () => {
+          // Las cifras salen del resumen de la selección actual; sin él, "Simular" queda deshabilitado.
+          sub = state$.subscribe((s) => {
+            if (Swal.isLoading()) return;
+            Swal.getHtmlContainer()?.replaceChildren(simulationContent(count, s, this.formats, retry));
+            const ok = Swal.getConfirmButton();
+            if (ok) ok.disabled = s.status !== 'ready';
+          });
+        },
+        willClose: () => sub?.unsubscribe(),
+        // Swal muestra el spinner y deshabilita ambos botones hasta que la promesa termina.
+        preConfirm: async () => {
+          try {
+            await run();
+            return true;
+          } catch (e) {
+            const err = e as Partial<DisplayError>;
+            Swal.showValidationMessage(`${err.message ?? 'No se pudo simular.'}${err.correlationId ? ` (Referencia: ${err.correlationId})` : ''}`);
+            return false;
+          }
+        },
       }),
     );
     return r.isConfirmed;

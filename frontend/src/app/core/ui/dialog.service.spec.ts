@@ -1,18 +1,17 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Invoice, Negotiation } from '../api/models';
+import { of } from 'rxjs';
+
+import { Negotiation } from '../api/models';
 
 const fire = vi.hoisted(() => vi.fn());
+const showValidationMessage = vi.hoisted(() => vi.fn());
 vi.mock('sweetalert2/dist/sweetalert2.esm.all.js', () => ({
-  default: { fire, stopTimer: vi.fn(), resumeTimer: vi.fn(), getHtmlContainer: () => document.body },
+  default: { fire, stopTimer: vi.fn(), resumeTimer: vi.fn(), getHtmlContainer: () => document.body, showValidationMessage, isLoading: () => false, getConfirmButton: () => null },
 }));
 
 import { DialogService } from './dialog.service';
-
-const inv = (id: string, amount: string): Invoice => ({
-  id, amount, dueDate: '2026-04-16', status: 'AVAILABLE', displayStatus: 'ELIGIBLE', termDays: 45, eligible: true, ineligibleReasons: [],
-});
 
 const quote = {
   id: 'n-1',
@@ -33,7 +32,7 @@ describe('DialogService', () => {
 
   it('confirmSimulation_Acepta_DevuelveTrue_TituloConCantidadSinTabla', async () => {
     fire.mockResolvedValue({ isConfirmed: true });
-    expect(await service.confirmSimulation([inv('INV-001', '10000.00'), inv('INV-002', '250.50')])).toBe(true);
+    expect(await service.confirmSimulation(2, of({ status: 'loading' as const }), () => undefined, () => Promise.resolve())).toBe(true);
     const opts = fire.mock.calls[0][0];
     expect(opts.showCancelButton).toBe(true);
     expect(opts.title).toBe('¿Simular 2 facturas?');
@@ -45,7 +44,16 @@ describe('DialogService', () => {
 
   it('confirmSimulation_Cancela_DevuelveFalse', async () => {
     fire.mockResolvedValue({ isConfirmed: false, isDismissed: true });
-    expect(await service.confirmSimulation([inv('INV-001', '10.00')])).toBe(false);
+    expect(await service.confirmSimulation(1, of({ status: 'loading' as const }), () => undefined, () => Promise.resolve())).toBe(false);
+  });
+
+  it('confirmSimulation_PreConfirm_EsperaLaCotizacion_YSiFallaMuestraElErrorSinCerrar', async () => {
+    fire.mockResolvedValue({ isConfirmed: false });
+    await service.confirmSimulation(1, of({ status: 'loading' as const }), () => undefined, () => Promise.reject({ message: 'Fallo', correlationId: 'c-1' }));
+    const opts = fire.mock.calls[0][0];
+    expect(await opts.preConfirm()).toBe(false);
+    expect(showValidationMessage).toHaveBeenCalledWith('Fallo (Referencia: c-1)');
+    expect(opts.allowOutsideClick()).toBe(true);
   });
 
   it('confirmNegotiation_MuestraTasaDelBackendConFormato', async () => {

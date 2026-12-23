@@ -4,7 +4,7 @@
       <p class="notice">La cotización ya no es válida. Simule de nuevo para obtener valores vigentes.</p>
       <button type="button" class="btn btn-primary" (click)="resimulate.emit()"><app-icon name="play" />Simular de nuevo</button>
     } @else {
-      <button type="button" class="btn btn-primary" (click)="confirm.emit()" [disabled]="confirming()"
+      <button type="button" class="btn btn-primary" (click)="confirm.emit()" [disabled]="confirming() || blocked()"
               [attr.aria-busy]="confirming()">
         @if (confirming()) {
           <app-spinner />

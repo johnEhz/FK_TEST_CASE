@@ -123,6 +123,13 @@ describe('apiInterceptor', () => {
     ctrl.expectNone(`${BASE}/api/v1/auth/switch-role`);
   });
 
+  it('SelectionSummary_PostDeSoloLectura_LlevaTokenYNoAgregaIdempotencyKey', () => {
+    http.post(`${BASE}/api/v1/invoices/selection-summary`, { invoiceIds: ['INV-001'] }).subscribe();
+    const req = ctrl.expectOne(`${BASE}/api/v1/invoices/selection-summary`);
+    expect(req.request.headers.get('Authorization')).toBe('Bearer jwt-abc');
+    expect(req.request.headers.has('Idempotency-Key')).toBe(false);
+    req.flush({});
+  });
   it('SwitchRole_ConCredencialEnMemoria_SinSesion_LlevaEsaCredencialSinClave_YUn401NoCierraSesion', () => {
     token = null;
     http.post(`${BASE}/api/v1/auth/switch-role`, { role: 'OPERATOR' }, { context: new HttpContext().set(BEARER_OVERRIDE, 'jwt-memoria') }).subscribe({ error: () => undefined });

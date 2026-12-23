@@ -17,7 +17,7 @@
     }
 
     <app-quote-actions class="quote-actions" [quoteId]="q.id" [confirmed]="confirmed()"
-                       [invalid]="expired() || mustResimulate()" [confirming]="confirming()"
+                       [invalid]="expired() || mustResimulate()" [confirming]="confirming()" [blocked]="insufficient()"
                        (confirm)="confirm()" (resimulate)="resimulate()" (finish)="finish()" />
 
     <div aria-live="polite" class="live quote-live">

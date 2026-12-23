@@ -28,10 +28,10 @@ public static class NegotiationDtoMapper
         Fmt.Date(n.ValueDate), n.CreatedAt, n.ExpiresAt, n.InvoiceCount, ToTotals(n.Totals), n.PaymentUnconfirmed);
 
     public static CreditImpactDto? ToImpact(CreditImpact? c) => c is null ? null : new(
-        c.AsOf, Fmt.Money(c.ToReserve), ToProjection(c.Payer), c.Supplier is null ? null : ToProjection(c.Supplier), c.Sufficient);
+        c.AsOf, Fmt.Money(c.ToReserve), ToProjection(c.Payer), c.Supplier is null ? null : ToProjection(c.Supplier), c.Sufficient, Fmt.Money(c.Shortfall));
 
     private static CreditProjectionDto ToProjection(CreditProjectionData p) =>
-        new(p.Limit is null ? null : Fmt.Money(p.Limit.Value), Fmt.Money(p.AvailableBefore), Fmt.Money(p.AvailableAfter));
+        new(p.Limit is null ? null : Fmt.Money(p.Limit.Value), Fmt.Money(p.AvailableBefore), Fmt.Money(p.AvailableAfter), Fmt.Money(p.Shortfall));
 
     private static TimelineEventDto ToEvent(TimelineEvent e) => new(
         e.Sequence, e.OccurredAt, e.Type, e.FromStatus, e.ToStatus, e.Actor, e.CorrelationId, e.Note, e.CreditScope,
