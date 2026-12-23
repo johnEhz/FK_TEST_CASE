@@ -3,9 +3,9 @@
   <p #titleEl id="confirm-title" class="strong" tabindex="-1">{{ title() }}</p>
   <p id="confirm-desc">{{ detail() }}</p>
   <div class="actions">
+    <button type="button" class="btn btn-secondary" (click)="dismissed.emit()" [disabled]="busy()">No, volver</button>
     <button type="button" class="btn btn-primary" (click)="confirmed.emit()" [disabled]="busy()" [attr.aria-busy]="busy()">
       {{ busy() ? 'Enviando…' : confirmLabel() }}
     </button>
-    <button type="button" class="btn btn-secondary" (click)="dismissed.emit()" [disabled]="busy()">No, volver</button>
   </div>
 </div>

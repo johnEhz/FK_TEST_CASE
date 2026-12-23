@@ -215,8 +215,15 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 .pp-swal .swal2-popup { font-family: inherit; max-width: 100%; }
 .pp-swal .swal2-title { color: var(--fg); font-size: 1.3rem; font-weight: 800; }
 .pp-swal .swal2-html-container { color: var(--fg); font-size: 1rem; text-align: left; }
-.pp-swal .swal2-actions { gap: 8px; }
-.pp-swal .swal2-styled { min-height: var(--btn-h-md); padding: 0 18px; font-weight: 700; font-size: 0.95rem; }
+/* Pie de todas las ventanas: línea superior, botones abajo a la derecha, secundario primero y primario al final (reverseButtons). */
+.pp-swal .swal2-popup:not(.swal2-toast) .swal2-actions {
+  box-sizing: border-box; width: 100%; margin: 16px 0 0; padding: 14px 0 0; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border);
+}
+.pp-swal .swal2-styled { min-height: 36px; height: 36px; margin: 0; padding: 0 18px; font-weight: 700; font-size: 0.9rem; }
+@media (max-width: 480px) {
+  .pp-swal .swal2-popup:not(.swal2-toast) .swal2-actions { flex-direction: column-reverse; align-items: stretch; }
+  .pp-swal .swal2-popup:not(.swal2-toast) .swal2-actions .swal2-styled { width: 100%; }
+}
 .pp-swal .swal2-cancel { border: 1px solid var(--primary); }
 .pp-swal .swal2-styled:focus-visible, .pp-swal .swal2-close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--card); }
 .pp-swal .swal2-close { min-width: var(--control-h); min-height: var(--control-h); }
@@ -234,21 +241,35 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 .pp-dialog-label { margin: 12px 0 4px; font-weight: 700; }
 .pp-dialog-warn { padding: 8px 12px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
 .pp-rates { margin: 0 0 8px; padding-left: 20px; }
-/* Impacto en el cupo en la ventana de confirmación: filas de etiqueta y valor, sin scroll horizontal. */
+/* Barras de cupo: el ancho de cada tramo es flex-grow con el valor de la API. */
+.pp-bar-box { margin: 8px 0; text-align: left; }
+.pp-bar-title { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); }
+.pp-bar { display: flex; height: 12px; overflow: hidden; border-radius: 999px; background: var(--chip-bg); }
+.pp-bar-seg { flex-basis: 0; min-width: 0; }
+.pp-bar-used { background: var(--border-strong); }
+.pp-bar-sel { background: var(--emerald); }
+.pp-bar-free { background: var(--primary-soft); }
+.pp-bar-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--muted); }
+.pp-bar-legend strong { color: var(--fg); font-weight: 700; }
+.pp-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; border: 1px solid var(--border-strong); }
+.pp-bar-legend .pp-bar-free { border-color: var(--border-strong); }
 .pp-impact-group + .pp-impact-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .pp-impact-title { margin: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; text-align: left; }
-.pp-impact-list { margin: 0; }
-.pp-impact-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; text-align: left; }
-.pp-impact-list dt { color: var(--muted); }
-.pp-impact-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
-/* Ventana ¿Simular?: tabla compacta de alto máximo con scroll vertical. */
-.pp-sim-wrap { max-height: 240px; overflow: auto; margin: 8px 0; border: 1px solid var(--border); border-radius: 12px; text-align: left; }
-.pp-sim-wrap:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.pp-sim-table { min-width: 0; width: 100%; font-size: var(--fs-sm); border-collapse: collapse; }
-.pp-sim-table th, .pp-sim-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border); font-weight: 600; white-space: nowrap; }
-.pp-sim-table thead th { position: sticky; top: 0; background: var(--card); font-size: 0.75rem; text-transform: none; letter-spacing: 0; }
-.pp-sim-table .num { text-align: right; }
-.pp-sim-table tbody tr:last-child > * { border-bottom: 0; }
+/* Ventana ¿Simular?: cantidad, valor total y cupo. */
+.pp-sim-facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0 0 8px; }
+.pp-sim-facts dt { color: var(--muted); font-size: var(--fs-sm); }
+.pp-sim-facts dd { margin: 0; font-size: 1.3rem; font-weight: 800; }
+/* Ventana de confirmar, estilo recibo. */
+.pp-receipt { text-align: center; }
+.pp-receipt-label { margin: 0; color: var(--muted); font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.06em; }
+.pp-receipt-net { margin: 0 0 8px; font-size: 2.2rem; font-weight: 800; color: var(--primary); letter-spacing: -0.02em; }
+.pp-chip { display: inline-block; margin: 0 0 12px; padding: 4px 12px; border-radius: 999px; background: var(--chip-bg); font-size: var(--fs-sm); font-weight: 600; }
+.pp-receipt-box { margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--control-bg); text-align: left; }
+.pp-receipt-box > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.pp-receipt-box dt { color: var(--muted); }
+.pp-receipt-box dd { margin: 0; font-weight: 700; }
+.pp-minus { color: var(--err-fg); }
+.pp-receipt .pp-dialog-label, .pp-receipt .pp-dialog-note { text-align: left; }
 .pp-roles { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
 .pp-role { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; cursor: pointer; border: 2px solid var(--border-strong); border-radius: 14px; background: var(--control-bg); }
 .pp-role:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
