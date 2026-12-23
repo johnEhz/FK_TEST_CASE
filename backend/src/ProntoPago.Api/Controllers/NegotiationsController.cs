@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ProntoPago.Api.Contracts;
 using ProntoPago.Application.Negotiations;
+using ProntoPago.Application.Pdf;
 using ProntoPago.Domain;
 
 namespace ProntoPago.Api.Controllers;
@@ -8,7 +10,7 @@ namespace ProntoPago.Api.Controllers;
 [ApiController]
 [Route("api/v1/negotiations")]
 public sealed class NegotiationsController(
-    NegotiationService negotiations, SimulateService simulate) : ControllerBase
+    NegotiationService negotiations, SimulateService simulate, INegotiationPdfService pdf) : ControllerBase
 {
     /// <summary>RF-02. Crea la cotización en QUOTED. No reserva cupo ni facturas.</summary>
     [HttpPost("simulate")]
@@ -59,4 +61,27 @@ public sealed class NegotiationsController(
         [FromQuery] string? status, [FromQuery] PaginationQuery paging, CancellationToken ct) =>
         ApiResult.Page(NegotiationDtoMapper.ToPage(
             await negotiations.ListAsync(User.Role(), User.SupplierId(), status, paging.Page, paging.PageSize, ct)));
-}
+
+    /// <summary>ADR-025. Listado global en PDF, con el mismo filtro y orden que el listado. Sin Idempotency-Key.</summary>
+    [HttpGet("pdf")]
+    [Authorize(Roles = $"{Roles.Supplier},{Roles.Operator}")]
+    [Produces("application/pdf")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DownloadAllPdf([FromQuery] NegotiationsPdfQuery query, CancellationToken ct) =>
+        Download(await pdf.ExportAllAsync(User.Role(), User.SupplierId(), query.Status, query.UnsupportedParameters(), ct));
+
+    /// <summary>ADR-025. Detalle de una negociación en PDF. Ajena o inexistente: NOT_FOUND idéntico (ES-11).</summary>
+    [HttpGet("{negotiationId}/pdf")]
+    [Authorize(Roles = $"{Roles.Supplier},{Roles.Operator}")]
+    [Produces("application/pdf")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DownloadPdf(string negotiationId, CancellationToken ct) =>
+        Download(await pdf.ExportOneAsync(User.Role(), User.SupplierId(), negotiationId, ct));
+
+    private FileContentResult Download(PdfDocumentResult result)
+    {
+        Response.Headers.ContentDisposition = $"attachment; filename=\"{result.FileName}\"";
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(result.Content, "application/pdf");
+    }}

@@ -3,6 +3,7 @@ using ProntoPago.Application.Auth;
 using ProntoPago.Application.Credit;
 using ProntoPago.Application.Invoices;
 using ProntoPago.Application.Negotiations;
+using ProntoPago.Application.Pdf;
 
 namespace ProntoPago.Application;
 
@@ -16,6 +17,7 @@ public static class DependencyInjection
         services.AddScoped<SimulateService>();
         services.AddScoped<CreditService>();
         services.AddScoped<NegotiationService>();
+        services.AddScoped<INegotiationPdfService, NegotiationPdfService>();
         return services;
     }
 }

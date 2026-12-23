@@ -13,7 +13,7 @@ public static class ErrorWriter
         ErrorCode.Forbidden or ErrorCode.RoleNotAssigned => StatusCodes.Status403Forbidden,
         ErrorCode.NotFound => StatusCodes.Status404NotFound,
         ErrorCode.TooManyAttempts => StatusCodes.Status429TooManyRequests,
-        ErrorCode.InvoicesNotEligible or ErrorCode.IdempotencyKeyReused => StatusCodes.Status422UnprocessableEntity,
+        ErrorCode.InvoicesNotEligible or ErrorCode.IdempotencyKeyReused or ErrorCode.ExportTooLarge => StatusCodes.Status422UnprocessableEntity,
         ErrorCode.InsufficientCredit or ErrorCode.QuoteExpired or ErrorCode.TransitionNotAllowed
             or ErrorCode.RequestInProgress => StatusCodes.Status409Conflict,
         _ => StatusCodes.Status500InternalServerError,
