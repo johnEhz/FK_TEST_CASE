@@ -12,16 +12,20 @@ public sealed class CreditImpactService(ICreditStore credit, IClock clock)
         var supplier = await credit.GetSupplierAsync(supplierId, ct);
 
         var payerAvailable = payer.Limit - payer.Reserved - payer.Used;
-        var payerProjection = new CreditProjectionData(null, payerAvailable, payerAvailable - toReserve);
+        var payerProjection = Project(null, payerAvailable, toReserve);
 
         CreditProjectionData? supplierProjection = null;
         if (supplier?.Limit is { } limit)
         {
             var available = limit - supplier.Reserved - supplier.Used;
-            supplierProjection = new CreditProjectionData(limit, available, available - toReserve);
+            supplierProjection = Project(limit, available, toReserve);
         }
 
-        var sufficient = payerProjection.AvailableAfter >= 0 && (supplierProjection is null || supplierProjection.AvailableAfter >= 0);
-        return new CreditImpact(clock.Now, toReserve, payerProjection, supplierProjection, sufficient);
+        var shortfall = Math.Max(payerProjection.Shortfall, supplierProjection?.Shortfall ?? 0m);
+        return new CreditImpact(clock.Now, toReserve, payerProjection, supplierProjection, shortfall == 0m, shortfall);
     }
+
+    /// <summary>ADR-028: availableAfter nunca es negativo; shortfall dice cuanto falta.</summary>
+    private static CreditProjectionData Project(decimal? limit, decimal availableBefore, decimal toReserve) =>
+        new(limit, availableBefore, Math.Max(0m, availableBefore - toReserve), Math.Max(0m, toReserve - availableBefore));
 }
