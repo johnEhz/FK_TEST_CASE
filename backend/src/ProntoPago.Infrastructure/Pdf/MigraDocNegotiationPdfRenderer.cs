@@ -7,10 +7,14 @@ using ProntoPago.Application.Ports;
 
 namespace ProntoPago.Infrastructure.Pdf;
 
-/// <summary>Único lugar que usa PDFsharp y MigraDoc (ADR-025). Imprime texto de la base como texto, sin interpretar marcado.</summary>
+/// <summary>
+/// Único lugar que usa PDFsharp y MigraDoc (ADR-025). Estilo "Banca moderna". Imprime texto de la base como texto, sin interpretar marcado.
+/// Solo da formato: ningún monto se calcula aquí, salvo la suma descuento + comisión de cada cifra ya redondeada y guardada.
+/// </summary>
 public sealed class MigraDocNegotiationPdfRenderer : INegotiationPdfRenderer
 {
     private const int CellMax = 90;
+    private const double PageWidthCm = 18;
 
     static MigraDocNegotiationPdfRenderer()
     {
@@ -30,29 +34,17 @@ public sealed class MigraDocNegotiationPdfRenderer : INegotiationPdfRenderer
         section.PageSetup.PageFormat = PageFormat.A4;
         section.PageSetup.LeftMargin = Unit.FromCentimeter(1.5);
         section.PageSetup.RightMargin = Unit.FromCentimeter(1.5);
-        section.PageSetup.TopMargin = Unit.FromCentimeter(1.5);
+        section.PageSetup.TopMargin = Unit.FromCentimeter(1.2);
         section.PageSetup.BottomMargin = Unit.FromCentimeter(2);
-        AddFooter(section, model.CorrelationId);
+        AddFooter(section, model.GeneratedAt);
 
         if (model.IsGlobal)
         {
-            AddCover(section, model);
+            AddList(section, model);
         }
-
-        for (var i = 0; i < model.Negotiations.Count; i++)
+        else
         {
-            if (model.IsGlobal || i > 0)
-            {
-                section.AddPageBreak();
-            }
-
-            AddNegotiation(section, model, model.Negotiations[i]);
-        }
-
-        if (model.IsGlobal && model.Negotiations.Count > 0)
-        {
-            section.AddParagraph("Total general (USD)", "Heading2");
-            AddTotals(section, model.GrandTotals);
+            AddNegotiation(section, model, model.Negotiations[0]);
         }
 
         var renderer = new PdfDocumentRenderer { Document = document };
@@ -67,132 +59,237 @@ public sealed class MigraDocNegotiationPdfRenderer : INegotiationPdfRenderer
         var normal = document.Styles[StyleNames.Normal]!;
         normal.Font.Name = EmbeddedFontResolver.Family;
         normal.Font.Size = 9;
-        normal.ParagraphFormat.SpaceAfter = Unit.FromPoint(3);
-        var h1 = document.Styles[StyleNames.Heading1]!;
-        h1.Font.Name = EmbeddedFontResolver.Family;
-        h1.Font.Size = 16;
-        h1.Font.Bold = true;
-        h1.Font.Color = Colors.Black;
-        h1.ParagraphFormat.SpaceAfter = Unit.FromPoint(6);
+        normal.Font.Color = PdfPalette.Text;
+        normal.ParagraphFormat.SpaceAfter = Unit.FromPoint(2);
         var h2 = document.Styles[StyleNames.Heading2]!;
         h2.Font.Name = EmbeddedFontResolver.Family;
         h2.Font.Size = 11;
         h2.Font.Bold = true;
-        h2.Font.Color = Colors.Black;
-        h2.ParagraphFormat.SpaceBefore = Unit.FromPoint(10);
-        h2.ParagraphFormat.SpaceAfter = Unit.FromPoint(4);
+        h2.Font.Color = PdfPalette.Header;
+        h2.ParagraphFormat.SpaceBefore = Unit.FromPoint(14);
+        h2.ParagraphFormat.SpaceAfter = Unit.FromPoint(5);
+        h2.ParagraphFormat.KeepWithNext = true;
     }
 
-    private static void AddFooter(Section section, string correlationId)
+    // Pie: "Generado <fecha -05:00>" a la izquierda y "Página X de Y" a la derecha.
+    private static void AddFooter(Section section, DateTimeOffset generatedAt)
     {
         var footer = section.Footers.Primary.AddParagraph();
-        footer.Format.Font.Size = 7;
-        footer.Format.Alignment = ParagraphAlignment.Center;
-        footer.AddText($"correlationId: {PdfText.Clip(correlationId, 64)}  |  Página ");
+        footer.Format.Font.Size = 8;
+        footer.Format.Font.Color = PdfPalette.Muted;
+        footer.Format.TabStops.AddTabStop(Unit.FromCentimeter(PageWidthCm), TabAlignment.Right);
+        footer.AddText($"Generado {PdfText.Instant(generatedAt)}");
+        footer.AddTab();
+        footer.AddText("Página ");
         footer.AddPageField();
         footer.AddText(" de ");
         footer.AddNumPagesField();
     }
 
-    private static void AddCover(Section section, NegotiationPdfModel model)
+    // Cabecera verde oscura con título, pastilla de estado (opcional) e id corto o conteo, y la franja fina debajo.
+    private static void AddBand(Section section, string subtitle, string? status, string rightText)
     {
-        section.AddParagraph("Negociaciones de pronto pago", "Heading1");
-        var table = NewTable(section, 4.5, 13.5);
-        AddRow(table, false, ["Filtro por estado", model.FilterLabel]);
-        AddRow(table, false, ["Alcance", model.SupplierScope is null ? "Todos los proveedores" : $"Proveedor {PdfText.Clip(model.SupplierScope, CellMax)}"]);
-        AddRow(table, false, ["Pagador", $"{PdfText.Clip(model.PayerId, CellMax)} {PdfText.Clip(model.PayerName, CellMax)}"]);
-        AddRow(table, false, ["Generado", PdfText.Instant(model.GeneratedAt)]);
-        AddRow(table, false, ["Negociaciones", model.Negotiations.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        if (model.Negotiations.Count == 0)
+        var band = section.AddTable();
+        band.AddColumn(Unit.FromCentimeter(10.2));
+        band.AddColumn(Unit.FromCentimeter(4.2));
+        band.AddColumn(Unit.FromCentimeter(PageWidthCm - 14.4));
+        var row = band.AddRow();
+        row.Height = Unit.FromCentimeter(1.9);
+        row.HeightRule = RowHeightRule.AtLeast;
+        row.VerticalAlignment = VerticalAlignment.Center;
+        row.Shading.Color = PdfPalette.Header;
+        row.Format.Font.Color = PdfPalette.White;
+
+        var title = row.Cells[0].AddParagraph();
+        title.Format.LeftIndent = Unit.FromPoint(10);
+        title.Format.Font.Size = 20;
+        title.Format.Font.Bold = true;
+        title.AddText("Pronto pago");
+        var sub = row.Cells[0].AddParagraph(subtitle);
+        sub.Format.LeftIndent = Unit.FromPoint(10);
+        sub.Format.Font.Size = 10;
+
+        if (status is not null)
         {
-            section.AddParagraph("Sin negociaciones").Format.SpaceBefore = Unit.FromPoint(12);
+            // Pastilla: la celda lleva el color del estado y un borde ancho del color de la cabecera la achica visualmente.
+            var pill = row.Cells[1];
+            pill.Shading.Color = PdfStatus.Color(status);
+            pill.Borders.Color = PdfPalette.Header;
+            pill.Borders.Top.Width = Unit.FromPoint(15);
+            pill.Borders.Bottom.Width = Unit.FromPoint(15);
+            pill.Borders.Left.Width = Unit.FromPoint(4);
+            pill.Borders.Right.Width = Unit.FromPoint(4);
+            var text = pill.AddParagraph(PdfStatus.Label(status));
+            text.Format.Alignment = ParagraphAlignment.Center;
+            text.Format.Font.Bold = true;
+            text.Format.Font.Size = 9.5;
+        }
+
+        var right = row.Cells[2].AddParagraph(rightText);
+        right.Format.Alignment = ParagraphAlignment.Right;
+        right.Format.RightIndent = Unit.FromPoint(10);
+        right.Format.Font.Bold = true;
+        right.Format.Font.Size = 12;
+
+        var stripe = section.AddTable();
+        stripe.AddColumn(Unit.FromCentimeter(PageWidthCm));
+        var line = stripe.AddRow();
+        line.Height = Unit.FromPoint(4);
+        line.HeightRule = RowHeightRule.Exactly;
+        line.Shading.Color = PdfPalette.Accent;
+        line.Cells[0].AddParagraph().Format.Font.Size = 1;
+        section.AddParagraph().Format.SpaceAfter = Unit.FromPoint(6);
+    }
+
+    // Tres cifras: Valor, Descuento + comisión y Neto pagado resaltado.
+    private static void AddKeyFigures(Section section, QuoteTotals totals, string netLabel)
+    {
+        var table = section.AddTable();
+        table.Borders.Color = PdfPalette.Line;
+        table.Borders.Width = 0.5;
+        for (var i = 0; i < 3; i++)
+        {
+            table.AddColumn(Unit.FromCentimeter(PageWidthCm / 3));
+        }
+
+        var row = table.AddRow();
+        row.TopPadding = Unit.FromPoint(7);
+        row.BottomPadding = Unit.FromPoint(7);
+        AddFigure(row.Cells[0], "Valor", PdfText.Money(totals.Amount), false);
+        AddFigure(row.Cells[1], "Descuento + comisión", PdfText.Money(totals.Discount + totals.Commission), false);
+        AddFigure(row.Cells[2], netLabel, PdfText.Money(totals.Net), true);
+    }
+
+    private static void AddFigure(Cell cell, string label, string value, bool highlight)
+    {
+        var caption = cell.AddParagraph(label);
+        caption.Format.LeftIndent = Unit.FromPoint(8);
+        caption.Format.Font.Size = 8;
+        var amount = cell.AddParagraph(value);
+        amount.Format.LeftIndent = Unit.FromPoint(8);
+        amount.Format.Font.Size = 16;
+        amount.Format.Font.Bold = true;
+        if (highlight)
+        {
+            cell.Shading.Color = PdfPalette.Accent;
+            cell.Format.Font.Color = PdfPalette.White;
+        }
+        else
+        {
+            caption.Format.Font.Color = PdfPalette.Muted;
+        }
+    }
+
+    // Línea de datos: etiqueta pequeña y valor debajo.
+    private static void AddFacts(Section section, params (string Label, string Value, double WidthCm)[] facts)
+    {
+        var table = section.AddTable();
+        foreach (var fact in facts)
+        {
+            table.AddColumn(Unit.FromCentimeter(fact.WidthCm));
+        }
+
+        var row = table.AddRow();
+        row.TopPadding = Unit.FromPoint(8);
+        for (var i = 0; i < facts.Length; i++)
+        {
+            var label = row.Cells[i].AddParagraph(facts[i].Label);
+            label.Format.Font.Size = 7.5;
+            label.Format.Font.Color = PdfPalette.Muted;
+            var value = row.Cells[i].AddParagraph(PdfText.Clip(facts[i].Value, CellMax));
+            value.Format.Font.Size = 9;
+            value.Format.Font.Bold = true;
         }
     }
 
     private static void AddNegotiation(Section section, NegotiationPdfModel model, NegotiationDetailView detail)
     {
         var n = detail.Negotiation;
-        section.AddParagraph($"Negociación {n.Id:D}", "Heading1");
-        var header = NewTable(section, 4.5, 13.5);
-        AddRow(header, false, ["Estado", n.Status]);
-        AddRow(header, false, ["Proveedor", PdfText.Clip(n.SupplierId, CellMax)]);
-        AddRow(header, false, ["Pagador", $"{PdfText.Clip(model.PayerId, CellMax)} {PdfText.Clip(model.PayerName, CellMax)}"]);
-        AddRow(header, false, ["Creada", PdfText.Instant(n.CreatedAt)]);
-        if (n.Status == "QUOTED")
-        {
-            AddRow(header, false, ["Vence la cotización", PdfText.Instant(n.ExpiresAt)]);
-        }
+        AddBand(section, "Detalle de negociación", n.Status, PdfText.ShortId(n.Id));
+        AddKeyFigures(section, n.Totals, "Neto pagado");
+        AddFacts(section,
+            ("PROVEEDOR", n.SupplierId, 3.0),
+            ("PAGADOR", $"{model.PayerId} {model.PayerName}", 6.0),
+            ("FECHA VALOR", PdfText.Date(n.ValueDate), 3.0),
+            ("REFERENCIA DE PAGO", n.PaymentReference ?? "-", 6.0));
+        AddFacts(section, ("NEGOCIACIÓN", n.Id.ToString("D"), PageWidthCm));
 
-        AddRow(header, false, ["Fecha valor", PdfText.Date(n.ValueDate)]);
-        if (n.PaymentReference is not null)
-        {
-            AddRow(header, false, ["Referencia de pago", PdfText.Clip(n.PaymentReference, CellMax)]);
-        }
-
-        AddRow(header, false, ["Generado", PdfText.Instant(model.GeneratedAt)]);
-
-        section.AddParagraph("Facturas (USD)", "Heading2");
-        var invoices = NewTable(section, 3.5, 1.6, 2.0, 2.7, 2.6, 2.6, 3.0);
+        section.AddParagraph("Facturas", "Heading2");
+        var invoices = NewTable(section, 3.2, 1.8, 2.2, 2.8, 2.6, 2.6, 2.8);
         var right = ParagraphAlignment.Right;
-        AddRow(invoices, true, ["Factura", "Plazo", "Tasa anual", "Valor", "Descuento", "Comisión", "Neto"],
-            [ParagraphAlignment.Left, right, right, right, right, right, right]);
+        ParagraphAlignment[] aligns = [ParagraphAlignment.Left, right, right, right, right, right, right];
+        AddRow(invoices, true, ["Factura", "Plazo", "Tasa", "Valor", "Descuento", "Comisión", "Neto"], aligns);
         foreach (var item in n.Items)
         {
             AddRow(invoices, false,
-                [PdfText.Clip(item.InvoiceId, CellMax), item.TermDays.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                 PdfText.Rate(item.AnnualRate), PdfText.Money(item.Amount), PdfText.Money(item.Discount),
-                 PdfText.Money(item.Commission), PdfText.Money(item.Net)],
-                [ParagraphAlignment.Left, right, right, right, right, right, right]);
+                [PdfText.Clip(item.InvoiceId, CellMax), PdfText.Term(item.TermDays), PdfText.Rate(item.AnnualRate),
+                 PdfText.Money(item.Amount), PdfText.Money(item.Discount), PdfText.Money(item.Commission), PdfText.Money(item.Net)],
+                aligns, boldColumn: 6);
         }
-
-        section.AddParagraph("Totales (USD)", "Heading2");
-        AddTotals(section, n.Totals);
 
         section.AddParagraph("Línea de tiempo", "Heading2");
-        var timeline = NewTable(section, 0.9, 3.6, 3.0, 3.6, 2.6, 4.3);
-        AddRow(timeline, true, ["#", "Instante", "Tipo", "Estado", "Actor", "Detalle"]);
         foreach (var e in detail.Timeline)
         {
-            AddRow(timeline, false,
-                [e.Sequence.ToString(System.Globalization.CultureInfo.InvariantCulture), PdfText.Instant(e.OccurredAt),
-                 PdfText.Clip(e.Type, 30), $"{e.FromStatus ?? "-"} > {e.ToStatus ?? "-"}", PdfText.Clip(e.Actor, 30),
-                 PdfText.Clip(Detail(e), CellMax)]);
+            var bullet = section.AddParagraph();
+            bullet.Format.LeftIndent = Unit.FromCentimeter(0.6);
+            bullet.Format.FirstLineIndent = Unit.FromCentimeter(-0.6);
+            bullet.Format.TabStops.AddTabStop(Unit.FromCentimeter(0.6));
+            bullet.Format.SpaceAfter = Unit.FromPoint(3);
+            bullet.AddText("•\t");
+            bullet.AddFormattedText(PdfText.LocalTime(e.OccurredAt) + "  ", TextFormat.Bold);
+            bullet.AddText(PdfTimelineText.Phrase(e));
         }
     }
 
-    private static string Detail(TimelineEvent e)
+    // Lista: una fila por negociación, con el estado de color, y los totales al final.
+    private static void AddList(Section section, NegotiationPdfModel model)
     {
-        var parts = new List<string> { e.Note };
-        if (e.CreditMovement is not null && e.Amount is not null)
+        var count = model.Negotiations.Count;
+        AddBand(section, "Negociaciones", null, count == 1 ? "1 negociación" : $"{count} negociaciones");
+        AddFacts(section,
+            ("FILTRO POR ESTADO", model.FilterLabel, 4.5),
+            ("ALCANCE", model.SupplierScope is null ? "Todos los proveedores" : $"Proveedor {model.SupplierScope}", 5.0),
+            ("PAGADOR", $"{model.PayerId} {model.PayerName}", 8.5));
+
+        if (count == 0)
         {
-            parts.Add($"{e.CreditScope} {e.CreditMovement} {PdfText.Money(e.Amount.Value)}");
+            section.AddParagraph("Sin negociaciones").Format.SpaceBefore = Unit.FromPoint(14);
+            return;
         }
 
-        if (e.Outcome is not null)
-        {
-            parts.Add($"resultado {e.Outcome}");
-        }
-
-        return string.Join(" | ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
-    }
-
-    private static void AddTotals(Section section, QuoteTotals totals)
-    {
-        var table = NewTable(section, 4.5, 4.5, 4.5, 4.5);
+        section.AddParagraph("Negociaciones", "Heading2");
+        var table = NewTable(section, 2.2, 1.9, 3.0, 2.2, 1.2, 2.5, 2.5, 2.5);
         var right = ParagraphAlignment.Right;
-        AddRow(table, true, ["Valor", "Descuento", "Comisión", "Neto"], [right, right, right, right]);
-        AddRow(table, false,
-            [PdfText.Money(totals.Amount), PdfText.Money(totals.Discount), PdfText.Money(totals.Commission), PdfText.Money(totals.Net)],
-            [right, right, right, right]);
+        ParagraphAlignment[] aligns = [ParagraphAlignment.Left, ParagraphAlignment.Left, ParagraphAlignment.Left, ParagraphAlignment.Left, right, right, right, right];
+        AddRow(table, true, ["Negociación", "Proveedor", "Estado", "Fecha valor", "Fact.", "Valor", "Desc. + com.", "Neto"], aligns);
+        foreach (var d in model.Negotiations)
+        {
+            var n = d.Negotiation;
+            var row = AddRow(table, false,
+                [PdfText.ShortId(n.Id), PdfText.Clip(n.SupplierId, 12), PdfStatus.Label(n.Status), PdfText.Date(n.ValueDate),
+                 n.Items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), PdfText.Money(n.Totals.Amount),
+                 PdfText.Money(n.Totals.Discount + n.Totals.Commission), PdfText.Money(n.Totals.Net)],
+                aligns, boldColumn: 7);
+            var status = row.Cells[2].Elements.LastObject as Paragraph;
+            status!.Format.Font.Color = PdfStatus.Color(n.Status);
+            status.Format.Font.Bold = true;
+        }
+
+        section.AddParagraph("Totales", "Heading2");
+        AddKeyFigures(section, model.GrandTotals, "Neto");
     }
 
     private static Table NewTable(Section section, params double[] widthsCm)
     {
         var table = section.AddTable();
-        table.Borders.Width = 0.25;
-        table.Borders.Color = Colors.Gray;
-        table.TopPadding = Unit.FromPoint(2);
-        table.BottomPadding = Unit.FromPoint(2);
+        table.Borders.Visible = false;
+        table.Borders.Bottom.Visible = true;
+        table.Borders.Bottom.Color = PdfPalette.Line;
+        table.Borders.Bottom.Width = 0.5;
+        table.TopPadding = Unit.FromPoint(4);
+        table.BottomPadding = Unit.FromPoint(4);
+        table.LeftPadding = Unit.FromPoint(4);
+        table.RightPadding = Unit.FromPoint(4);
         foreach (var width in widthsCm)
         {
             table.AddColumn(Unit.FromCentimeter(width));
@@ -201,23 +298,28 @@ public sealed class MigraDocNegotiationPdfRenderer : INegotiationPdfRenderer
         return table;
     }
 
-    private static void AddRow(Table table, bool header, string[] cells, ParagraphAlignment[]? alignments = null)
+    private static Row AddRow(Table table, bool header, string[] cells, ParagraphAlignment[] alignments, int boldColumn = -1)
     {
         var row = table.AddRow();
+        row.VerticalAlignment = VerticalAlignment.Center;
         if (header)
         {
             row.HeadingFormat = true;
-            row.Shading.Color = Colors.LightGray;
+            row.Shading.Color = PdfPalette.TableHead;
             row.Format.Font.Bold = true;
+            row.Format.Font.Color = PdfPalette.Header;
         }
 
         for (var i = 0; i < cells.Length; i++)
         {
-            row.Cells[i].AddParagraph(cells[i]);
-            if (alignments is not null)
+            var paragraph = row.Cells[i].AddParagraph(cells[i]);
+            paragraph.Format.Alignment = alignments[i];
+            if (!header && i == boldColumn)
             {
-                row.Cells[i].Format.Alignment = alignments[i];
+                paragraph.Format.Font.Bold = true;
             }
         }
+
+        return row;
     }
 }

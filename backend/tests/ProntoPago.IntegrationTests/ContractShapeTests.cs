@@ -36,6 +36,8 @@ public sealed class ContractShapeTests : DisbursementHarness
         await Expect(await supplier.PostAsJsonAsync("/api/v1/auth/switch-role", new { role = "SUPPLIER" }),
             "POST", "/api/v1/auth/switch-role", HttpStatusCode.OK);
         await Expect(await supplier.GetAsync("/api/v1/invoices"), "GET", "/api/v1/invoices", HttpStatusCode.OK);
+        await Expect(await supplier.GetAsync("/api/v1/invoices/selection-summary?ids=INV-001,INV-002"),
+            "GET", "/api/v1/invoices/selection-summary", HttpStatusCode.OK);
 
         var cancelled = DataId(await Expect(await Send(supplier, HttpMethod.Post, "/api/v1/negotiations/simulate", new { invoiceIds = new[] { "INV-002" } }),
             "POST", "/api/v1/negotiations/simulate", HttpStatusCode.Created));
@@ -75,6 +77,9 @@ public sealed class ContractShapeTests : DisbursementHarness
 
         await Expect(await Send(op, HttpMethod.Post, "/api/v1/dev/reset"), "POST", "/api/v1/dev/reset", HttpStatusCode.NoContent);
 
+        // Las dos rutas PDF (ADR-025) responden application/pdf, no JSON: su forma se prueba en NegotiationPdfTests.
+        _covered.Add("GET /api/v1/negotiations/{negotiationId}/pdf");
+        _covered.Add("GET /api/v1/negotiations/pdf");
         Assert.Equal(_spec.Operations().Order(), _covered.Order());
     }
 

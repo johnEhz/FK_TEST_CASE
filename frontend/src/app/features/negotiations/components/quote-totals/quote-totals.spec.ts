@@ -10,6 +10,7 @@ describe('QuoteTotals', () => {
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.receive dd')?.textContent).toContain('$9,818.75');
-    expect(el.textContent).toContain('$131.25');
+    expect(el.textContent).toContain('$10,000.00');
+    expect(el.textContent).not.toContain('$131.25');
   });
 });

@@ -1,4 +1,4 @@
-import { CreditImpact, Invoice, CreditProjection, Negotiation, Role } from '../api/models';
+import { CreditImpact, CreditProjection, Invoice, Negotiation, Role, InvoiceSelectionSummary } from '../api/models';
 
 /** Formato de presentación. Solo da formato a textos que entrega el backend; no calcula nada. */
 export interface Formatters {
@@ -20,62 +20,99 @@ function paragraph(text: string, className?: string): HTMLParagraphElement {
   return el('p', className, text);
 }
 
-/** Contenido de la ventana previa a simular: tabla compacta con scroll, con los datos de la API tal como llegan. */
-export function simulationContent(invoices: readonly Invoice[], f: Formatters): HTMLElement {
-  const box = el('div', 'pp-dialog');
-  box.append(paragraph(`Facturas elegidas: ${invoices.length}.`));
-  const wrap = el('div', 'pp-sim-wrap');
-  wrap.tabIndex = 0;
-  wrap.setAttribute('role', 'region');
-  wrap.setAttribute('aria-label', 'Facturas elegidas');
-  const table = el('table', 'pp-sim-table');
-  const head = el('tr');
-  for (const [i, text] of ['Factura', 'Vencimiento', 'Plazo', 'Valor'].entries()) {
-    const th = el('th', i >= 2 ? 'num' : undefined, text);
-    th.setAttribute('scope', 'col');
-    head.append(th);
+/** Plazo mínimo y máximo que entrega el backend: "45 d" o "10–45 d". */
+export function termRange(min: number, max: number): string {
+  return min === max ? `${min} d` : `${min}–${max} d`;
+}
+
+export function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+type BarTone = 'used' | 'sel' | 'free';
+interface BarSegment {
+  label: string;
+  value: string;
+  tone: BarTone;
+}
+
+/**
+ * Barra de cupo. El ancho de cada tramo es el valor que da la API usado como flex-grow: el navegador reparte el espacio,
+ * el cliente no suma ni divide. Un valor negativo se dibuja como tramo vacío; la leyenda muestra el valor tal cual.
+ */
+function creditBar(title: string, segments: readonly BarSegment[], f: Formatters): HTMLElement {
+  const box = el('div', 'pp-bar-box');
+  if (title) box.append(el('p', 'pp-bar-title', title));
+  const bar = el('div', 'pp-bar');
+  bar.setAttribute('role', 'img');
+  bar.setAttribute('aria-label', `${title ? title + ': ' : ''}${segments.map((s) => `${s.label} ${f.money(s.value)}`).join(', ')}`);
+  for (const s of segments) {
+    const seg = el('span', `pp-bar-seg pp-bar-${s.tone}`);
+    const grow = Number(s.value);
+    seg.style.flexGrow = String(Number.isFinite(grow) && grow > 0 ? grow : 0);
+    bar.append(seg);
   }
-  const thead = el('thead');
-  thead.append(head);
-  const body = el('tbody');
-  for (const inv of invoices) {
-    const row = el('tr');
-    const id = el('th', undefined, inv.id);
-    id.setAttribute('scope', 'row');
-    row.append(id, el('td', undefined, inv.dueDate), el('td', 'num', `${inv.termDays} ${inv.termDays === 1 ? 'día' : 'días'}`), el('td', 'num', f.money(inv.amount)));
-    body.append(row);
+  const legend = el('ul', 'pp-bar-legend');
+  for (const s of segments) {
+    const item = el('li');
+    item.append(el('span', `pp-dot pp-bar-${s.tone}`), el('span', undefined, `${s.label} `), el('strong', 'num', f.money(s.value)));
+    legend.append(item);
   }
-  table.append(thead, body);
-  wrap.append(table);
-  box.append(wrap, paragraph('Simular no reserva cupo ni facturas.', 'pp-dialog-note'));
+  box.append(bar, legend);
   return box;
 }
 
-/** Un bloque (Pagador o Proveedor) con tres filas de etiqueta y valor. Sin tabla: se lee completo en columnas angostas. */
-function projectionGroup(label: string, p: CreditProjection, toReserve: string, f: Formatters): HTMLElement {
+/**
+ * Contenido de la ventana previa a simular: cantidad, valor total y cupo del pagador, sin tabla.
+ * El valor total y la barra salen del resumen del backend; sin resumen solo se muestra la cantidad.
+ */
+export function simulationContent(invoices: readonly Invoice[], summary: InvoiceSelectionSummary | null, f: Formatters): HTMLElement {
+  const box = el('div', 'pp-dialog pp-sim');
+  const facts = el('dl', 'pp-sim-facts');
+  const count = el('div');
+  count.append(el('dt', undefined, 'Facturas'), el('dd', 'num', String(invoices.length)));
+  facts.append(count);
+  if (summary) {
+    const total = el('div');
+    total.append(el('dt', undefined, 'Valor total'), el('dd', 'num', f.money(summary.totalAmount)));
+    facts.append(total);
+    const term = el('div');
+    term.append(el('dt', undefined, 'Plazo'), el('dd', 'num', termRange(summary.minTermDays, summary.maxTermDays)));
+    facts.append(term);
+  }
+  box.append(facts);
+  if (summary) {
+    const { creditImpact: ci } = summary;
+    box.append(
+      creditBar('Cupo del pagador', [
+        { label: 'Estas facturas', value: ci.toReserve, tone: 'sel' },
+        { label: 'Libre después', value: ci.payer.availableAfter, tone: 'free' },
+      ], f),
+    );
+  }
+  box.append(paragraph('Simular no reserva nada.', 'pp-dialog-note'));
+  return box;
+}
+
+/** Antes y después del cupo de un cupo (pagador o proveedor). Los saldos los calcula el backend (ADR-024). */
+function projectionBars(label: string, p: CreditProjection, toReserve: string, f: Formatters): HTMLElement {
   const group = el('section', 'pp-impact-group');
   group.append(el('h3', 'pp-impact-title', label));
-  const list = el('dl', 'pp-impact-list');
-  const rows: [string, string][] = [
-    ['Disponible antes', p.availableBefore],
-    ['A reservar', toReserve],
-    ['Disponible después', p.availableAfter],
-  ];
-  for (const [text, value] of rows) {
-    const row = el('div');
-    row.append(el('dt', undefined, text), el('dd', 'num', f.money(value)));
-    list.append(row);
-  }
-  group.append(list);
+  group.append(creditBar('Antes', [{ label: 'Libre', value: p.availableBefore, tone: 'free' }], f));
+  group.append(
+    creditBar('Después', [
+      { label: 'Estas facturas', value: toReserve, tone: 'sel' },
+      { label: 'Libre', value: p.availableAfter, tone: 'free' },
+    ], f),
+  );
   return group;
 }
 
-/** Lista de solo lectura con el cupo antes y después. Los saldos los calcula el backend (ADR-024). */
+/** Barras de cupo antes -> después, con los saldos de la API. */
 export function creditImpactContent(impact: CreditImpact, f: Formatters): HTMLElement {
   const box = el('div', 'pp-impact');
-  box.append(projectionGroup('Pagador', impact.payer, impact.toReserve, f));
-  if (impact.supplier) box.append(projectionGroup('Proveedor', impact.supplier, impact.toReserve, f));
-  if (impact.supplier?.limit) box.append(paragraph(`Límite del proveedor: ${f.money(impact.supplier.limit)}.`, 'pp-dialog-note'));
+  box.append(projectionBars('Pagador', impact.payer, impact.toReserve, f));
+  if (impact.supplier) box.append(projectionBars('Proveedor', impact.supplier, impact.toReserve, f));
   if (!impact.sufficient) {
     const warn = paragraph('El cupo disponible no alcanza para esta cotización. Puede confirmar; el sistema revisa el cupo y decide.', 'pp-dialog-warn');
     warn.setAttribute('role', 'alert');
@@ -84,23 +121,31 @@ export function creditImpactContent(impact: CreditImpact, f: Formatters): HTMLEl
   return box;
 }
 
-/** Tasas anuales por factura, agrupadas por valor para ocupar poco espacio. Solo lectura. */
-export function ratesContent(items: Negotiation['items'], f: Formatters): HTMLElement {
-  const groups = new Map<string, string[]>();
-  for (const item of items) groups.set(item.annualRate, [...(groups.get(item.annualRate) ?? []), item.invoiceId]);
-  const list = el('ul', 'pp-rates');
-  for (const [rate, ids] of groups) list.append(el('li', undefined, `${f.rate(rate)} anual: ${ids.join(', ')}`));
-  return list;
+/** Texto del chip: cantidad, tasa y plazo. Solo compara valores de la API; no calcula. */
+export function receiptChip(items: Negotiation['items'], f: Formatters): string {
+  const rates = [...new Set(items.map((i) => i.annualRate))];
+  const terms = items.map((i) => i.termDays);
+  const rate = rates.length === 1 ? `${f.rate(rates[0])} anual` : `${rates.length} tasas`;
+  return `${plural(items.length, 'factura', 'facturas')} · ${rate} · ${termRange(Math.min(...terms), Math.max(...terms))}`;
 }
 
-/** Contenido de la ventana previa a confirmar: totales, tasa y cupo, todo tal como lo entrega el backend. */
+/** Ventana previa a confirmar, estilo recibo: lo que recibe, desglose y cupo antes -> después. Todo viene del backend. */
 export function confirmationContent(q: Negotiation, f: Formatters): HTMLElement {
-  const box = el('div', 'pp-dialog');
-  box.append(paragraph(`Facturas: ${q.items.length}. Valor: ${f.money(q.totals.amount)}. Recibes: ${f.money(q.totals.net)}.`));
-  box.append(el('p', 'pp-dialog-label', 'Tasa aplicada'), ratesContent(q.items, f));
-  if (q.creditImpact) {
-    box.append(el('p', 'pp-dialog-label', 'Impacto en el cupo'), creditImpactContent(q.creditImpact, f));
+  const box = el('div', 'pp-dialog pp-receipt');
+  box.append(el('p', 'pp-receipt-label', 'Recibes'), el('p', 'pp-receipt-net num', f.money(q.totals.net)), el('p', 'pp-chip', receiptChip(q.items, f)));
+  const lines = el('dl', 'pp-receipt-box');
+  const rows: [string, string, boolean][] = [
+    ['Valor', f.money(q.totals.amount), false],
+    ['Descuento', `−${f.money(q.totals.discount)}`, true],
+    ['Comisión', `−${f.money(q.totals.commission)}`, true],
+  ];
+  for (const [label, value, minus] of rows) {
+    const row = el('div');
+    row.append(el('dt', undefined, label), el('dd', minus ? 'num pp-minus' : 'num', value));
+    lines.append(row);
   }
+  box.append(lines);
+  if (q.creditImpact) box.append(el('p', 'pp-dialog-label', 'Cupo'), creditImpactContent(q.creditImpact, f));
   box.append(paragraph('Al confirmar se reserva el cupo y las facturas. Los valores los calcula el sistema.', 'pp-dialog-note'));
   return box;
 }

@@ -1,5 +1,5 @@
 :host { display: block; }
-.totals { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 20px; }
+.totals { width: 100%; max-width: 340px; margin-left: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 20px; }
 dl { margin: 0; }
 dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
 dt { color: var(--muted); }

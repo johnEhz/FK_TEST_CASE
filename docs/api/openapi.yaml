@@ -245,6 +245,54 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/invoices/selection-summary:
+    get:
+      tags: [Facturas]
+      operationId: getInvoiceSelectionSummary
+      summary: Resumen de las facturas elegidas e impacto en el cupo (ADR-027)
+      description: |
+        Lectura sin efectos. Alimenta el panel lateral de facturas elegidas y el modal de simular. No reserva nada (RN-10),
+        no crea cotizacion y no lleva `Idempotency-Key`. Los montos los calcula el servidor desde la base, nunca el cliente (RN-19).
+        Solo facturas del proveedor del token. Un id inexistente y un id de otro proveedor dan el mismo 404 (ES-11).
+        Si algun id no se encuentra, la respuesta es 404 para toda la solicitud, sin datos parciales.
+        Una factura no elegible no es error: aparece con `eligible=false` y sus motivos. Entre 1 y 50 ids (RN-09), sin repetidos.
+        `creditImpact` usa `toReserve` = suma del valor de todas las facturas pedidas, igual que ADR-024.
+      x-roles: [SUPPLIER]
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: Ids de factura separados por coma. De 1 a 50, sin repetidos ni vacios.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 50
+            items:
+              type: string
+          example: INV-012,INV-009
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Resumen de la seleccion.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceSelectionSummaryEnvelope'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/negotiations/simulate:
     post:
       tags: [Negociaciones]
@@ -1255,6 +1303,53 @@ components:
           description: Un motivo por cada condicion incumplida. Vacio si es elegible.
           items:
             $ref: '#/components/schemas/InvoiceReason'
+    InvoiceSelectionItem:
+      type: object
+      required: [invoiceId, dueDate, termDays, amount, eligible, reasons]
+      properties:
+        invoiceId:
+          type: string
+          example: INV-012
+        dueDate:
+          type: string
+          format: date
+        termDays:
+          type: integer
+          description: Dias calendario entre la fecha valor vigente y el vencimiento (RN-03). Puede ser negativo o cero.
+        amount:
+          $ref: '#/components/schemas/Money'
+        eligible:
+          type: boolean
+        reasons:
+          type: array
+          description: Un motivo por cada condicion incumplida (RN-08). Vacio si es elegible.
+          items:
+            $ref: '#/components/schemas/InvoiceReason'
+    InvoiceSelectionSummary:
+      type: object
+      required: [count, totalAmount, minTermDays, maxTermDays, items, creditImpact]
+      properties:
+        count:
+          type: integer
+          minimum: 1
+          maximum: 50
+        totalAmount:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Suma del valor nominal de las facturas, antes de descuento y comision. Igual a creditImpact.toReserve.
+        minTermDays:
+          type: integer
+        maxTermDays:
+          type: integer
+        items:
+          type: array
+          description: En el orden de `ids` de la solicitud.
+          items:
+            $ref: '#/components/schemas/InvoiceSelectionItem'
+        creditImpact:
+          allOf:
+            - $ref: '#/components/schemas/CreditImpact'
+          description: Proyeccion informativa. No reserva nada y no garantiza la confirmacion (RN-11).
     SimulateRequest:
       type: object
       required: [invoiceIds]
@@ -1802,6 +1897,15 @@ components:
             $ref: '#/components/schemas/Invoice'
         meta:
           $ref: '#/components/schemas/InvoiceListMeta'
+    InvoiceSelectionSummaryEnvelope:
+      description: '{ data: InvoiceSelectionSummary, meta }.'
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/InvoiceSelectionSummary'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
     TreasuryPaymentListEnvelope:
       description: 'Lista sin paginar. { data: TreasuryPayment[], meta }.'
       type: object

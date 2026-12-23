@@ -3,9 +3,9 @@ import { Injectable, LOCALE_ID, inject } from '@angular/core';
 import Swal from 'sweetalert2/dist/sweetalert2.esm.all.js';
 import type { SweetAlertOptions } from 'sweetalert2';
 
-import { Invoice, Negotiation, Role } from '../api/models';
+import { Invoice, Negotiation, Role, InvoiceSelectionSummary } from '../api/models';
 import { DisplayError } from '../api/api-error';
-import { Formatters, chosenRole, confirmationContent, roleChoiceContent, simulationContent } from './dialog-content';
+import { Formatters, chosenRole, confirmationContent, plural, roleChoiceContent, simulationContent } from './dialog-content';
 
 /** Clase del contenedor: en styles.css fija los colores de SweetAlert2 con las variables del tema. */
 const SKIN = 'pp-swal';
@@ -25,11 +25,11 @@ export class DialogService {
   };
 
   /** Antes de simular. Devuelve true si la persona acepta. */
-  async confirmSimulation(invoices: readonly Invoice[]): Promise<boolean> {
+  async confirmSimulation(invoices: readonly Invoice[], summary: InvoiceSelectionSummary | null = null): Promise<boolean> {
     const r = await Swal.fire(
       this.base({
-        title: '¿Simular esta negociación?',
-        html: simulationContent(invoices, this.formats),
+        title: `¿Simular ${plural(invoices.length, 'factura', 'facturas')}?`,
+        html: simulationContent(invoices, summary, this.formats),
         confirmButtonText: 'Simular',
         showCancelButton: true,
         cancelButtonText: 'Cancelar',

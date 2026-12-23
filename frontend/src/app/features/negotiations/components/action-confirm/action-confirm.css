@@ -1,2 +1,9 @@
 :host { display: block; }
 .confirm-box { margin-top: 12px; padding: 14px; border: 2px solid var(--primary); border-radius: var(--radius); background: var(--card); }
+/* Pie igual al de las ventanas: línea superior, botones a la derecha, secundario primero, 36 px de alto. */
+.actions { justify-content: flex-end; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.actions .btn { min-height: 36px; height: 36px; }
+@media (max-width: 480px) {
+  .actions { flex-direction: column-reverse; align-items: stretch; }
+  .actions .btn { width: 100%; }
+}

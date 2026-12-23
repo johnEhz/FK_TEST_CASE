@@ -1,0 +1,48 @@
+:host { display: block; }
+.panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.toggle { display: none; }
+.body { display: flex; flex-direction: column; max-height: calc(100vh - 120px); padding: 14px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.head h2 { margin: 0; font-size: 1rem; }
+.rows { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
+.row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: 0; }
+.code {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; font-size: var(--fs-sm); font-weight: 800;
+  color: var(--primary); background: var(--primary-soft); font-variant-numeric: tabular-nums;
+}
+.info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.id { font-size: 0.9rem; }
+.meta { color: var(--muted); font-size: 0.75rem; }
+.amount { flex: none; font-weight: 700; font-size: 0.9rem; }
+.x {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; font: inherit; font-size: 1.2rem; line-height: 1;
+  color: var(--fg); background: transparent; border: 0; border-radius: 50%; cursor: pointer;
+}
+.x:hover { background: var(--primary-soft); }
+.x:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.foot { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.total span { color: var(--muted); }
+.total strong { font-size: 1.15rem; }
+.term { margin: -4px 0 0; color: var(--muted); font-size: 0.8rem; text-align: right; }
+.go { width: 100%; }
+
+/* Móvil: barra abajo con el botón y hoja que sube. */
+@media (max-width: 860px) {
+  .panel {
+    position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 24;
+    padding: 8px; box-shadow: var(--shadow-pop);
+  }
+  .toggle { display: inline-flex; width: 100%; justify-content: center; }
+  .body { display: none; max-height: 60vh; padding: 8px 4px 0; }
+  .open .body { display: flex; animation: sheet-up 0.2s ease-out; }
+}
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .open .body { animation: none; }
+}
+/* Escritorio: columna fija mientras se recorre la lista. */
+@media (min-width: 861px) {
+  :host { position: sticky; top: 80px; }
+}

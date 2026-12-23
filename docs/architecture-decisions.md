@@ -45,6 +45,7 @@
 | ADR-024 | Estado visible de la factura, impacto en el cupo, login por correo y correo recordado |
 | ADR-025 | Descarga de negociaciones en PDF, generada en el backend |
 | ADR-026 | Rutas del frontend por rol |
+| ADR-027 | Resumen de la selección de facturas (panel lateral y modal Simular) |
 
 ---
 
@@ -622,3 +623,49 @@
 - **Opciones consideradas.** (a) Una sola ruta con vistas según rol. Descartada: es lo que se quiere cambiar. (b) Redirigir al otro árbol. Descartada: oculta el error y confunde. (c) Dos árboles con 404 propia. Elegida.
 - **Consecuencias.** Hay que actualizar enlaces, pruebas de ruta del frontend y documentos que citen las rutas anteriores. Los marcadores viejos del navegador dan la 404 propia. Sin impacto en backend ni en `docs/api/`.
 - **Reglas.** RN-19, ES-10, ES-11, ADR-021.
+
+## ADR-027. Resumen de la selección de facturas (panel lateral y modal Simular)
+
+- **Estado.** Pedido del usuario (2026-12-22, vía Conductor). Contrato nuevo, solo de lectura. Complementa ADR-022 y ADR-024. (ADR-026 ya lo usa "Rutas del frontend por rol", por eso este es el 027.)
+- **Contexto.** El panel lateral de facturas elegidas y el modal "¿Simular?" muestran el total, el rango de plazos y el efecto en el cupo antes de simular. El cliente no puede calcular montos (RN-19), y la lista paginada de `GET /invoices` no trae las facturas elegidas de otras páginas. Hace falta una lectura que reciba ids y devuelva lo que calcula el servidor.
+- **Decisión.**
+  1. **Ruta:** `GET /api/v1/invoices/selection-summary?ids=INV-012,INV-009`. Solo rol `SUPPLIER` (el operador no tiene facturas propias: `FORBIDDEN`). JWT obligatorio.
+  2. **Sin efectos.** No reserva (RN-10), no crea cotización, no escribe auditoría de cupo y **no lleva `Idempotency-Key`** (RN-18 aplica a escrituras). Lleva `X-Correlation-Id` como toda ruta.
+  3. **Respuesta** `{ data, meta }` (ADR-020), con `data`:
+     - `count`, `totalAmount` (suma del valor nominal, antes de descuento y comisión; igual a `creditImpact.toReserve`), `minTermDays`, `maxTermDays`.
+     - `items[]` en el orden de `ids`: `invoiceId`, `dueDate`, `termDays`, `amount`, `eligible`, `reasons[]` (mismos motivos de RN-08 que `GET /invoices`, con `INVOICE_PAST_DUE` de ADR-023).
+     - `creditImpact` con el esquema `CreditImpact` de ADR-024: `asOf`, `toReserve`, `payer` y `supplier` con `availableBefore` y `availableAfter` (el proveedor también con `limit`), y `sufficient`. El pagador expone el cupo ya con reservado y utilizado descontados (`limit - reserved - used = availableBefore`); este contrato no agrega campos nuevos a ese esquema. `toReserve` suma **todas** las facturas pedidas, elegibles o no, porque es una proyección de la selección tal como está.
+  4. **Montos:** `Money` (texto decimal con 2 decimales, ADR-003). El total se suma en el servidor con `decimal` desde la base (RN-01). El plazo se calcula con la fecha valor vigente (RN-02, RN-03).
+  5. **Errores.**
+
+     | Caso | HTTP | Código |
+     |---|---|---|
+     | `ids` ausente, vacío o con un elemento vacío | 400 | `VALIDATION_ERROR` (campo `ids`) |
+     | Más de 50 ids (RN-09) | 400 | `VALIDATION_ERROR` (campo `ids`) |
+     | Ids repetidos (RN-09) | 400 | `VALIDATION_ERROR` (campo `ids`) |
+     | Algún id no existe **o** es de otro proveedor | 404 | `NOT_FOUND`, mismo cuerpo en ambos casos (ES-11) |
+     | Sin token, token inválido | 401 | `UNAUTHENTICATED` |
+     | Rol `OPERATOR` | 403 | `FORBIDDEN` |
+
+     Un id no encontrado hace fallar toda la solicitud (404), sin datos parciales y sin decir cuál id falló. Así no hay forma de distinguir "ajeno" de "inexistente". Una factura no elegible **no** es error: sale con `eligible=false` y sus motivos, porque el panel debe mostrarla.
+  6. **Orden de validación:** autenticación, rol, formato de `ids` (vacío, tope, repetidos) y al final la existencia y pertenencia. Un lote mal formado nunca llega a la base.
+  7. **Cálculo.** Una sola consulta por `Id IN (...)` y `SupplierId = <token>`, más una lectura de los saldos de cupo. Sin lecturas por factura (sin N+1).
+- **Opciones consideradas.**
+
+  | Opción | Veredicto |
+  |---|---|
+  | **GET con `ids` en la consulta** | **Elegida.** Es una lectura segura, sin efectos, que se puede repetir y no necesita clave. Con 50 ids de unos 7 caracteres la URL mide menos de 500 caracteres, muy por debajo de los límites de servidores y proxies. |
+  | POST con cuerpo de ids | Descartada. Por RN-18 todo POST exigiría `Idempotency-Key`, y una lectura no debe crear filas de clave. Además se confunde con una escritura y no se puede cachear ni probar desde el navegador. Sería la opción si el tope pasara de unos cientos de ids. |
+  | Ampliar `GET /invoices` con un filtro de ids | Descartada. Mezcla paginación con un conjunto fijo y no trae el total ni el cupo. |
+  | Calcular el total en el frontend | Descartada. Rompe RN-19 y RN-01 (el cliente no calcula dinero). |
+  | Usar `POST /negotiations/simulate` para el panel | Descartada. Crea una cotización y escribe en la base: el panel cambia con cada clic. |
+
+  **Tope de 50.** Es el máximo de facturas de una negociación (RN-09). Pedir más no tiene uso, y el tope acota la consulta y el largo de la URL.
+- **Consecuencias.**
+  - El contrato crece en una ruta `GET` y tres esquemas. Sin cambios incompatibles. No hay códigos de error nuevos.
+  - **No es una promesa.** La proyección puede cambiar antes de confirmar. Simular y confirmar siguen revalidando todo (RN-10, RN-11).
+  - **Cupo, sin reservar.** Dos proveedores que miran el panel a la vez pueden ver el mismo disponible. Solo `confirm` reserva, con la escritura condicional atómica (RN-12).
+  - **Pruebas.** (a) Total y plazos con INV-001, INV-002 e INV-004 (10.000,00 + 2.500,50 + 200,00 = 12.700,50 del Anexo A; plazos 10 a 45). (b) Una elegible y una no elegible: 200 con `eligible=false` y motivos. (c) Id de otro proveedor y id inexistente: 404 con cuerpo idéntico. (d) `ids` vacío, 51 ids y repetidos: 400. (e) 50 ids: 200. (f) Sin token: 401; `OPERATOR`: 403. (g) Sin `Idempotency-Key` la ruta responde 200 y no crea filas en la tabla de claves. (h) Después de llamar, cupo reservado, facturas y auditoría no cambian. (i) `creditImpact.toReserve` es igual a `totalAmount`. (j) ES-01..ES-12 sin cambios.
+  - Los ids van en la URL y pueden quedar en logs de acceso. Son identificadores de negocio sin datos personales. // shortcut: sin ofuscación; si un id pasara a ser sensible, pasar a POST con una clave de lectura.
+- **Riesgos.** (1) Un cliente que no codifique la coma da 400, no 404. (2) El motivo de `eligible` y el de `GET /invoices` pueden separarse: ambos usan el mismo predicado de dominio, y una prueba compara sus resultados. (3) El tope de 50 ids debe estar también en el frontend para no ofrecer lo que la API rechaza, pero la API decide.
+- **Reglas.** RN-01, RN-03, RN-08, RN-09, RN-10, RN-11, RN-12, RN-18, RN-19, ES-11, ADR-003, ADR-020, ADR-022, ADR-023, ADR-024.

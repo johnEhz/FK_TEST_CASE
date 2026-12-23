@@ -2,11 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 
-import { CreditView, InvoiceList, Negotiation } from '../../../../core/api/models';
+import { CreditView, InvoiceList, InvoiceSelectionSummary, Negotiation } from '../../../../core/api/models';
 import { DialogService } from '../../../../core/ui/dialog.service';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditService } from '../../../credit/services/credit.service';
 import { NegotiationsService } from '../../../negotiations/services/negotiations.service';
+import { SelectionSummaryService } from '../../services/selection-summary.service';
 import { InvoicesService } from '../../services/invoices.service';
 import { InvoicesPage } from './invoices-page';
 
@@ -26,15 +27,22 @@ const credit: CreditView = {
   supplier: { supplierId: 'S-001', reserved: '0.00', used: '0.00', limit: null, available: null },
 };
 
+const summary: InvoiceSelectionSummary = {
+  count: 1, totalAmount: '10000.00', minTermDays: 45, maxTermDays: 45, items: [],
+  creditImpact: { asOf: '2026-03-02T10:00:00-05:00', toReserve: '10000.00', payer: { availableBefore: '50000.00', availableAfter: '40000.00' }, supplier: null, sufficient: true },
+};
+
 describe('InvoicesPage', () => {
   let simulate$: Subject<Negotiation>;
   let simulate: ReturnType<typeof vi.fn>;
   let list: ReturnType<typeof vi.fn>;
   let confirmSimulation: ReturnType<typeof vi.fn>;
   const dialogError = vi.fn();
+  let getSummary: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     sessionStorage.clear();
+    getSummary = vi.fn(() => of(summary));
     simulate$ = new Subject<Negotiation>();
     simulate = vi.fn(() => simulate$);
     list = vi.fn((..._args: unknown[]) => of(invoices));
@@ -47,6 +55,7 @@ describe('InvoicesPage', () => {
         { provide: CreditService, useValue: { get: () => of(credit) } },
         { provide: NegotiationsService, useValue: { simulate } },
         { provide: DialogService, useValue: { confirmSimulation, error: dialogError } },
+        { provide: SelectionSummaryService, useValue: { get: getSummary } },
       ],
     });
   });
@@ -87,38 +96,38 @@ describe('InvoicesPage', () => {
     expect(page.selectedCount()).toBe(0);
   });
 
-  it('BotonFlotante_AparecaConUnaOMasElegidasYDesapareceAlQuitarlas', async () => {
+  it('PanelLateral_ApareceConUnaOMasElegidasYDesapareceAlQuitarlas', async () => {
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('app-simulate-fab button')).toBeNull();
+    expect(el.querySelector('app-selection-panel .go')).toBeNull();
     expect(el.querySelector('app-credit-strip button')).toBeNull();
     fixture.componentInstance.toggle('INV-001');
     fixture.detectChanges();
-    const fab = el.querySelector<HTMLButtonElement>('app-simulate-fab button')!;
+    const fab = el.querySelector<HTMLButtonElement>('app-selection-panel .go')!;
     expect(fab.textContent).toContain('Simular (1)');
-    expect(fab.getAttribute('aria-label')).toBe('Simular 1 factura elegida');
+    expect(el.querySelector('app-selection-panel .total')!.textContent).toContain('$10,000.00');
     fixture.componentInstance.clearSelection();
     fixture.detectChanges();
-    expect(el.querySelector('app-simulate-fab button')).toBeNull();
+    expect(el.querySelector('app-selection-panel .go')).toBeNull();
   });
 
-  it('Bandeja_ListaLasElegidasConDatosDeLaApi_YQuitarUnaLaSacaDeLaSeleccion', async () => {
+  it('Panel_ListaLasElegidasConDatosDeLaApi_YQuitarUnaLaSacaDeLaSeleccion', async () => {
     const fixture = TestBed.createComponent(InvoicesPage);
     await fixture.whenStable();
     fixture.componentInstance.toggle('INV-001');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('app-selection-tray')!.textContent).toContain('INV-001');
-    expect(el.querySelector('app-selection-tray')!.textContent).toContain('$10,000.00');
-    el.querySelector<HTMLButtonElement>('app-selection-tray .chip-x')!.click();
+    expect(el.querySelector('app-selection-panel')!.textContent).toContain('INV-001');
+    expect(el.querySelector('app-selection-panel')!.textContent).toContain('$10,000.00');
+    el.querySelector<HTMLButtonElement>('app-selection-panel .x')!.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.isSelected('INV-001')).toBe(false);
     expect(fixture.componentInstance.selectedCount()).toBe(0);
-    expect(el.querySelector('app-selection-tray .chip')).toBeNull();
+    expect(el.querySelector('app-selection-panel .row')).toBeNull();
   });
 
-  it('Seleccion_SeMantieneAlCambiarDePaginaYDeFiltro_YLaBandejaLaSigueMostrando', async () => {
+  it('Seleccion_SeMantieneAlCambiarDePaginaYDeFiltro_YElPanelLaSigueMostrando', async () => {
     const other: InvoiceList = {
       ...invoices, page: 2, totalPages: 2,
       items: [{ ...invoices.items[0], id: 'INV-020', amount: '300.00' }],
@@ -142,11 +151,12 @@ describe('InvoicesPage', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const page = fixture.componentInstance;
     page.toggle('INV-001');
+    fixture.detectChanges();
     const first = page.simulate();
     const second = page.simulate();
     await Promise.all([first, second]);
     expect(confirmSimulation).toHaveBeenCalledTimes(1);
-    expect(confirmSimulation).toHaveBeenCalledWith([expect.objectContaining({ id: 'INV-001', amount: '10000.00' })]);
+    expect(confirmSimulation).toHaveBeenCalledWith([expect.objectContaining({ id: 'INV-001', amount: '10000.00' })], summary);
     expect(simulate).toHaveBeenCalledTimes(1);
     expect(simulate.mock.calls[0][0]).toEqual(['INV-001']);
     const quote = { id: 'n-1', createdAt: '2026-03-02T10:00:00-05:00', expiresAt: '2026-03-02T10:15:00-05:00' } as Negotiation;
