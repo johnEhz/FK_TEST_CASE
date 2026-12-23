@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using ProntoPago.Application.Pdf;
 using ProntoPago.Application.Ports;
 using ProntoPago.Domain.Calendar;
 using ProntoPago.Domain.Finance;
@@ -11,6 +12,7 @@ using ProntoPago.Domain.Negotiations;
 using ProntoPago.Infrastructure.Dev;
 using ProntoPago.Infrastructure.Disbursement;
 using ProntoPago.Infrastructure.Options;
+using ProntoPago.Infrastructure.Pdf;
 using ProntoPago.Infrastructure.Treasury;
 using ProntoPago.Infrastructure.Persistence;
 using ProntoPago.Infrastructure.Security;
@@ -44,6 +46,9 @@ public static class DependencyInjection
             .UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
 
         services.AddOptions<QuoteOptions>().BindConfiguration("Quote").ValidateDataAnnotations();
+        services.AddOptions<PdfOptions>().BindConfiguration("Pdf").ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton(sp => new PdfExportSettings(sp.GetRequiredService<IOptions<PdfOptions>>().Value.MaxNegotiations));
+        services.AddSingleton<INegotiationPdfRenderer, MigraDocNegotiationPdfRenderer>();
         services.AddSingleton(sp =>
             new BusinessCalendar(sp.GetRequiredService<IOptions<BusinessOptions>>().Value.Holidays
                 .Select(h => DateOnly.ParseExact(h, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None))));

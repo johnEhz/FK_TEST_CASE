@@ -38,6 +38,8 @@
 | Confirmar (RF-03) | `POST /api/v1/negotiations/{id}/confirm` | SUPPLIER |
 | Consultar con línea de tiempo (RF-04) | `GET /api/v1/negotiations/{id}` | SUPPLIER (suyas), OPERATOR |
 | Listar (RF-05, RF-08) | `GET /api/v1/negotiations?status=&page=&pageSize=` | SUPPLIER (suyas), OPERATOR (todas) |
+| PDF de una negociación (ADR-025) | `GET /api/v1/negotiations/{id}/pdf` | SUPPLIER (suyas), OPERATOR |
+| PDF del listado global, tope 100 (ADR-025) | `GET /api/v1/negotiations/pdf?status=` | SUPPLIER (suyas), OPERATOR (todas) |
 | Cancelar (RF-06) | `POST /api/v1/negotiations/{id}/cancel` | SUPPLIER |
 | Cupo (RF-07) | `GET /api/v1/credit` | SUPPLIER (vista propia), OPERATOR (completa) |
 | Reintentar (RF-09) | `POST /api/v1/negotiations/{id}/retry` | OPERATOR |
@@ -259,4 +261,28 @@ Esperado: un `200 ` y un `409 INSUFFICIENT_CREDIT`. `GET /credit` como operador:
   "payer": { "availableBefore": "50000.00", "availableAfter": "37500.00" },
   "supplier": { "limit": "20000.00", "availableBefore": "20000.00", "availableAfter": "7500.00" },
   "sufficient": true } }
-```n
+```
+
+## 7. Descarga en PDF (ADR-025)
+
+- Dos lecturas, sin cuerpo y sin `Idempotency-Key`. El 200 es `application/pdf` (sin sobre `{ data, meta }`) con `Content-Disposition: attachment`, `Cache-Control: no-store` y `X-Correlation-Id`. Los errores son JSON estándar.
+- Nombres: `negociacion-<id>.pdf` y `negociaciones-<filtro>-<yyyy-MM-dd>.pdf`.
+- El listado acepta solo `status`. Más de 100 negociaciones dan `422 EXPORT_TOO_LARGE`.
+- El cliente envía `Authorization`, así que descarga con `fetch` o `HttpClient` como blob, no con un enlace directo.
+
+```http
+GET /api/v1/negotiations/3f2b8c1e-6a4d-4c8e-9b1a-0d5e7f9a1b2c/pdf
+Authorization: Bearer <token>
+
+HTTP/1.1 200 OK
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="negociacion-3f2b8c1e-6a4d-4c8e-9b1a-0d5e7f9a1b2c.pdf"
+Cache-Control: no-store
+X-Correlation-Id: 7d1f0c6e2a9b4e58
+```
+
+```http
+GET /api/v1/negotiations/pdf?status=DISBURSED
+```
+
+Nombre de archivo de ese pedido: `negociaciones-disbursed-2026-03-02.pdf`.

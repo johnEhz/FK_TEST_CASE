@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import { API_BASE_URL } from '../api/api-config';
 import { AuthService } from '../auth/auth.service';
+import { BEARER_OVERRIDE } from '../services/bearer-override';
 import { IDEMPOTENCY_INTENT } from '../services/idempotency-intent';
 import { apiInterceptor } from './api-interceptor';
 import { MissingIdempotencyIntentError } from './missing-idempotency-intent-error';
@@ -120,6 +121,16 @@ describe('apiInterceptor', () => {
     token = null;
     http.post(`${BASE}/api/v1/auth/switch-role`, { role: 'OPERATOR' }).subscribe({ error: () => undefined });
     ctrl.expectNone(`${BASE}/api/v1/auth/switch-role`);
+  });
+
+  it('SwitchRole_ConCredencialEnMemoria_SinSesion_LlevaEsaCredencialSinClave_YUn401NoCierraSesion', () => {
+    token = null;
+    http.post(`${BASE}/api/v1/auth/switch-role`, { role: 'OPERATOR' }, { context: new HttpContext().set(BEARER_OVERRIDE, 'jwt-memoria') }).subscribe({ error: () => undefined });
+    const req = ctrl.expectOne(`${BASE}/api/v1/auth/switch-role`);
+    expect(req.request.headers.get('Authorization')).toBe('Bearer jwt-memoria');
+    expect(req.request.headers.has('Idempotency-Key')).toBe(false);
+    req.flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(logout).not.toHaveBeenCalled();
   });
 
   it('UrlAjena_NoAgregaCabeceras', () => {

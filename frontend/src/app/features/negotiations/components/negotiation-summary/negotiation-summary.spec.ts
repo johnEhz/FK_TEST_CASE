@@ -16,14 +16,14 @@ describe('NegotiationSummary', () => {
     await TestBed.configureTestingModule({ imports: [NegotiationSummary] }).compileComponents();
     fixture = TestBed.createComponent(NegotiationSummary);
     fixture.componentRef.setInput('detail', detail);
-    fixture.componentRef.setInput('pollSeconds', 3);
   });
 
   it('render_PagoSinConfirmar_MuestraReferenciaYAviso', () => {
     fixture.detectChanges();
     expect(el().textContent).toContain('PAY-n-1');
     expect(el().querySelector('[role="note"]')).not.toBeNull();
-    expect(el().textContent).toContain('cada 3 s');
+    expect(el().textContent).not.toContain('se actualiza sola');
+    expect(el().textContent).not.toContain('actualiza sola');
   });
 
   it('click_SondeoDetenidoNoFinal_EmiteReload', () => {
@@ -39,6 +39,13 @@ describe('NegotiationSummary', () => {
     fixture.componentRef.setInput('pollingStopped', true);
     fixture.componentRef.setInput('isFinal', true);
     fixture.detectChanges();
+    expect(el().querySelector('button')).toBeNull();
+    expect(el().textContent).not.toContain('actualiza sola');
+  });
+
+  it('render_SondeoActivo_NoMuestraTextosDeRefresco', () => {
+    fixture.detectChanges();
+    expect(el().textContent).not.toContain('actualiza');
     expect(el().querySelector('button')).toBeNull();
   });
 });

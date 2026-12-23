@@ -3,13 +3,14 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
-import { CreditView, InvoiceDisplayStatus, InvoiceList } from '../../../../core/api/models';
+import { CreditView, Invoice, InvoiceDisplayStatus, InvoiceList } from '../../../../core/api/models';
 import { DialogService } from '../../../../core/ui/dialog.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
 import { CreditStrip } from '../../../../shared/components/credit-strip/credit-strip';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
+import { Icon } from '../../../../shared/components/icon/icon';
 import { Paginator } from '../../../../shared/components/paginator/paginator';
 import { Skeleton } from '../../../../shared/components/skeleton/skeleton';
 import { Spinner } from '../../../../shared/components/spinner/spinner';
@@ -19,8 +20,11 @@ import { CreditService } from '../../../credit/services/credit.service';
 import { NegotiationsService } from '../../../negotiations/services/negotiations.service';
 import { INVOICE_STATUSES, InvoicesFilter } from '../../components/invoices-filter/invoices-filter';
 import { InvoiceTable } from '../../components/invoice-table/invoice-table';
+import { SelectionTray } from '../../components/selection-tray/selection-tray';
+import { SimulateFab } from '../../components/simulate-fab/simulate-fab';
 import { InvoicesService } from '../../services/invoices.service';
 import { MAX_SELECTION } from './max-selection';
+import { PROVIDER_QUOTE } from '../../../../core/auth/role-routes';
 
 export const PAGE_SIZE = 20;
 
@@ -30,7 +34,7 @@ export const PAGE_SIZE = 20;
  */
 @Component({
   selector: 'app-invoices-page',
-  imports: [CreditPanel, CreditStrip, ErrorAlert, InvoicesFilter, InvoiceTable, Paginator, Skeleton, Spinner, Steps],
+  imports: [CreditPanel, CreditStrip, ErrorAlert, Icon, InvoicesFilter, InvoiceTable, Paginator, SelectionTray, SimulateFab, Skeleton, Spinner, Steps],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './invoices-page.html',
   styleUrl: './invoices-page.css',
@@ -63,7 +67,15 @@ export class InvoicesPage implements OnInit {
   readonly selected = signal<ReadonlySet<string>>(new Set());
   readonly selectedCount = computed(() => this.selected().size);
   readonly limitReached = computed(() => this.selected().size >= MAX_SELECTION);
-  readonly simulateLabel = computed(() => (this.simulating() ? 'Simulando…' : 'Simular'));
+  /** Facturas vistas en cualquier página, tal como las dio la API. Permite listar las elegidas aunque cambie la página o el filtro. */
+  private readonly known = signal<ReadonlyMap<string, Invoice>>(new Map());
+  /** Facturas elegidas con sus datos de la API, ordenadas por id. No suma montos. */
+  readonly picked = computed<Invoice[]>(() =>
+    [...this.selected()].sort().flatMap((id) => {
+      const inv = this.known().get(id);
+      return inv ? [inv] : [];
+    }),
+  );
 
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
@@ -118,6 +130,7 @@ export class InvoicesPage implements OnInit {
           return;
         }
         this.invoices.set(invoices);
+        this.known.update((m) => new Map([...m, ...invoices.items.map((i): [string, Invoice] => [i.id, i])]));
         // La selección sobrevive al cambio de página. Solo se quita lo visible que dejó de ser elegible.
         const ineligibleHere = new Set(invoices.items.filter((i) => i.displayStatus !== 'ELIGIBLE').map((i) => i.id));
         this.selected.update((s) => new Set([...s].filter((id) => !ineligibleHere.has(id))));
@@ -152,12 +165,35 @@ export class InvoicesPage implements OnInit {
     });
   }
 
+  /** Quita una factura de la selección desde la bandeja. */
+  deselect(id: string): void {
+    this.selected.update((s) => new Set([...s].filter((x) => x !== id)));
+  }
+
+  /** Vacía la selección. */
+  clearSelection(): void {
+    this.selected.set(new Set());
+  }
+
+  /** Marca (hasta el máximo) o desmarca las facturas elegibles de la página visible. Solo maneja ids. */
+  selectVisible(checked: boolean): void {
+    const ids = (this.invoices()?.items ?? []).filter((i) => i.displayStatus === 'ELIGIBLE').map((i) => i.id);
+    this.selected.update((s) => {
+      const next = new Set(s);
+      for (const id of ids) {
+        if (!checked) next.delete(id);
+        else if (next.size < MAX_SELECTION) next.add(id);
+      }
+      return next;
+    });
+  }
+
   /** Envía solo los ids elegidos (RN-19). El backend calcula y valida todo (RF-F3). */
   async simulate(): Promise<void> {
     if (this.simulating() || this.asking || this.selectedCount() === 0) return;
     const ids = [...this.selected()].sort();
     this.asking = true;
-    const accepted = await this.dialogs.confirmSimulation(ids);
+    const accepted = await this.dialogs.confirmSimulation(this.picked());
     this.asking = false;
     if (!accepted) return;
     // Mismo lote tras una falla de red: misma clave. Con respuesta del servidor, el intento termina.
@@ -169,7 +205,7 @@ export class InvoicesPage implements OnInit {
         this.keys.clear(intent);
         this.quotes.save(quote, Date.now());
         this.simulating.set(false);
-        void this.router.navigate(['/quote']);
+        void this.router.navigate([PROVIDER_QUOTE]);
       },
       error: (err: unknown) => {
         if (!(err instanceof HttpErrorResponse) || err.status !== 0) this.keys.clear(intent);

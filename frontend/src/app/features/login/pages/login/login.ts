@@ -52,11 +52,11 @@ export class Login {
     if (this.loading() || this.waitSeconds() > 0) return;
     this.loading.set(true);
     this.error.set(null);
-    this.auth.login(email, password).subscribe({
+    this.auth.authenticate(email, password).subscribe({
       next: (r) => {
         if (remember) this.emails.set(email);
         else this.emails.clear();
-        void this.finish(r);
+        void this.finish(r, email);
       },
       error: (err: unknown) => {
         this.loading.set(false);
@@ -65,27 +65,36 @@ export class Login {
     });
   }
 
-  /** Un rol: entra directo. Varios: ventana obligatoria; si elige otro, switch-role (ADR-024). */
-  private async finish(r: LoginResponse): Promise<void> {
-    let role = r.activeRole;
+  /**
+   * Un rol: entra directo. Varios: ventana para elegir y la sesión solo se guarda al elegir. Si la persona cancela,
+   * cierra o pulsa Escape, no hay sesión y la credencial en memoria se descarta. Si elige otro rol que el recibido,
+   * se llama a POST /auth/switch-role con esa credencial (ADR-021). La contraseña no se guarda ni se reenvía.
+   */
+  private async finish(r: LoginResponse, email: string): Promise<void> {
+    let session = r;
     if (r.roles.length > 1) {
       const chosen = await this.dialogs.chooseRole(r.roles, r.activeRole);
+      if (chosen === null) {
+        this.loading.set(false);
+        this.error.set({ code: 'ROLE_REQUIRED', message: 'Elija un rol para continuar.', correlationId: null, body: null });
+        return;
+      }
       if (chosen !== r.activeRole) {
         try {
-          const switched = await new Promise<LoginResponse>((resolve, reject) =>
-            this.auth.switchRole(chosen).subscribe({ next: resolve, error: reject }),
+          session = await new Promise<LoginResponse>((resolve, reject) =>
+            this.auth.switchRoleWith(r.accessToken, chosen).subscribe({ next: resolve, error: reject }),
           );
-          role = switched.activeRole;
         } catch (err: unknown) {
-          // El token por defecto sigue siendo válido: se entra con ese rol y se avisa.
-          this.dialogs.error(toDisplayError(err));
+          this.loading.set(false);
+          this.error.set(this.present(toDisplayError(err)));
+          return;
         }
       }
     }
+    this.auth.start(session, email);
     this.loading.set(false);
-    void this.router.navigateByUrl(this.auth.homeFor(role));
+    void this.router.navigateByUrl(this.auth.homeFor(session.activeRole));
   }
-
   private present(e: DisplayError): DisplayError {
     if (e.code === 'UNAUTHENTICATED') return { ...e, message: BAD_CREDENTIALS };
     if (e.code === 'TOO_MANY_ATTEMPTS') {

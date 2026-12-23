@@ -94,7 +94,7 @@ builder.Services.AddOptions<CorsOptions>().Configure<IConfiguration>((o, cfg) =>
     o.AddDefaultPolicy(p => p.WithOrigins(origins)
         .WithMethods("GET", "POST", "PUT", "OPTIONS")
         .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id")
-        .WithExposedHeaders("X-Correlation-Id", "Idempotent-Replayed", "Retry-After"));
+        .WithExposedHeaders("X-Correlation-Id", "Idempotent-Replayed", "Retry-After", "Content-Disposition"));
 });
 
 builder.Services.AddEndpointsApiExplorer();

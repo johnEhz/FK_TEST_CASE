@@ -16,5 +16,6 @@ public enum ErrorCode
     IdempotencyKeyReused,
     RequestInProgress,
     TooManyAttempts,
+    ExportTooLarge,
     InternalError,
 }

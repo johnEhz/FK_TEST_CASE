@@ -49,7 +49,11 @@
   --band-2: #0e5a43;
   --radius: 16px;
   /* Escala: texto 0.85 / 1 / 1.1 / 1.4 rem; espacios 8 / 12 / 16 / 24 px; controles de 44 px (objetivo táctil >= 40 px). */
-  --control-h: 44px;
+  --control-h: 40px;
+  /* Escala única de botones: sm 32 px (acciones en filas y cabeceras), md 40 px (= campos). Igual alto que los campos. */
+  --btn-h-sm: 32px;
+  --btn-h-md: var(--control-h);
+  --btn-icon: 18px;
   --fs-sm: 0.85rem;
   --fs-lg: 1.1rem;
   --content-max: 1120px;
@@ -130,7 +134,11 @@ input, select { font: inherit; font-weight: 500; color: var(--fg); background: v
 select { max-width: 100%; }
 input[type='checkbox'] { min-height: auto; width: 22px; height: 22px; accent-color: var(--primary); }
 
-.btn { font: inherit; font-weight: 700; padding: 10px 20px; border-radius: 999px; border: 1px solid var(--primary); cursor: pointer; min-height: var(--control-h); transition: background-color 0.15s, box-shadow 0.15s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 0.95rem; font-weight: 700; line-height: 1.2; padding: 0 18px; border-radius: 999px; border: 1px solid var(--primary); cursor: pointer; min-height: var(--btn-h-md); transition: background-color 0.15s, box-shadow 0.15s; }
+.btn app-icon, .btn svg { flex: none; width: var(--btn-icon); height: var(--btn-icon); }
+/* Botón pequeño: volver, actualizar y otras acciones de apoyo. */
+.btn-sm { min-height: var(--btn-h-sm); padding: 0 12px; font-size: var(--fs-sm); gap: 6px; --btn-icon: 16px; }
+@media (pointer: coarse) { .btn-sm { min-height: 40px; } }
 .btn-primary { background: var(--btn-bg); border-color: var(--btn-bg); color: var(--primary-fg); }
 .btn-primary:hover:not(:disabled) { background: var(--btn-bg-hover); border-color: var(--btn-bg-hover); box-shadow: var(--shadow-pop); }
 .btn-secondary { background: var(--card); color: var(--primary); }
@@ -208,7 +216,7 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 .pp-swal .swal2-title { color: var(--fg); font-size: 1.3rem; font-weight: 800; }
 .pp-swal .swal2-html-container { color: var(--fg); font-size: 1rem; text-align: left; }
 .pp-swal .swal2-actions { gap: 8px; }
-.pp-swal .swal2-styled { min-height: var(--control-h); padding: 10px 20px; font-weight: 700; font-size: 1rem; }
+.pp-swal .swal2-styled { min-height: var(--btn-h-md); padding: 0 18px; font-weight: 700; font-size: 0.95rem; }
 .pp-swal .swal2-cancel { border: 1px solid var(--primary); }
 .pp-swal .swal2-styled:focus-visible, .pp-swal .swal2-close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--card); }
 .pp-swal .swal2-close { min-width: var(--control-h); min-height: var(--control-h); }
@@ -226,11 +234,21 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 .pp-dialog-label { margin: 12px 0 4px; font-weight: 700; }
 .pp-dialog-warn { padding: 8px 12px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
 .pp-rates { margin: 0 0 8px; padding-left: 20px; }
-.pp-impact { overflow-x: auto; }
-.pp-impact-table { min-width: 0; width: 100%; font-size: var(--fs-sm); border-collapse: collapse; }
-.pp-impact-table th, .pp-impact-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); font-weight: 600; }
-.pp-impact-table thead th { background: transparent; font-size: 0.75rem; text-transform: none; letter-spacing: 0; }
-.pp-impact-table tbody th { text-align: left; }
+/* Impacto en el cupo en la ventana de confirmación: filas de etiqueta y valor, sin scroll horizontal. */
+.pp-impact-group + .pp-impact-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.pp-impact-title { margin: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; text-align: left; }
+.pp-impact-list { margin: 0; }
+.pp-impact-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; text-align: left; }
+.pp-impact-list dt { color: var(--muted); }
+.pp-impact-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+/* Ventana ¿Simular?: tabla compacta de alto máximo con scroll vertical. */
+.pp-sim-wrap { max-height: 240px; overflow: auto; margin: 8px 0; border: 1px solid var(--border); border-radius: 12px; text-align: left; }
+.pp-sim-wrap:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pp-sim-table { min-width: 0; width: 100%; font-size: var(--fs-sm); border-collapse: collapse; }
+.pp-sim-table th, .pp-sim-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border); font-weight: 600; white-space: nowrap; }
+.pp-sim-table thead th { position: sticky; top: 0; background: var(--card); font-size: 0.75rem; text-transform: none; letter-spacing: 0; }
+.pp-sim-table .num { text-align: right; }
+.pp-sim-table tbody tr:last-child > * { border-bottom: 0; }
 .pp-roles { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
 .pp-role { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; cursor: pointer; border: 2px solid var(--border-strong); border-radius: 14px; background: var(--control-bg); }
 .pp-role:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
@@ -238,12 +256,3 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 .pp-role input { flex: none; }
 .pp-role-text { display: flex; flex-direction: column; }
 .pp-role-text span { color: var(--muted); font-size: var(--fs-sm); }
-.pp-impact-table td.num, .pp-impact-table th.num { white-space: nowrap; }
-@media (max-width: 480px) {
-  .pp-impact-table, .pp-impact-table tbody, .pp-impact-table tr, .pp-impact-table th, .pp-impact-table td { display: block; width: 100%; }
-  .pp-impact-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .pp-impact-table tbody tr { padding: 6px 0; border-bottom: 1px solid var(--border); }
-  .pp-impact-table tbody th { padding: 4px 0; border-bottom: 0; }
-  .pp-impact-table td { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border-bottom: 0; }
-  .pp-impact-table td::before { content: attr(data-label); font-weight: 400; text-align: left; }
-}

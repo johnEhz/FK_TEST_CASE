@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
 import { NegotiationDetail } from '../../../../core/api/models';
+import { Icon } from '../../../../shared/components/icon/icon';
 import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-status-pipe';
 
 /**
@@ -9,7 +10,7 @@ import { NegotiationStatusPipe } from '../../../../shared/pipes/negotiation-stat
  */
 @Component({
   selector: 'app-negotiation-summary',
-  imports: [NegotiationStatusPipe],
+  imports: [NegotiationStatusPipe, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './negotiation-summary.html',
   styleUrl: './negotiation-summary.css',
@@ -18,7 +19,6 @@ export class NegotiationSummary {
   readonly detail = input.required<NegotiationDetail>();
   readonly pollingStopped = input(false);
   readonly isFinal = input(false);
-  readonly pollSeconds = input.required<number>();
   readonly loading = input(false);
   readonly reload = output<void>();
 }

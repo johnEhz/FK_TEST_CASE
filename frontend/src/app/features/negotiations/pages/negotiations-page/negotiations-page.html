@@ -1,12 +1,17 @@
 <section class="card" aria-labelledby="negs-title" [attr.aria-busy]="loading()">
   <div class="row-between page-head">
     <h1 id="negs-title">{{ title() }}</h1>
-    <button type="button" class="btn btn-secondary btn-inline" (click)="load()" [disabled]="loading()">
-      @if (loading()) {
-        <app-spinner />
-      }
-      Actualizar
-    </button>
+    <div class="head-actions">
+      <app-pdf-download-button [status]="status()" />
+      <button type="button" class="btn btn-secondary btn-sm" (click)="load()" [disabled]="loading()">
+        @if (loading()) {
+          <app-spinner />
+        } @else {
+          <app-icon name="refresh" />
+        }
+        Actualizar
+      </button>
+    </div>
   </div>
 
   <div class="toolbar">

@@ -4,12 +4,12 @@ describe('RouteTitlePipe', () => {
   const pipe = new RouteTitlePipe();
 
   it('transform_RutaConocida_DevuelveTitulo', () => {
-    expect(pipe.transform('/invoices?x=1')).toBe('Facturas');
-    expect(pipe.transform('/credit')).toBe('Cupo');
+    expect(pipe.transform('/provider/invoices?x=1')).toBe('Facturas');
+    expect(pipe.transform('/operation/credit')).toBe('Cupo');
   });
 
   it('transform_DetalleDeNegociacion_AgregaDetalle', () => {
-    expect(pipe.transform('/negotiations/abc')).toBe('Negociaciones / Detalle');
+    expect(pipe.transform('/provider/negotiations/abc')).toBe('Negociaciones / Detalle');
   });
 
   it('transform_RutaDesconocida_DevuelveVacio', () => {

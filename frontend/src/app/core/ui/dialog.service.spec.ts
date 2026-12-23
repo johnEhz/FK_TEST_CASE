@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Negotiation } from '../api/models';
+import { Invoice, Negotiation } from '../api/models';
 
 const fire = vi.hoisted(() => vi.fn());
 vi.mock('sweetalert2/dist/sweetalert2.esm.all.js', () => ({
@@ -9,6 +9,10 @@ vi.mock('sweetalert2/dist/sweetalert2.esm.all.js', () => ({
 }));
 
 import { DialogService } from './dialog.service';
+
+const inv = (id: string, amount: string): Invoice => ({
+  id, amount, dueDate: '2026-04-16', status: 'AVAILABLE', displayStatus: 'ELIGIBLE', termDays: 45, eligible: true, ineligibleReasons: [],
+});
 
 const quote = {
   id: 'n-1',
@@ -27,18 +31,21 @@ describe('DialogService', () => {
     service = TestBed.inject(DialogService);
   });
 
-  it('confirmSimulation_Acepta_DevuelveTrueYMuestraLosIds', async () => {
+  it('confirmSimulation_Acepta_DevuelveTrueYMuestraLaTablaDeFacturas', async () => {
     fire.mockResolvedValue({ isConfirmed: true });
-    expect(await service.confirmSimulation(['INV-001', 'INV-002'])).toBe(true);
+    expect(await service.confirmSimulation([inv('INV-001', '10000.00'), inv('INV-002', '250.50')])).toBe(true);
     const opts = fire.mock.calls[0][0];
     expect(opts.showCancelButton).toBe(true);
-    expect((opts.html as HTMLElement).textContent).toContain('INV-001, INV-002');
+    const html = opts.html as HTMLElement;
+    expect(html.querySelectorAll('tbody tr').length).toBe(2);
+    expect(html.textContent).toContain('INV-002');
+    expect(html.textContent).toContain('.50');
     expect(opts.customClass.container).toBe('pp-swal');
   });
 
   it('confirmSimulation_Cancela_DevuelveFalse', async () => {
     fire.mockResolvedValue({ isConfirmed: false, isDismissed: true });
-    expect(await service.confirmSimulation(['INV-001'])).toBe(false);
+    expect(await service.confirmSimulation([inv('INV-001', '10.00')])).toBe(false);
   });
 
   it('confirmNegotiation_MuestraTasaDelBackendConFormato', async () => {
@@ -49,13 +56,19 @@ describe('DialogService', () => {
     expect(html).toContain('$9,818.75');
   });
 
-  it('chooseRole_NoSePuedeCerrarSinElegir_YDevuelveElRolElegido', async () => {
+  it('chooseRole_ElegirUnRol_DevuelveElRolElegido', async () => {
     fire.mockResolvedValue({ isConfirmed: true, value: 'OPERATOR' });
     expect(await service.chooseRole(['SUPPLIER', 'OPERATOR'], 'SUPPLIER')).toBe('OPERATOR');
     const opts = fire.mock.calls[0][0];
-    expect(opts.allowEscapeKey).toBe(false);
     expect(opts.allowOutsideClick).toBe(false);
-    expect(opts.showCancelButton).toBeUndefined();
+    expect(opts.showCancelButton).toBe(true);
+  });
+
+  it('chooseRole_CancelarCerrarOEscape_DevuelveNull', async () => {
+    for (const reason of ['cancel', 'close', 'esc']) {
+      fire.mockResolvedValue({ isConfirmed: false, isDismissed: true, dismiss: reason });
+      expect(await service.chooseRole(['SUPPLIER', 'OPERATOR'], 'SUPPLIER')).toBeNull();
+    }
   });
 
   it('error_MuestraMensajeYCorrelationId', () => {

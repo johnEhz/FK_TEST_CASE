@@ -534,6 +534,62 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/negotiations/pdf:
+    get:
+      tags: [Negociaciones]
+      operationId: downloadNegotiationsPdf
+      summary: Descargar en PDF el listado global de negociaciones (ADR-025)
+      description: |
+        Lectura. Genera el PDF en el backend con el detalle de cada negociacion (facturas, plazo, tasa, descuento,
+        comision, neto, totales, estado, referencia de pago y linea de tiempo resumida).
+        `SUPPLIER`: solo las del proveedor del token. `OPERATOR`: todas. Mismos filtros y orden que `GET /negotiations`
+        (hoy solo `status`). `page` y `pageSize` no se aceptan (VALIDATION_ERROR).
+        Tope: 100 negociaciones por PDF (`Pdf:MaxNegotiations`). Si hay mas, `422 EXPORT_TOO_LARGE` con
+        `context.limit` y `context.count`, sin generar nada. Sin coincidencias: 200 con un PDF que dice "Sin negociaciones".
+        Sin `Idempotency-Key` (no es una escritura). Nombre de archivo: `negociaciones-<filtro>-<yyyy-MM-dd>.pdf`, donde
+        `<filtro>` es el estado en minusculas o `todas` y la fecha sale del reloj de negocio.
+        Un `Accept` distinto no cambia nada: los errores siempre son JSON.
+      x-roles: [SUPPLIER, OPERATOR]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/NegotiationStatus'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          $ref: '#/components/responses/PdfFile'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ExportTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/negotiations/{negotiationId}/pdf:
+    get:
+      tags: [Negociaciones]
+      operationId: downloadNegotiationPdf
+      summary: Descargar en PDF el detalle de una negociacion (ADR-025)
+      description: |
+        Lectura. `SUPPLIER`: solo las suyas. `OPERATOR`: cualquiera. Ajena o inexistente: `NOT_FOUND` identico (ES-11).
+        Todo valor impreso sale de la base. Una `QUOTED` vencida se imprime como `EXPIRED` (ADR-011).
+        Sin `Idempotency-Key`. Nombre de archivo: `negociacion-<negotiationId>.pdf`.
+      x-roles: [SUPPLIER, OPERATOR]
+      parameters:
+        - $ref: '#/components/parameters/NegotiationId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          $ref: '#/components/responses/PdfFile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/credit:
     get:
       tags: [Cupo]
@@ -869,6 +925,45 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    PdfFile:
+      description: Archivo PDF generado por el backend (ADR-025). Sin sobre `{ data, meta }`.
+      headers:
+        Content-Disposition:
+          schema:
+            type: string
+            example: attachment; filename="negociacion-3f2b8c1e-6a4d-4c8e-9b1a-0d5e7f9a1b2c.pdf"
+        Cache-Control:
+          schema:
+            type: string
+            example: no-store
+        X-Content-Type-Options:
+          schema:
+            type: string
+            example: nosniff
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/pdf:
+          schema:
+            type: string
+            format: binary
+    ExportTooLarge:
+      description: |
+        El listado supera el tope de 100 negociaciones (EXPORT_TOO_LARGE). No se genera nada.
+        `context.limit` y `context.count` llevan el tope y el total encontrado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            demasiadas:
+              value:
+                code: EXPORT_TOO_LARGE
+                message: El listado tiene mas negociaciones que el maximo permitido para un PDF. Filtre por estado.
+                correlationId: 7d1f0c6e2a9b4e58
+                context:
+                  limit: '100'
+                  count: '240'
     RequestInProgress:
       description: Solicitud identica aun en proceso (REQUEST_IN_PROGRESS).
       headers:
@@ -977,6 +1072,7 @@ components:
         - FORBIDDEN
         - ROLE_NOT_ASSIGNED
         - TOO_MANY_ATTEMPTS
+        - EXPORT_TOO_LARGE
         - NOT_FOUND
         - INVOICES_NOT_ELIGIBLE
         - INSUFFICIENT_CREDIT

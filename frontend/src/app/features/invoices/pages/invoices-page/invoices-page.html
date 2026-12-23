@@ -13,17 +13,19 @@
 </div>
 
 @if (credit(); as c) {
-  <app-credit-strip [credit]="c" [count]="selectedCount()" [busy]="simulating()" (simulate)="simulate()" />
+  <app-credit-strip [credit]="c" />
 } @else if (!loading() && !error()) {
   <p>No hay datos de cupo.</p>
 }
 
-<section class="card list-card" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
+<section class="card list-card" [class.has-fab]="selectedCount() > 0" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
   <div class="row-between page-head">
     <h1 id="inv-title">Sus facturas</h1>
-    <button type="button" class="btn btn-secondary btn-inline" (click)="load()" [disabled]="loading()">
+    <button type="button" class="btn btn-secondary btn-sm" (click)="load()" [disabled]="loading()">
       @if (loading()) {
         <app-spinner />
+      } @else {
+        <app-icon name="refresh" />
       }
       Actualizar
     </button>
@@ -41,9 +43,10 @@
       </p>
       <app-paginator [page]="list.page" [pageSize]="list.pageSize" [totalItems]="list.totalItems" [totalPages]="list.totalPages"
                      [loading]="loading()" noun="facturas" (pageChange)="go($event)" (pageSizeChange)="setPageSize($event)" />
+      <app-selection-tray [invoices]="picked()" (remove)="deselect($event)" (clear)="clearSelection()" />
       <div [class.dim]="loading()">
         <app-invoice-table [invoices]="list.items" [selected]="selected()" [limitReached]="limitReached()"
-                           (toggled)="toggle($event)" />
+                           (toggled)="toggle($event)" (selectAll)="selectVisible($event)" />
       </div>
     }
   } @else if (loading()) {
@@ -61,3 +64,5 @@
     <app-credit-panel [credit]="c" />
   </details>
 }
+
+<app-simulate-fab [count]="selectedCount()" [busy]="simulating()" (simulate)="simulate()" />

@@ -1,35 +1,28 @@
 <section class="card impact" aria-labelledby="impact-title">
-  <h2 id="impact-title">Impacto en el cupo</h2>
-  <div class="table-wrap">
-    <table>
-      <caption class="visually-hidden">Disponible antes, valor a reservar y disponible después</caption>
-      <thead>
-        <tr>
-          <th scope="col"><span class="visually-hidden">Cupo</span></th>
-          <th scope="col" class="num">Disponible antes</th>
-          <th scope="col" class="num">A reservar</th>
-          <th scope="col" class="num">Disponible después</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row">Pagador</th>
-          <td class="num">{{ impact().payer.availableBefore | currency: 'USD' }}</td>
-          <td class="num">{{ impact().toReserve | currency: 'USD' }}</td>
-          <td class="num">{{ impact().payer.availableAfter | currency: 'USD' }}</td>
-        </tr>
-        @if (impact().supplier; as s) {
-          <tr>
-            <th scope="row">Proveedor</th>
-            <td class="num">{{ s.availableBefore | currency: 'USD' }}</td>
-            <td class="num">{{ impact().toReserve | currency: 'USD' }}</td>
-            <td class="num">{{ s.availableAfter | currency: 'USD' }}</td>
-          </tr>
-        }
-      </tbody>
-    </table>
+  <div class="head">
+    <h2 id="impact-title">Impacto en el cupo</h2>
+    <app-tooltip tipId="impact-note" label="Más información sobre el impacto en el cupo">
+      Cálculo del sistema, solo lectura. Simular no reserva cupo; al confirmar se vuelve a revisar.
+    </app-tooltip>
   </div>
-  <p class="meta note">Cálculo del sistema, solo lectura. Simular no reserva cupo; al confirmar se vuelve a revisar.</p>
+  <section class="group" aria-labelledby="impact-payer">
+    <h3 id="impact-payer">Pagador</h3>
+    <dl>
+      <div><dt>Disponible antes</dt><dd>{{ impact().payer.availableBefore | currency: 'USD' }}</dd></div>
+      <div><dt>A reservar</dt><dd>{{ impact().toReserve | currency: 'USD' }}</dd></div>
+      <div class="after"><dt>Disponible después</dt><dd>{{ impact().payer.availableAfter | currency: 'USD' }}</dd></div>
+    </dl>
+  </section>
+  @if (impact().supplier; as s) {
+    <section class="group" aria-labelledby="impact-supplier">
+      <h3 id="impact-supplier">Proveedor</h3>
+      <dl>
+        <div><dt>Disponible antes</dt><dd>{{ s.availableBefore | currency: 'USD' }}</dd></div>
+        <div><dt>A reservar</dt><dd>{{ impact().toReserve | currency: 'USD' }}</dd></div>
+        <div class="after"><dt>Disponible después</dt><dd>{{ s.availableAfter | currency: 'USD' }}</dd></div>
+      </dl>
+    </section>
+  }
   <div aria-live="polite">
     @if (!impact().sufficient) {
       <p class="notice" role="status">El cupo disponible no alcanza para esta cotización. Puede confirmar: el sistema revisa el cupo y decide.</p>

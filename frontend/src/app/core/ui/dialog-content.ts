@@ -1,4 +1,4 @@
-import { CreditImpact, CreditProjection, Negotiation, Role } from '../api/models';
+import { CreditImpact, Invoice, CreditProjection, Negotiation, Role } from '../api/models';
 
 /** Formato de presentación. Solo da formato a textos que entrega el backend; no calcula nada. */
 export interface Formatters {
@@ -20,49 +20,61 @@ function paragraph(text: string, className?: string): HTMLParagraphElement {
   return el('p', className, text);
 }
 
-/** Contenido de la ventana previa a simular. La tasa y el impacto en el cupo aparecen después, en la cotización. */
-export function simulationContent(ids: readonly string[]): HTMLElement {
+/** Contenido de la ventana previa a simular: tabla compacta con scroll, con los datos de la API tal como llegan. */
+export function simulationContent(invoices: readonly Invoice[], f: Formatters): HTMLElement {
   const box = el('div', 'pp-dialog');
-  box.append(paragraph(`Facturas elegidas: ${ids.length}.`));
-  box.append(paragraph(ids.join(', '), 'pp-dialog-ids'));
-  box.append(paragraph('El sistema calcula la tasa y el impacto en el cupo. Simular no reserva cupo ni facturas.', 'pp-dialog-note'));
-  return box;
-}
-
-const IMPACT_COLUMNS = ['Disponible antes', 'A reservar', 'Disponible después'];
-
-function projectionRow(label: string, p: CreditProjection, toReserve: string, f: Formatters): HTMLTableRowElement {
-  const row = el('tr');
-  row.append(el('th', undefined, label));
-  row.lastElementChild?.setAttribute('scope', 'row');
-  const values = [p.availableBefore, toReserve, p.availableAfter];
-  for (const [i, value] of values.entries()) {
-    const cell = el('td', 'num', f.money(value));
-    // Etiqueta de columna para la vista apilada en pantallas angostas (DEF-UX-02).
-    cell.setAttribute('data-label', IMPACT_COLUMNS[i]);
-    row.append(cell);
-  }
-  return row;
-}
-
-/** Tabla de solo lectura con el cupo antes y después. Los saldos los calcula el backend (ADR-024). */
-export function creditImpactContent(impact: CreditImpact, f: Formatters): HTMLElement {
-  const box = el('div', 'pp-impact');
-  const table = el('table', 'pp-impact-table');
-  table.append(el('caption', 'visually-hidden', 'Impacto en el cupo'));
+  box.append(paragraph(`Facturas elegidas: ${invoices.length}.`));
+  const wrap = el('div', 'pp-sim-wrap');
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', 'Facturas elegidas');
+  const table = el('table', 'pp-sim-table');
   const head = el('tr');
-  for (const [i, text] of ['', 'Disponible antes', 'A reservar', 'Disponible después'].entries()) {
-    const th = el('th', i === 0 ? 'visually-hidden' : 'num', i === 0 ? 'Cupo' : text);
+  for (const [i, text] of ['Factura', 'Vencimiento', 'Plazo', 'Valor'].entries()) {
+    const th = el('th', i >= 2 ? 'num' : undefined, text);
     th.setAttribute('scope', 'col');
     head.append(th);
   }
   const thead = el('thead');
   thead.append(head);
   const body = el('tbody');
-  body.append(projectionRow('Pagador', impact.payer, impact.toReserve, f));
-  if (impact.supplier) body.append(projectionRow('Proveedor', impact.supplier, impact.toReserve, f));
+  for (const inv of invoices) {
+    const row = el('tr');
+    const id = el('th', undefined, inv.id);
+    id.setAttribute('scope', 'row');
+    row.append(id, el('td', undefined, inv.dueDate), el('td', 'num', `${inv.termDays} ${inv.termDays === 1 ? 'día' : 'días'}`), el('td', 'num', f.money(inv.amount)));
+    body.append(row);
+  }
   table.append(thead, body);
-  box.append(table);
+  wrap.append(table);
+  box.append(wrap, paragraph('Simular no reserva cupo ni facturas.', 'pp-dialog-note'));
+  return box;
+}
+
+/** Un bloque (Pagador o Proveedor) con tres filas de etiqueta y valor. Sin tabla: se lee completo en columnas angostas. */
+function projectionGroup(label: string, p: CreditProjection, toReserve: string, f: Formatters): HTMLElement {
+  const group = el('section', 'pp-impact-group');
+  group.append(el('h3', 'pp-impact-title', label));
+  const list = el('dl', 'pp-impact-list');
+  const rows: [string, string][] = [
+    ['Disponible antes', p.availableBefore],
+    ['A reservar', toReserve],
+    ['Disponible después', p.availableAfter],
+  ];
+  for (const [text, value] of rows) {
+    const row = el('div');
+    row.append(el('dt', undefined, text), el('dd', 'num', f.money(value)));
+    list.append(row);
+  }
+  group.append(list);
+  return group;
+}
+
+/** Lista de solo lectura con el cupo antes y después. Los saldos los calcula el backend (ADR-024). */
+export function creditImpactContent(impact: CreditImpact, f: Formatters): HTMLElement {
+  const box = el('div', 'pp-impact');
+  box.append(projectionGroup('Pagador', impact.payer, impact.toReserve, f));
+  if (impact.supplier) box.append(projectionGroup('Proveedor', impact.supplier, impact.toReserve, f));
   if (impact.supplier?.limit) box.append(paragraph(`Límite del proveedor: ${f.money(impact.supplier.limit)}.`, 'pp-dialog-note'));
   if (!impact.sufficient) {
     const warn = paragraph('El cupo disponible no alcanza para esta cotización. Puede confirmar; el sistema revisa el cupo y decide.', 'pp-dialog-warn');

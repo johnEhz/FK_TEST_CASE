@@ -4,6 +4,7 @@ import { catchError, throwError } from 'rxjs';
 
 import { API_BASE_URL, DEMO_USERS_PATH, LOGIN_PATH, SWITCH_ROLE_PATH } from '../api/api-config';
 import { AuthService } from '../auth/auth.service';
+import { BEARER_OVERRIDE } from '../services/bearer-override';
 import { IDEMPOTENCY_INTENT } from '../services/idempotency-intent';
 import { IdempotencyKeyStore } from '../services/idempotency-key.store';
 import { MissingIdempotencyIntentError } from './missing-idempotency-intent-error';
@@ -35,7 +36,8 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
 
   if (!req.headers.has('X-Correlation-Id')) headers['X-Correlation-Id'] = crypto.randomUUID();
 
-  const token = auth.token();
+  const override = req.context.get(BEARER_OVERRIDE);
+  const token = override ?? auth.token();
   // Sin sesión (p. ej. al cerrar sesión) no se envía nada sin token: evita un 401 inútil (R-06).
   if (!token && !isLogin) {
     return throwError(() => new HttpErrorResponse({ status: 401, url: req.url, statusText: 'Sin sesión' }));
@@ -53,7 +55,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req.clone({ setHeaders: headers })).pipe(
     catchError((err: unknown) => {
       // Token vencido o inválido: se cierra la sesión local para volver a ingresar.
-      if (err instanceof HttpErrorResponse && err.status === 401 && !isLogin && token) auth.logout();
+      if (err instanceof HttpErrorResponse && err.status === 401 && !isLogin && token && !override) auth.logout();
       return throwError(() => err);
     }),
   );

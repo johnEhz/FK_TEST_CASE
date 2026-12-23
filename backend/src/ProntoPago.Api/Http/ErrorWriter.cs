@@ -13,7 +13,7 @@ public static class ErrorWriter
         ErrorCode.Forbidden or ErrorCode.RoleNotAssigned => StatusCodes.Status403Forbidden,
         ErrorCode.NotFound => StatusCodes.Status404NotFound,
         ErrorCode.TooManyAttempts => StatusCodes.Status429TooManyRequests,
-        ErrorCode.InvoicesNotEligible or ErrorCode.IdempotencyKeyReused => StatusCodes.Status422UnprocessableEntity,
+        ErrorCode.InvoicesNotEligible or ErrorCode.IdempotencyKeyReused or ErrorCode.ExportTooLarge => StatusCodes.Status422UnprocessableEntity,
         ErrorCode.InsufficientCredit or ErrorCode.QuoteExpired or ErrorCode.TransitionNotAllowed
             or ErrorCode.RequestInProgress => StatusCodes.Status409Conflict,
         _ => StatusCodes.Status500InternalServerError,
@@ -37,6 +37,10 @@ public static class ErrorWriter
         response.Clear();
         response.StatusCode = status ?? StatusOf(code);
         response.ContentType = "application/json; charset=utf-8";
+        if (http.Request.Path.Value?.EndsWith("/pdf", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            response.Headers.CacheControl = "no-store"; // B-02: también los errores de las rutas PDF
+        }
         if (code == ErrorCode.Unauthenticated)
         {
             response.Headers.WWWAuthenticate = "Bearer"; // sin error_description: no distingue la causa

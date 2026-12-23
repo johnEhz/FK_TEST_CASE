@@ -4,3 +4,6 @@
 @media (max-width: 640px) {
   .list-card { border: 0; background: transparent; box-shadow: none; padding: 0; }
 }
+/* Deja espacio para el botón flotante: no tapa la última fila. */
+.has-fab { margin-bottom: calc(88px + env(safe-area-inset-bottom)); }
+@media (max-width: 860px) { .has-fab { margin-bottom: calc(150px + env(safe-area-inset-bottom)); } }

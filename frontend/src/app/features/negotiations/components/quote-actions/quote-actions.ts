@@ -1,13 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { Icon } from '../../../../shared/components/icon/icon';
+import { Spinner } from '../../../../shared/components/spinner/spinner';
+
 /**
  * Acciones de la cotización: confirmar, simular de nuevo o ver la negociación ya confirmada.
  * Componente de presentación: emite la intención; la página decide y llama a la API.
  */
 @Component({
   selector: 'app-quote-actions',
-  imports: [RouterLink],
+  imports: [Icon, RouterLink, Spinner],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quote-actions.html',
   styleUrl: './quote-actions.css',

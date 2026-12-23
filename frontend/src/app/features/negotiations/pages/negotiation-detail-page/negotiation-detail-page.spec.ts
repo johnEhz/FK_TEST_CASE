@@ -73,7 +73,7 @@ describe('NegotiationDetailPage', () => {
     f.detectChanges();
     expect(text(f)).toContain('Desembolsando');
     expect(text(f)).toContain('Cambio de estado');
-    expect(text(f)).toContain('se actualiza sola');
+    expect(text(f)).not.toContain('actualiza sola');
 
     vi.advanceTimersByTime(POLL_INTERVAL_MS);
     ctrl.expectOne(URL).flush(env(detail('DISBURSED')));
@@ -82,7 +82,7 @@ describe('NegotiationDetailPage', () => {
 
     vi.advanceTimersByTime(POLL_INTERVAL_MS * 5);
     ctrl.expectNone(URL);
-    expect(text(f)).not.toContain('se actualiza sola');
+    expect(text(f)).not.toContain('actualiza sola');
     ctrl.verify();
   });
 
