@@ -1,4 +1,4 @@
-# Guía de errores de la API
+﻿# Guía de errores de la API
 
 - Ítem: P2-ARCH. Borrador para la puerta G2. Complementa `docs/api/openapi.yaml`.
 - Un único manejador global traduce las excepciones de dominio a este formato. Nunca se devuelve una traza de pila.
@@ -48,6 +48,7 @@ Los 11 tipos que exige el enunciado (sección 4.1) más uno para lo inesperado.
 | 11 | `REQUEST_IN_PROGRESS` | 409 | La solicitud idéntica anterior sigue ejecutándose y no terminó dentro de la espera acotada (5 s). Lleva `Retry-After: 1`. Sin efectos. | ES-03 (paralelas) |
 | 12 | `INTERNAL_ERROR` | 500 | Error inesperado. Mensaje genérico. El detalle queda solo en logs, con el `correlationId`. La clave de idempotencia se libera. | n/a |
 | 13 | `ROLE_NOT_ASSIGNED` | 403 | Solo en `POST /auth/login` y `POST /auth/switch-role` (ADR-021): el usuario ya está autenticado y pide un `role` que no tiene. En login se evalúa **después** de verificar la credencial, así que no revela nada a quien no se autenticó. Distinto de `FORBIDDEN` (rol del token que no puede usar la ruta). No emite token. | ADR-021 |
+| 14 | `TOO_MANY_ATTEMPTS` | 429 | Solo en `POST /auth/login` (ADR-024): más de 5 intentos por minuto desde la misma IP o para el mismo correo normalizado, exista o no la cuenta. Lleva `Retry-After` en segundos. Sin bloqueo permanente de la cuenta. Mismo formato que los demás, con `correlationId`. | ADR-024 (prueba de integración del ítem que lo implemente) |
 
 ### 2.1 Motivos por factura (`invoices[].code`)
 
@@ -156,3 +157,9 @@ Una respuesta de negocio (409 o 422 de los pasos 5 y 6) se guarda con la clave y
 | (c) Proveedor llama una ruta de operador | `FORBIDDEN` | 403 | Código y estado HTTP distintos |
 
 Se mantiene un solo código de transición (SUP-14) y los casos se distinguen por `context`. Si G2 prefiere códigos separados, el cambio es de contrato y se tramita como ítem de cambio.
+
+## 7. Cambios de ADR-024
+
+- Login: correo desconocido y contraseña incorrecta dan el mismo `UNAUTHENTICATED` (cuerpo y tiempo). `ROLE_NOT_ASSIGNED` solo aparece después de verificar la credencial y solo si el cliente envía `role`; la pantalla normal no lo envía.
+- `GET /invoices?status=` acepta los valores de `displayStatus` (`NEGOTIATED`, `RESERVED`, `BLOCKED`, `PAST_DUE`, `ELIGIBLE`, `NOT_ELIGIBLE`). `AVAILABLE` o `eligible=` dan 400 `VALIDATION_ERROR` con el parámetro en `details`.
+- `creditImpact` no agrega códigos: un cupo insuficiente se informa con `sufficient=false` al simular y como `INSUFFICIENT_CREDIT` solo al confirmar (RN-11).

@@ -15,5 +15,6 @@ public enum ErrorCode
     IdempotencyKeyRequired,
     IdempotencyKeyReused,
     RequestInProgress,
+    TooManyAttempts,
     InternalError,
 }

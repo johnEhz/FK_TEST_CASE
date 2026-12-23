@@ -7,6 +7,7 @@ import { API_BASE_URL } from '../../../../core/api/api-config';
 import { Negotiation } from '../../../../core/api/models';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { apiInterceptor } from '../../../../core/interceptors/api-interceptor';
+import { DialogService } from '../../../../core/ui/dialog.service';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { QuotePage } from './quote-page';
 
@@ -31,7 +32,7 @@ const quote: Negotiation = {
   totals: { amount: '12700.50', discount: '150.50', commission: '64.50', net: '12485.50' },
   paymentReference: null,
   disbursementCycle: 0,
-  paymentUnconfirmed: false,
+  paymentUnconfirmed: false, creditImpact: null,
 };
 
 const env = <T>(data: T) => ({ data, meta: { correlationId: 'corr-ok' } });
@@ -48,6 +49,7 @@ describe('QuotePage', () => {
         provideHttpClient(withInterceptors([apiInterceptor])),
         provideHttpClientTesting(),
         { provide: API_BASE_URL, useValue: BASE },
+        { provide: DialogService, useValue: { confirmNegotiation: () => Promise.resolve(true), success: vi.fn(), error: vi.fn() } },
         { provide: AuthService, useValue: { token: () => 'jwt', logout: () => undefined } },
       ],
     });
@@ -69,7 +71,7 @@ describe('QuotePage', () => {
     return (f.nativeElement as HTMLElement).textContent ?? '';
   }
 
-  it('Desglose_MuestraValoresDelBackendSinRecalcular', () => {
+  it('Desglose_MuestraValoresDelBackendSinRecalcular', async () => {
     TestBed.inject(QuoteStore).save(quote, Date.now());
     const f = create();
     const t = text(f);
@@ -79,11 +81,10 @@ describe('QuotePage', () => {
     ctrl.verify();
   });
 
-  it('DobleClic_EnviaUnaSolaConfirmacion', () => {
+  it('DobleClic_EnviaUnaSolaConfirmacion', async () => {
     TestBed.inject(QuoteStore).save(quote, Date.now());
     const f = create();
-    f.componentInstance.confirm();
-    f.componentInstance.confirm();
+    await Promise.all([f.componentInstance.confirm(), f.componentInstance.confirm()]);
     f.detectChanges();
     const btn = (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.actions button');
     expect(btn?.disabled).toBe(true);
@@ -93,10 +94,10 @@ describe('QuotePage', () => {
     reqs[0].flush(env({ ...quote, status: 'CONFIRMED', paymentReference: 'PAY-x', disbursementCycle: 1 }));
   });
 
-  it('ReintentoTrasFallaDeRedYRecarga_ReusaLaMismaClave', () => {
+  it('ReintentoTrasFallaDeRedYRecarga_ReusaLaMismaClave', async () => {
     TestBed.inject(QuoteStore).save(quote, Date.now());
     const f1 = create();
-    f1.componentInstance.confirm();
+    await f1.componentInstance.confirm();
     const first: TestRequest = ctrl.expectOne(CONFIRM_URL);
     const key = first.request.headers.get('Idempotency-Key');
     expect(key).toBeTruthy();
@@ -105,7 +106,7 @@ describe('QuotePage', () => {
     expect(text(f1)).toContain('No se pudo contactar al servidor');
 
     // Reintento en la misma vista.
-    f1.componentInstance.confirm();
+    await f1.componentInstance.confirm();
     const second = ctrl.expectOne(CONFIRM_URL);
     expect(second.request.headers.get('Idempotency-Key')).toBe(key);
     second.error(new ProgressEvent('error'), { status: 0, statusText: 'Network error' });
@@ -113,7 +114,7 @@ describe('QuotePage', () => {
 
     // Recarga: una vista nueva lee la cotización y la clave de sessionStorage.
     const f2 = create();
-    f2.componentInstance.confirm();
+    await f2.componentInstance.confirm();
     const third = ctrl.expectOne(CONFIRM_URL);
     expect(third.request.headers.get('Idempotency-Key')).toBe(key);
     third.flush(env({ ...quote, status: 'CONFIRMED' }));
@@ -121,7 +122,43 @@ describe('QuotePage', () => {
     expect(text(f2)).toContain('Negociación confirmada');
   });
 
-  it('CuentaRegresiva_DisminuyeYAlVencerPideSimularDeNuevo', () => {
+  it('RechazoDeCupo_ElSiguienteClicUsaClaveNuevaYMuestraElMensaje', async () => {
+    const dialogs = TestBed.inject(DialogService);
+    TestBed.inject(QuoteStore).save(quote, Date.now());
+    const f = create();
+    await f.componentInstance.confirm();
+    const first = ctrl.expectOne(CONFIRM_URL);
+    const key = first.request.headers.get('Idempotency-Key');
+    first.flush(
+      { code: 'INSUFFICIENT_CREDIT', message: 'Cupo insuficiente.', correlationId: 'corr-c' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush(env({ view: 'SUPPLIER', payerLimit: '1', payerAvailable: '1', supplier: { supplierId: 'S-001', reserved: '0', used: '0' } })));
+    expect(dialogs.error).toHaveBeenCalled();
+
+    await f.componentInstance.confirm();
+    const second = ctrl.expectOne(CONFIRM_URL);
+    expect(second.request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(second.request.headers.get('Idempotency-Key')).not.toBe(key);
+    second.flush(env({ ...quote, status: 'CONFIRMED' }));
+  });
+
+  it('Error5xx_ElReintentoConservaLaMismaClave', async () => {
+    TestBed.inject(QuoteStore).save(quote, Date.now());
+    const f = create();
+    await f.componentInstance.confirm();
+    const first = ctrl.expectOne(CONFIRM_URL);
+    const key = first.request.headers.get('Idempotency-Key');
+    first.flush({ code: 'INTERNAL_ERROR', message: 'Error interno.', correlationId: 'corr-5' }, { status: 503, statusText: 'Unavailable' });
+    ctrl.match(`${BASE}/api/v1/credit`).forEach((r) => r.flush(env({ view: 'SUPPLIER', payerLimit: '1', payerAvailable: '1', supplier: { supplierId: 'S-001', reserved: '0', used: '0' } })));
+
+    await f.componentInstance.confirm();
+    const second = ctrl.expectOne(CONFIRM_URL);
+    expect(second.request.headers.get('Idempotency-Key')).toBe(key);
+    second.flush(env({ ...quote, status: 'CONFIRMED' }));
+  });
+
+  it('CuentaRegresiva_DisminuyeYAlVencerPideSimularDeNuevo', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-21T20:00:00-05:00')); // reloj del navegador distinto del de negocio
     TestBed.inject(QuoteStore).save(quote, Date.now());
@@ -137,15 +174,15 @@ describe('QuotePage', () => {
     expect(f.componentInstance.expired()).toBe(true);
     expect(text(f)).toContain('Cotización vencida');
     expect(text(f)).toContain('Simular de nuevo');
-    f.componentInstance.confirm();
+    await f.componentInstance.confirm();
     ctrl.expectNone(CONFIRM_URL);
     f.destroy();
   });
 
-  it('QuoteExpiredDelBackend_MuestraMensajeYCorrelacionYPideSimular', () => {
+  it('QuoteExpiredDelBackend_MuestraMensajeYCorrelacionYPideSimular', async () => {
     TestBed.inject(QuoteStore).save(quote, Date.now());
     const f = create();
-    f.componentInstance.confirm();
+    await f.componentInstance.confirm();
     ctrl.expectOne(CONFIRM_URL).flush(
       { code: 'QUOTE_EXPIRED', message: 'La cotización venció.', correlationId: 'corr-123' },
       { status: 409, statusText: 'Conflict' },
@@ -158,10 +195,10 @@ describe('QuotePage', () => {
     expect(text(f)).toContain('Simular de nuevo');
   });
 
-  it('NoElegibleAlConfirmar_MuestraMotivoPorFactura', () => {
+  it('NoElegibleAlConfirmar_MuestraMotivoPorFactura', async () => {
     TestBed.inject(QuoteStore).save(quote, Date.now());
     const f = create();
-    f.componentInstance.confirm();
+    await f.componentInstance.confirm();
     ctrl.expectOne(CONFIRM_URL).flush(
       {
         code: 'INVOICES_NOT_ELIGIBLE',

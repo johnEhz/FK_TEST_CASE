@@ -1,0 +1,3 @@
+<button type="button" class="theme-btn" [attr.aria-label]="label()" [title]="label()" (click)="themes.toggle()">
+  <app-icon [name]="themes.theme() === 'dark' ? 'sun' : 'moon'" />
+</button>

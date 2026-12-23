@@ -1,19 +1,19 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
-import { InvoiceStatus } from '../../../../core/api/models';
+import { InvoiceDisplayStatus } from '../../../../core/api/models';
 import { SelectField, SelectOption } from '../../../../shared/components/select-field/select-field';
-import { InvoiceStatusPipe } from '../../../../shared/pipes/invoice-status-pipe';
+import { displayStatusLabel } from '../../../../shared/pipes/invoice-badge-pipe';
 import { statusTone } from '../../../../shared/utils/status-tone';
 
-export const INVOICE_STATUSES: InvoiceStatus[] = ['AVAILABLE', 'RESERVED', 'NEGOTIATED', 'BLOCKED'];
+/** Valores de `status` que acepta GET /invoices (ADR-024): los de `displayStatus`. */
+export const INVOICE_STATUSES: InvoiceDisplayStatus[] = ['ELIGIBLE', 'NOT_ELIGIBLE', 'PAST_DUE', 'RESERVED', 'NEGOTIATED', 'BLOCKED'];
 
-const label = new InvoiceStatusPipe();
 const OPTIONS: SelectOption[] = [
   { value: '', label: 'Todas' },
-  ...INVOICE_STATUSES.map((s) => ({ value: s, label: label.transform(s), tone: statusTone(s) })),
+  ...INVOICE_STATUSES.map((s) => ({ value: s, label: displayStatusLabel(s), tone: statusTone(s) })),
 ];
 
-/** Filtro de facturas: estado y "Solo elegibles". Presentación pura: emite lo elegido ('' = todas). */
+/** Filtro de facturas por estado visible (ADR-024). Presentación pura: emite lo elegido ('' = todas). */
 @Component({
   selector: 'app-invoices-filter',
   imports: [SelectField],
@@ -22,10 +22,8 @@ const OPTIONS: SelectOption[] = [
   styleUrl: './invoices-filter.css',
 })
 export class InvoicesFilter {
-  readonly status = input<InvoiceStatus | null>(null);
-  readonly eligibleOnly = input(false);
+  readonly status = input<InvoiceDisplayStatus | null>(null);
   readonly statusChange = output<string>();
-  readonly eligibleChange = output<boolean>();
 
   readonly options = OPTIONS;
 }

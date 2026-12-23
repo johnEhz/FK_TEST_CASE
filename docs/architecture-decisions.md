@@ -1,4 +1,4 @@
-# Decisiones de arquitectura (ADR)
+﻿# Decisiones de arquitectura (ADR)
 
 - Ítem: P2-ARCH. Dueño: `pp-solution-architect`. Estado de todas: **propuesta**, a la espera de la puerta G2 (aprobación del usuario). Tras G2 son vinculantes para backend, frontend y QA.
 - Cada ADR tiene contexto, opciones, decisión, consecuencias y las reglas RN/ES/SUP que atiende.
@@ -478,3 +478,76 @@
   3. `.env.example` trae `CLOCK_MODE=Frozen` con `CLOCK_INSTANT=2026-03-02T10:00:00-05:00` (ver nota en ADR-004).
 - **Consecuencias.** Backend: nuevo motivo en el cálculo de elegibilidad (un solo lugar) y en la documentación generada (RF-11). Frontend: el pipe de motivos agrega el texto. Pruebas y `docs/requests/` que esperen `TERM_TOO_SHORT` para facturas vencidas deben esperar `INVOICE_PAST_DUE`.
 - **Reglas.** RN-02, RN-03, RN-08, ADR-004, ADR-022.
+
+---
+
+## ADR-024. Estado visible de la factura, impacto en el cupo, login por correo y correo recordado
+
+- **Estado.** Pedido del usuario (capturas del 2026-12-22, vía Conductor); el punto 5 es decisión expresa del usuario del 2026-12-22. Cuenta como cambio de contrato posterior a G2: el Conductor registra la aprobación. **Modifica** ADR-022 (filtro `status` y parámetro `eligible` de `GET /invoices`), ADR-021 (uso de `login`, `switch-role` y `demo-users` por la interfaz) y agrega campos de respuesta a `Negotiation`. RN-01..RN-20 no cambian. El punto 4 incorpora la revisión de seguridad SEC-EMAIL (`docs/reviews/sec-email.md`, commit 7d37d9c).
+- **Contexto.** Las capturas muestran cuatro fallas de la vista.
+  1. INV-007 está `NEGOTIATED` y su insignia dice "Vencida". Con el filtro "Negociada" aparece una factura vencida. La insignia mezcla dos preguntas distintas: en qué estado está la factura y si sirve para simular. El filtro de ADR-022 filtra por el estado de dominio, pero la insignia sale de otra regla.
+  2. Antes de confirmar, el proveedor no ve cuánto cupo consume la cotización ni cuánto queda.
+  3. La pantalla de ingreso depende de `GET /auth/demo-users` (lista de cuentas) y no sirve fuera de Development.
+  4. El proveedor repite su correo en cada ingreso.
+- **Decisión.**
+  1. **Estado visible (`displayStatus`), calculado por el backend.** Un solo valor por factura, con esta precedencia (el primero que se cumple gana):
+
+     | Prioridad | `displayStatus` | Condición |
+     |---|---|---|
+     | 1 | `NEGOTIATED` | `status = NEGOTIATED` |
+     | 2 | `RESERVED` | `status = RESERVED` (en negociación activa) |
+     | 3 | `BLOCKED` | `status = BLOCKED` |
+     | 4 | `PAST_DUE` | `status = AVAILABLE` y vencimiento anterior a la fecha valor |
+     | 5 | `ELIGIBLE` | cumple RN-08 con la fecha valor vigente |
+     | 6 | `NOT_ELIGIBLE` | `AVAILABLE`, no vencida y sin cumplir RN-08 (plazo fuera de 10 a 120 días o valor menor que 100,00) |
+
+     `RESERVED` no estaba en la lista del pedido. Se agrega porque, sin él, una factura reservada caería en `NOT_ELIGIBLE` y se perdería que está en una negociación. Va después de `NEGOTIATED` y antes de `BLOCKED`. Una factura negociada, reservada o bloqueada nunca sale como `PAST_DUE`. Un vencimiento igual a la fecha valor (plazo 0) no es `PAST_DUE` (ADR-023): es `NOT_ELIGIBLE`.
+     - `Invoice` agrega `displayStatus` (obligatorio). Se conservan `status` (dominio), `eligible` e `ineligibleReasons` sin cambio de significado: `ineligibleReasons` sigue explicando por qué no es elegible (RN-08, ADR-023).
+     - **Filtro.** `GET /invoices?status=` pasa a recibir los valores de `displayStatus` (`NEGOTIATED`, `RESERVED`, `BLOCKED`, `PAST_DUE`, `ELIGIBLE`, `NOT_ELIGIBLE`). Un valor desconocido, incluido `AVAILABLE`, da 400 `VALIDATION_ERROR`. "Vencida" (`PAST_DUE`) no devuelve negociadas, reservadas ni bloqueadas; "Negociada" no devuelve vencidas. Como cada factura tiene un solo `displayStatus`, los filtros no se solapan.
+     - **Se retira el parámetro `eligible`** (ADR-022): `status=ELIGIBLE` lo reemplaza. Dos parámetros que se contradicen (`status=PAST_DUE&eligible=true`) no aportan nada. La interfaz une el selector y la casilla "Solo elegibles" en un solo selector.
+     - **Paginación y conteos.** El filtro se aplica en la base antes de paginar; `totalItems` y `totalPages` usan el mismo predicado. Orden y desempate de ADR-022 sin cambio. No se agregan conteos por estado (YAGNI).
+     - **Un solo lugar.** Una función de dominio calcula `displayStatus` a partir de estado, vencimiento, fecha valor y elegibilidad. La consulta SQL del filtro es el mismo predicado escrito como expresión de base de datos. Una prueba de paridad recorre las 13 facturas de la semilla y varios casos sintéticos y exige que, para cada valor de filtro, el conjunto devuelto por la base sea igual al que dan la función y el filtro en memoria.
+     - **Interfaz.** La insignia principal muestra `displayStatus` en español; el estado de dominio sale en texto pequeño solo si aporta (p. ej. no se repite "Negociada" debajo de "Negociada"). El motivo de no elegible sigue en el tooltip. La casilla de selección se deshabilita salvo con `ELIGIBLE`.
+  2. **Impacto en el cupo (`creditImpact`).** `Negotiation` agrega `creditImpact` (obligatorio, nulo si el estado no es `QUOTED`). Aparece en la respuesta de `POST /negotiations/simulate` y en `GET /negotiations/{id}` con la cotización vigente. Contenido:
+     - `asOf`: instante de lectura.
+     - `toReserve`: suma del **valor** de las facturas (RN-12), igual a `totals.amount`.
+     - `payer`: `availableBefore` (límite − reservado − utilizado del pagador) y `availableAfter` (`availableBefore − toReserve`).
+     - `supplier`: igual, más `limit`, con el límite propio del proveedor (SUP-21). Nulo si el operador no le asignó límite.
+     - `sufficient`: `toReserve` cabe en ambos disponibles.
+     - La tasa aplicada por factura ya viaja en `items[].annualRate` (RN-04); no se repite.
+     - Los saldos salen de la base en cada lectura, en la misma consulta de saldos que usa `GET /credit`. `availableAfter` puede ser negativo **solo en esta proyección** (con `sufficient = false`); el cupo almacenado nunca baja de cero (RN-12).
+     - **Es informativo.** Simular no reserva nada (RN-10) y no rechaza por cupo: dos cotizaciones pueden mostrar el mismo disponible. `POST /confirm` revalida todo y reserva con escritura condicional en su transacción (RN-11, RN-12); si el cupo ya no alcanza responde `INSUFFICIENT_CREDIT`. La solicitud sigue llevando solo `invoiceIds` (RN-19); ningún contrato acepta montos, tasas ni saldos. La interfaz muestra los números tal cual y no calcula el dinero.
+     - Una cotización vencida (`QUOTE_EXPIRED`) deja de mostrarse como confirmable; el campo se recalcula solo mientras está en `QUOTED`.
+  3. **Login por correo.** `POST /auth/login` recibe `email` y `password`; la pantalla no lista cuentas ni depende de `GET /auth/demo-users` (ADR-021 sigue válido para esa ruta, que queda solo en Development y para pruebas).
+     - Un rol: entra directo. Varios (`roles.length > 1`): el token ya es válido con el rol por defecto `SUPPLIER` (ADR-021), la interfaz abre un modal obligatorio para elegir el rol y, si la elección es otro, llama a `POST /auth/switch-role` y reemplaza el token. Si elige el rol ya activo, no llama. El campo `role` de `LoginRequest` queda opcional y la interfaz no lo envía.
+     - **Sin revelar si el correo existe.** Correo inexistente, contraseña incorrecta y usuario inactivo dan el mismo `401 UNAUTHENTICATED`, el mismo cuerpo y el mismo mensaje en pantalla ("Correo o contraseña incorrectos"). El tiempo también es igual: si el usuario no existe, el servidor verifica la contraseña contra un hash ficticio fijo, de modo que se ejecuta el mismo costo de hash. Un correo mal formado da `VALIDATION_ERROR` (no depende de la base). El correo se normaliza (sin espacios en los extremos y sin distinguir mayúsculas). `ROLE_NOT_ASSIGNED` solo puede aparecer después de verificar la credencial.
+     - **Límite de intentos (SEC-EMAIL).** `POST /auth/login` cuenta intentos por IP y por correo normalizado: 5 por minuto cada uno, ventana fija, configurable. El sexto recibe `429 TOO_MANY_ATTEMPTS` con `Retry-After` en segundos, mismo formato de error y `correlationId`. El conteo es igual para correos que no existen. No hay bloqueo permanente de la cuenta (un tercero dejaría fuera al proveedor). Código nuevo `TOO_MANY_ATTEMPTS` en `ErrorCode`, respuesta 429 en la ruta y fila 14 de `docs/api/errors.md`. La IP sale de la conexión (con proxy, solo de la cabecera de reenvío de un proxy configurado como de confianza). El limitador es de ASP.NET Core en memoria; con varias instancias cada una cuenta por separado (riesgo anotado abajo).
+     - **Registros.** Cada fallo se registra con `correlationId`, nunca con la contraseña, y con el correo enmascarado (`p***@demo.test`).
+  4. **Recordar el correo.** Según SEC-EMAIL:
+     - Solo el **correo**, en `sessionStorage`, clave propia **`pp.email`**, separada de `pp.session`. Nunca la contraseña ni el token en esa clave. No se usa `localStorage` ni cookie.
+     - Casilla "Recordar mi correo", **desmarcada** por defecto. Al abrir el login se rellena el campo con `pp.email` si existe.
+     - Se borra al desmarcar la casilla, al enviar el login con la casilla desmarcada y al cerrar sesión salvo que la casilla siga marcada. `logout()` ya limpia `pp.session`, `pp.idem.*` y `pp.quote`; `pp.email` solo se conserva si la casilla está marcada.
+     - El correo va con `autocomplete="username"` y la contraseña con `autocomplete="current-password"`: la contraseña la recuerda, si el usuario quiere, el gestor del navegador, no la aplicación.
+     - 429: mensaje distinto, "Demasiados intentos, espera un momento", con el tiempo de `Retry-After` si la interfaz lo muestra.
+     - No hay cambio de contrato: es una decisión solo de frontend. Su riesgo residual (un XSS lee el correo y el token por igual) lo cubre la CSP de nginx, no esta decisión.
+  5. **Tasa y cupo solo se muestran (decisión del usuario, 2026-12-22).** En el modal de simular y confirmar, la tasa anual por factura (`items[].annualRate`) y el impacto en el cupo (`creditImpact`) se muestran en **solo lectura** y los calcula el backend. No hay control para elegir la tasa ni el pagador: RN-04 fija la tasa por plazo (Anexo A) y hay un solo pagador (P-001). Ningún contrato agrega campos de entrada para ellos. RN-04 no cambia. Elegir pagador queda fuera de esta tarea.
+- **Opciones consideradas.**
+  - Estado visible: (a) que el frontend combine `status`, vencimiento y `eligible`. Descartada: duplica reglas y ya causó la falla de la captura. (b) Agregar un segundo filtro. Descartada: dos parámetros contradictorios. (c) `displayStatus` del backend como único criterio de insignia y filtro. Elegida.
+  - Impacto en el cupo: (a) que el cliente reste del `GET /credit`. Descartada: calcula dinero en el cliente y puede leer saldos viejos. (b) Un `GET /negotiations/{id}/credit-impact` aparte. Descartada: una llamada más sin motivo. (c) Campo en la cotización. Elegida.
+  - Login: (a) lista de cuentas en la pantalla. Descartada: expone correos y no existe fuera de Development. (b) Error si hay varios roles y no se manda `role`. Descartada en ADR-021. (c) Rol por defecto más modal. Elegida.
+  - Recordar correo: `localStorage` o cookie. Descartadas por SEC-EMAIL (persisten en equipos compartidos y revelan quién usó el equipo).
+- **Qué cambia en el backend** (sin código).
+  1. Función de dominio `displayStatus` y su predicado en la consulta de `GET /invoices`; se retira `eligible` del parámetro de consulta (ahora 400). `InvoiceDto` agrega `displayStatus`.
+  2. `creditImpact` en el caso de uso de simular y en la lectura de negociaciones en `QUOTED`, con la consulta de saldos existente. Dos DTO nuevos (`CreditImpact`, `CreditProjection`), uno por archivo.
+  3. Login: hash ficticio fijo para usuarios inexistentes; `AddRateLimiter` en `POST /auth/login` por IP y por correo normalizado; `429` con `Retry-After` y `TOO_MANY_ATTEMPTS` en el manejador de errores; log con correo enmascarado.
+  4. La documentación generada en tiempo de ejecución (RF-11) debe coincidir con `openapi.yaml`.
+  5. Pruebas: (a) INV-007 `NEGOTIATED` y vencida da `displayStatus = NEGOTIATED` y no aparece con `status=PAST_DUE`; (b) paridad del filtro con la función de dominio para los seis valores y paginación (`pageSize=5`); (c) `eligible=true` y `status=AVAILABLE` dan 400; (d) `creditImpact` con y sin límite del proveedor, con cupo insuficiente (`sufficient=false`) y nulo tras confirmar; los vectores del Anexo B no cambian; (e) tras simular dos cotizaciones de 30.000,00 con disponible 40.000,00, confirmar la segunda da `INSUFFICIENT_CREDIT`; (f) mismo cuerpo y estado para correo inexistente y contraseña errónea, y tiempos del mismo orden; (g) el sexto intento seguido da 429 con `Retry-After`, también con correo inexistente; (h) ES-11 y ES-01..ES-12 sin cambios.
+- **Qué cambia en el frontend** (sin código).
+  1. Tipos de `core/api/`: `InvoiceDisplayStatus`, `CreditImpact`, `CreditProjection`; `Invoice.displayStatus`; `Negotiation.creditImpact`.
+  2. Facturas: un solo selector de estado con los seis valores (más "Todas") que se envía como `status`; se quita la casilla "Solo elegibles"; la insignia sale de `displayStatus`. Sin cálculo de elegibilidad ni de vencimiento en el cliente.
+  3. Cotización (paso 2): bloque "Impacto en el cupo" con disponible antes, a reservar y disponible después del pagador y, si hay límite propio, del proveedor; aviso cuando `sufficient = false`, con el botón Confirmar aún permitido porque decide el backend. `aria-live` en el cambio.
+  4. Ingreso: solo correo y contraseña, casilla "Recordar mi correo", modal accesible (foco atrapado, Escape no lo cierra sin elegir) con los roles de `roles`; manejo de 401 y 429 con `correlationId`.
+  5. Sin `Idempotency-Key` en login y switch-role (sin cambio).
+- **Consecuencias.** Cambio **incompatible** en `GET /invoices`: `status` cambia de valores y se retira `eligible`; la colección `docs/requests/`, las pruebas de aceptación y el frontend deben actualizarse. `Negotiation` crece con un campo obligatorio y anulable. Login suma un 429 que el cliente debe manejar. El limitador en memoria no comparte conteo entre instancias; con una sola instancia (la forma de esta solución) es suficiente. // shortcut: sin almacén compartido de intentos ni retardo creciente; agregarlos al escalar a varias instancias. Sin conteos por estado en `meta`. `availableAfter` negativo en la proyección es un caso que la interfaz debe explicar.
+- **Riesgos.** (1) Dos cotizaciones simultáneas muestran el mismo disponible y la segunda confirmación puede fallar: es el comportamiento de RN-10 y RN-11, no un defecto. (2) El límite por IP detrás de un proxy sin configurar cuenta la IP del proxy y puede bloquear a todos; documentarlo en el README del ítem que lo implemente. (3) La paridad entre la función de dominio y el predicado SQL se rompe si solo se cambia uno; la prueba de paridad lo detecta.
+- **Reglas.** RN-08, RN-10, RN-11, RN-12, RN-04, RN-19, ES-11, SUP-21, ADR-021, ADR-022, ADR-023, ADR-012.

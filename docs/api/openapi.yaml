@@ -1,4 +1,4 @@
-openapi: 3.0.3
+﻿openapi: 3.0.3
 info:
   title: ProntoPago API
   version: 1.0.0
@@ -78,9 +78,17 @@ paths:
     post:
       tags: [Publico]
       operationId: login
-      summary: Ingreso de desarrollo (RF-F1)
+      summary: Ingreso por correo y contrasena (RF-F1)
       description: |
-        Solo para desarrollo y evaluacion. Emite un JWT HS256. No lleva Idempotency-Key porque no cambia
+        Solo para desarrollo y evaluacion. La pantalla de ingreso pide solo correo y contrasena: no lista cuentas y no
+        depende de `GET /auth/demo-users` (ADR-024). Con un solo rol el usuario entra directo. Con varios, la respuesta
+        trae `roles` (mas de uno) y el cliente muestra un modal para elegir; la eleccion llama a `POST /auth/switch-role`.
+        Mientras tanto el token emitido ya es valido con el rol por defecto (`SUPPLIER`, el de menor privilegio).
+        Correo desconocido y contrasena incorrecta dan el mismo `UNAUTHENTICATED`, con el mismo cuerpo y sin diferencia
+        medible de tiempo (el servidor verifica un hash ficticio si el correo no existe). El correo se compara sin
+        distinguir mayusculas y sin espacios en los extremos. Limite de intentos: 5 por minuto por IP y 5 por minuto por
+        correo normalizado (ventana fija, configurable); el sexto responde 429 `TOO_MANY_ATTEMPTS` con `Retry-After`.
+        Se cuenta tambien para correos inexistentes. Emite un JWT HS256. No lleva Idempotency-Key porque no cambia
         datos de negocio (SUP-11). Credencial invalida: `UNAUTHENTICATED`, mismo mensaje para correo o
         contrasena incorrectos. Un usuario tiene 1..N roles (ADR-021). El token lleva UN solo rol activo: el de `role`
         si se envia; si no, el unico rol del usuario; si tiene varios, `SUPPLIER` (rol por defecto, el de menor
@@ -112,6 +120,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/RoleNotAssigned'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/auth/switch-role:
@@ -160,7 +170,7 @@ paths:
       operationId: listDemoUsers
       summary: Cuentas de demostracion con sus roles (solo Development)
       description: |
-        Para que la pantalla de ingreso liste las cuentas de la semilla. Sin JWT (SUP-11). Solo existe con
+        Ayuda para pruebas y colecciones de solicitudes. La interfaz ya no depende de esta ruta (ADR-024). Sin JWT (SUP-11). Solo existe con
         `ASPNETCORE_ENVIRONMENT=Development` y `Dev:EnableHooks=true` a la vez; fuera de eso la ruta no existe (404).
         No devuelve contrasenas ni hashes. Orden fijo por correo.
       x-environment: Development
@@ -185,7 +195,9 @@ paths:
       summary: Facturas del proveedor con elegibilidad y motivo (RF-01)
       description: |
         Solo las facturas del proveedor del token. El plazo se calcula con la fecha valor vigente.
-        Paginada (ADR-022). Filtros opcionales `status` y `eligible`, combinables (Y). El filtro se aplica antes de paginar.
+        Paginada (ADR-022). Filtro opcional `status` sobre el estado visible `displayStatus` (ADR-024); se aplica antes de paginar.
+        `totalItems` y `totalPages` cuentan las facturas del mismo filtro. Cada factura tiene un solo `displayStatus`, asi que
+        los filtros no se solapan. Precedencia: NEGOTIATED, RESERVED, BLOCKED, PAST_DUE, ELIGIBLE, NOT_ELIGIBLE.
         Orden fijo: vencimiento ascendente, desempate por id. `meta.valueDate` lleva la fecha valor.
         Sin parametros devuelve la primera pagina de 20. Una pagina mas alla de la ultima da `data` vacio (200), no error.
         Un valor invalido en cualquier parametro da 400 `VALIDATION_ERROR` con el campo en `details`.
@@ -194,17 +206,11 @@ paths:
         - name: status
           in: query
           required: false
-          description: Estado de la factura. Si se omite, todos.
-          schema:
-            $ref: '#/components/schemas/InvoiceStatus'
-        - name: eligible
-          in: query
-          required: false
           description: |
-            `true`: solo elegibles con la fecha valor vigente (RN-08). `false`: solo no elegibles. Si se omite, ambas.
-            Solo acepta `true` o `false` en minusculas.
+            Estado visible (`displayStatus`). Si se omite, todos. `ELIGIBLE` reemplaza al parametro `eligible=true` de ADR-022,
+            que se retira. `AVAILABLE` ya no se acepta aqui (400).
           schema:
-            type: boolean
+            $ref: '#/components/schemas/InvoiceDisplayStatus'
         - name: page
           in: query
           required: false
@@ -837,6 +843,19 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    TooManyAttempts:
+      description: |
+        Demasiados intentos de ingreso (TOO_MANY_ATTEMPTS). Solo en login. Se cuenta por IP y por correo normalizado, exista o no la cuenta.
+        Lleva `Retry-After` (segundos). No bloquea la cuenta de forma permanente (ADR-024).
+      headers:
+        Retry-After:
+          description: Segundos hasta el proximo intento permitido.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     RoleNotAssigned:
       description: El usuario autenticado no tiene el rol pedido (ROLE_NOT_ASSIGNED). Solo en login y switch-role.
       content:
@@ -957,6 +976,7 @@ components:
         - UNAUTHENTICATED
         - FORBIDDEN
         - ROLE_NOT_ASSIGNED
+        - TOO_MANY_ATTEMPTS
         - NOT_FOUND
         - INVOICES_NOT_ELIGIBLE
         - INSUFFICIENT_CREDIT
@@ -1080,7 +1100,7 @@ components:
         roles:
           type: array
           minItems: 1
-          description: Todos los roles del usuario, en el orden SUPPLIER, OPERATOR. Sirve para ofrecer el cambio de rol.
+          description: Todos los roles del usuario, en el orden SUPPLIER, OPERATOR. Con mas de uno, la interfaz muestra el modal de eleccion y llama a switch-role (ADR-024).
           items:
             $ref: '#/components/schemas/Role'
           example: [SUPPLIER, OPERATOR]
@@ -1094,6 +1114,15 @@ components:
     InvoiceStatus:
       type: string
       enum: [AVAILABLE, RESERVED, NEGOTIATED, BLOCKED]
+    InvoiceDisplayStatus:
+      type: string
+      description: |
+        Estado visible que calcula el servidor (ADR-024). Una sola funcion de dominio lo define y el filtro usa el mismo
+        criterio. Precedencia, de mayor a menor: `NEGOTIATED` (status NEGOTIATED), `RESERVED` (status RESERVED, en una
+        negociacion activa), `BLOCKED` (status BLOCKED), `PAST_DUE` (status AVAILABLE y vencimiento anterior a la fecha
+        valor), `ELIGIBLE` (cumple RN-08), `NOT_ELIGIBLE` (AVAILABLE, no vencida y sin cumplir RN-08: plazo fuera de 10 a 120
+        dias o valor menor que 100,00). Una factura negociada o bloqueada nunca sale como `PAST_DUE`.
+      enum: [NEGOTIATED, RESERVED, BLOCKED, PAST_DUE, ELIGIBLE, NOT_ELIGIBLE]
     InvoiceReason:
       type: object
       required: [code, message]
@@ -1104,7 +1133,7 @@ components:
           type: string
     Invoice:
       type: object
-      required: [id, amount, dueDate, status, eligible, ineligibleReasons]
+      required: [id, amount, dueDate, status, displayStatus, eligible, ineligibleReasons]
       properties:
         id:
           type: string
@@ -1116,6 +1145,10 @@ components:
           format: date
         status:
           $ref: '#/components/schemas/InvoiceStatus'
+        displayStatus:
+          allOf:
+            - $ref: '#/components/schemas/InvoiceDisplayStatus'
+          description: Estado principal que muestra la interfaz (ADR-024). El cliente no lo recalcula.
         termDays:
           type: integer
           description: Dias calendario entre la fecha valor vigente y el vencimiento. Puede ser negativo o cero.
@@ -1181,7 +1214,7 @@ components:
           $ref: '#/components/schemas/Money'
     Negotiation:
       type: object
-      required: [id, status, supplierId, valueDate, createdAt, expiresAt, items, totals, disbursementCycle, paymentUnconfirmed]
+      required: [id, status, supplierId, valueDate, createdAt, expiresAt, items, totals, disbursementCycle, paymentUnconfirmed, creditImpact]
       properties:
         id:
           type: string
@@ -1221,6 +1254,53 @@ components:
         paymentUnconfirmed:
           type: boolean
           description: Verdadero si el ultimo ciclo termino con resultado de pago desconocido (SUP-13).
+        creditImpact:
+          allOf:
+            - $ref: '#/components/schemas/CreditImpact'
+          nullable: true
+          description: Solo con status QUOTED (simular y GET de la negociacion). Nulo en cualquier otro estado (ADR-024).
+    CreditImpact:
+      type: object
+      description: |
+        Proyeccion informativa del cupo si se confirmara esta cotizacion, calculada por el servidor desde la base en cada
+        lectura. No reserva nada (RN-10) y no garantiza la confirmacion: confirmar revalida dentro de su transaccion (RN-11).
+        El cliente no envia ni calcula montos, tasas ni saldos (RN-19).
+      required: [asOf, toReserve, payer, supplier, sufficient]
+      properties:
+        asOf:
+          type: string
+          format: date-time
+          description: Instante de lectura de los saldos.
+        toReserve:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Suma del valor de las facturas (no del neto), igual que RN-12 y totals.amount.
+        payer:
+          $ref: '#/components/schemas/CreditProjection'
+        supplier:
+          allOf:
+            - $ref: '#/components/schemas/CreditProjection'
+          nullable: true
+          description: Limite propio del proveedor (SUP-21). Nulo si el operador no le asigno limite.
+        sufficient:
+          type: boolean
+          description: Verdadero si toReserve cabe en el disponible del pagador y en el del proveedor (si tiene limite).
+    CreditProjection:
+      type: object
+      required: [availableBefore, availableAfter]
+      properties:
+        limit:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Presente solo en la proyeccion del proveedor.
+        availableBefore:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: limite - reservado - utilizado al instante asOf.
+        availableAfter:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: availableBefore - toReserve. Puede ser negativo solo en esta proyeccion (sufficient=false); el cupo almacenado nunca baja de cero (RN-12).
     NegotiationDetail:
       allOf:
         - $ref: '#/components/schemas/Negotiation'

@@ -1,18 +1,27 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
+import { LoginResponse } from '../../../../core/api/models';
 import { AuthService } from '../../../../core/auth/auth.service';
-import { Icon } from '../../../../shared/components/icon/icon';
+import { RememberedEmailStore } from '../../../../core/auth/remembered-email.store';
+import { DialogService } from '../../../../core/ui/dialog.service';
 import { ErrorAlert } from '../../../../shared/components/error-alert/error-alert';
+import { Icon } from '../../../../shared/components/icon/icon';
+import { ThemeToggle } from '../../../../shared/components/theme-toggle/theme-toggle';
 import { LoginCredentials, LoginForm } from '../../components/login-form/login-form';
-import { DemoUsersService } from '../../services/demo-users';
 
-/** Ingreso de desarrollo con un usuario de cada rol (RF-F1). Las contraseñas no se guardan en el código. */
+/** Mensaje único para correo inexistente, clave errónea y usuario inactivo: no revela si el correo existe (ADR-024). */
+export const BAD_CREDENTIALS = 'Correo o contraseña incorrectos.';
+export const TOO_MANY = 'Demasiados intentos, espera un momento.';
+
+/**
+ * Ingreso por correo y contraseña (RF-F1). Sin lista de cuentas. Con varios roles abre una ventana para elegir
+ * (DialogService) y, si la elección es otra que la del token, llama a switch-role (ADR-024).
+ */
 @Component({
   selector: 'app-login',
-  imports: [LoginForm, ErrorAlert, Icon],
+  imports: [LoginForm, ErrorAlert, Icon, ThemeToggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.html',
   styleUrl: './login.css',
@@ -20,26 +29,85 @@ import { DemoUsersService } from '../../services/demo-users';
 export class Login {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly emails = inject(RememberedEmailStore);
+  private readonly dialogs = inject(DialogService);
+  private timer: ReturnType<typeof setInterval> | null = null;
 
-  // Cuentas de /auth/demo-users; si la API no las da (fuera de Development), la lista fija (ADR-021).
-  readonly users = toSignal(inject(DemoUsersService).list(), { initialValue: null });
+  readonly savedEmail = this.emails.get();
   readonly loading = signal(false);
   readonly error = signal<DisplayError | null>(null);
+  /** Segundos de espera tras un 429 (de Retry-After). Solo sirve para deshabilitar el botón; el backend decide. */
+  readonly waitSeconds = signal(0);
 
-  submit({ email, password, role }: LoginCredentials): void {
-    // Solo una cuenta con varios roles envia el rol elegido (ADR-021).
-    const multi = (this.users()?.find((u) => u.email === email)?.roles.length ?? 0) > 1;
-    if (this.loading()) return;
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopTimer());
+  }
+
+  /** Desmarcar la casilla borra el correo guardado al instante. */
+  onRemember(checked: boolean): void {
+    if (!checked) this.emails.clear();
+  }
+
+  submit({ email, password, remember }: LoginCredentials): void {
+    if (this.loading() || this.waitSeconds() > 0) return;
     this.loading.set(true);
     this.error.set(null);
-    this.auth.login(email, password, multi ? role : undefined).subscribe({
+    this.auth.login(email, password).subscribe({
       next: (r) => {
-        void this.router.navigateByUrl(this.auth.homeFor(r.activeRole));
+        if (remember) this.emails.set(email);
+        else this.emails.clear();
+        void this.finish(r);
       },
       error: (err: unknown) => {
         this.loading.set(false);
-        this.error.set(toDisplayError(err));
+        this.error.set(this.present(toDisplayError(err)));
       },
     });
+  }
+
+  /** Un rol: entra directo. Varios: ventana obligatoria; si elige otro, switch-role (ADR-024). */
+  private async finish(r: LoginResponse): Promise<void> {
+    let role = r.activeRole;
+    if (r.roles.length > 1) {
+      const chosen = await this.dialogs.chooseRole(r.roles, r.activeRole);
+      if (chosen !== r.activeRole) {
+        try {
+          const switched = await new Promise<LoginResponse>((resolve, reject) =>
+            this.auth.switchRole(chosen).subscribe({ next: resolve, error: reject }),
+          );
+          role = switched.activeRole;
+        } catch (err: unknown) {
+          // El token por defecto sigue siendo válido: se entra con ese rol y se avisa.
+          this.dialogs.error(toDisplayError(err));
+        }
+      }
+    }
+    this.loading.set(false);
+    void this.router.navigateByUrl(this.auth.homeFor(role));
+  }
+
+  private present(e: DisplayError): DisplayError {
+    if (e.code === 'UNAUTHENTICATED') return { ...e, message: BAD_CREDENTIALS };
+    if (e.code === 'TOO_MANY_ATTEMPTS') {
+      this.startWait(e.retryAfterSeconds ?? 0);
+      const wait = e.retryAfterSeconds ? ` Reintente en ${e.retryAfterSeconds} s.` : '';
+      return { ...e, message: TOO_MANY + wait };
+    }
+    return e;
+  }
+
+  private startWait(seconds: number): void {
+    this.stopTimer();
+    this.waitSeconds.set(seconds);
+    if (seconds <= 0) return;
+    this.timer = setInterval(() => {
+      this.waitSeconds.update((s) => Math.max(0, s - 1));
+      if (this.waitSeconds() === 0) this.stopTimer();
+    }, 1000);
+  }
+
+  private stopTimer(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
   }
 }

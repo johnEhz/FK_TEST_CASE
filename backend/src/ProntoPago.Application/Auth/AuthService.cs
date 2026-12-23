@@ -7,15 +7,26 @@ namespace ProntoPago.Application.Auth;
 
 /// <summary>Login y cambio de rol (ADR-021). El token lleva un solo rol activo.</summary>
 public sealed class AuthService(
-    IUserStore users, IPasswordHasher hasher, ITokenIssuer tokens, ICorrelationContext correlation, ILogger<AuthService> logger)
+    IUserStore users, IPasswordHasher hasher, ITokenIssuer tokens, ILoginRateLimiter limiter, ICorrelationContext correlation,
+    ILogger<AuthService> logger)
 {
-    public async Task<LoginResult> LoginAsync(string email, string password, string? role, CancellationToken ct)
+    public async Task<LoginResult> LoginAsync(string email, string password, string? role, string? clientIp, CancellationToken ct)
     {
-        var user = await users.FindByEmailAsync(email.Trim().ToLowerInvariant(), ct);
-        // Se verifica siempre, tambien sin usuario, para igualar tiempos (ADR-012 punto 9).
+        var normalized = email.Trim().ToLowerInvariant();
+        // ADR-024: el intento se cuenta antes de mirar la base, exista o no el correo.
+        if (limiter.Hit(clientIp ?? "unknown", normalized) is { } retryAfter)
+        {
+            logger.LogWarning("Login limitado para {Email}, correlationId {CorrelationId}", MaskEmail(normalized), correlation.Id);
+            throw new ProntoPagoException(ErrorCode.TooManyAttempts, "Demasiados intentos. Espere antes de reintentar.",
+                retryAfterSeconds: retryAfter);
+        }
+
+        var user = await users.FindByEmailAsync(normalized, ct);
+        // Se verifica siempre, tambien sin usuario (contra un hash ficticio), para igualar mensaje y tiempo (ADR-012 punto 9, ADR-024).
         var ok = hasher.Verify(password, user?.PasswordHash);
         if (user is null || !ok)
         {
+            logger.LogWarning("Login fallido para {Email}, correlationId {CorrelationId}", MaskEmail(normalized), correlation.Id);
             throw new ProntoPagoException(ErrorCode.Unauthenticated, "Credenciales inválidas.");
         }
 
@@ -38,6 +49,13 @@ public sealed class AuthService(
 
     public async Task<IReadOnlyList<DemoUser>> ListDemoUsersAsync(CancellationToken ct) =>
         (await users.ListAsync(ct)).Select(u => new DemoUser(u.Email, u.DisplayName, u.Roles, u.SupplierId)).ToList();
+
+    /// <summary>p***@demo.test: primer caracter y dominio. Los registros nunca llevan el correo completo ni la contraseña.</summary>
+    public static string MaskEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        return at < 1 ? "***" : $"{email[0]}***{email[at..]}";
+    }
 
     private static string DefaultRole(UserRecord user) =>
         user.Roles.Count == 1 ? user.Roles[0] : Roles.Supplier; // el de menor privilegio (ADR-021 punto 3)

@@ -10,9 +10,13 @@ export function statusTone(status: string): SelectTone {
       return 'info';
     case 'DISBURSED':
     case 'AVAILABLE':
+    case 'ELIGIBLE':
       return 'ok';
+    case 'NOT_ELIGIBLE':
+      return 'warn';
     case 'DISBURSEMENT_FAILED':
     case 'BLOCKED':
+    case 'PAST_DUE':
       return 'err';
     default:
       return 'muted';

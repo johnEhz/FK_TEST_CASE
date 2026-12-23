@@ -1,0 +1,8 @@
+# UX-BE (pp-backend-engineer)
+
+- Herramienta/modelo: Kiro Crew worker, modelo automatico.
+- Prompt recibido (anonimizado): tarea UX-BE del Conductor. En la rama feature/backend-ux (desde docs/ux-arch, e22d6fe) implementar ADR-024: (1) Invoice.displayStatus calculado en el dominio, filtro `status` en la base, retirar `eligible` (400) y prueba de paridad; (2) `creditImpact` en la negociacion QUOTED, calculado en el servidor; (3) login por correo con mismo mensaje y tiempo para correo inexistente, y 429 TOO_MANY_ATTEMPTS con Retry-After (5 por minuto por IP y por correo, TimeProvider inyectado). Memoria limitada: un paso pesado a la vez.
+- Objetivo y contexto: la insignia de la factura mezclaba estado y elegibilidad; el proveedor no veia el impacto en el cupo antes de confirmar; el login no debia revelar si un correo existe.
+- Resultado: `InvoiceDisplay.Compute` (dominio) y el mismo predicado en `EfInvoiceStore`; `CreditImpactService` y DTO `creditImpact`; `InMemoryLoginRateLimiter` (ventana fija, atajo anotado) y `ProntoPagoException.RetryAfterSeconds`; hash ficticio del hasher creado al construir. `EmailAddress` en `LoginRequest`. Tres commits.
+- Verificacion: `dotnet build backend/ProntoPago.sln` 0 advertencias. Unit 120/120. Integracion filtrada (facturas, negociaciones, auth, contrato, creditos) 147/147. Aceptacion (de QA, sin tocar): 81 ok, 2 omitidas, 2 fallan por el contrato nuevo (`InvoiceListScenarioTests.ReservedInvoice_...` y `EligibleFilter_MatchesRn08_...` usan `eligible` o `status=AVAILABLE`). No se corrio la suite completa de integracion ni el contenedor Docker.
+- Decision del candidato:

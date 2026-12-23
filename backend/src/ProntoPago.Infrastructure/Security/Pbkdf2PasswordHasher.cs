@@ -12,13 +12,14 @@ public sealed class Pbkdf2PasswordHasher(IOptions<PasswordHashOptions> options) 
     private const int SaltBytes = 16;
     private const int HashBytes = 32;
 
-    private readonly Lazy<string> _dummy = new(() => Create("dummy-password-for-timing", options.Value.Iterations));
+    // Hash ficticio fijo, creado al construir el servicio: el primer login de un correo inexistente no paga el costo extra (ADR-024).
+    private readonly string _dummy = Create("dummy-password-for-timing", options.Value.Iterations);
 
     public string Hash(string password) => Create(password, options.Value.Iterations);
 
     public bool Verify(string password, string? hash)
     {
-        var effective = hash ?? _dummy.Value;
+        var effective = hash ?? _dummy;
         var parts = effective.Split('$');
         if (parts.Length != 4 || parts[0] != Prefix || !int.TryParse(parts[1], out var iterations) || iterations < 1)
         {

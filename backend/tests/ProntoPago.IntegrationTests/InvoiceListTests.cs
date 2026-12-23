@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace ProntoPago.IntegrationTests;
 
-/// <summary>ADR-022: GET /invoices con status, eligible, page y pageSize. Semilla S-001: 11 facturas, 7 elegibles; valor 2026-03-02.</summary>
+/// <summary>ADR-022 y ADR-024: GET /invoices con status (estado visible), page y pageSize. Semilla S-001: 11 facturas, 7 elegibles; valor 2026-03-02.</summary>
 public sealed class InvoiceListTests : IDisposable
 {
     // Orden por vencimiento y luego id (S-001).
@@ -37,14 +37,12 @@ public sealed class InvoiceListTests : IDisposable
     }
 
     [Theory]
-    [InlineData("status=AVAILABLE", 9)]
+    [InlineData("status=ELIGIBLE", 7)]
+    [InlineData("status=NOT_ELIGIBLE", 2)] // INV-005 (plazo 4) e INV-006 (plazo 212)
     [InlineData("status=NEGOTIATED", 1)]
     [InlineData("status=BLOCKED", 1)]
     [InlineData("status=RESERVED", 0)]
-    [InlineData("eligible=true", 7)]
-    [InlineData("eligible=false", 4)]
-    [InlineData("status=AVAILABLE&eligible=false", 2)] // INV-005 y INV-006
-    [InlineData("status=BLOCKED&eligible=true", 0)]
+    [InlineData("status=PAST_DUE", 0)]
     public async Task List_Filters_CountOnlyMatchingRows(string query, int expected)
     {
         var (status, body) = await Get(await _app.ClientAsync("proveedor1@demo.test"), "?" + query);
@@ -56,17 +54,23 @@ public sealed class InvoiceListTests : IDisposable
     }
 
     [Fact]
-    public async Task List_EligibleFilter_AgreesWithEligibleFlagOfEachItem()
+    public async Task List_EligibleFilter_AgreesWithEligibleFlagAndDisplayStatusOfEachItem()
     {
         var client = await _app.ClientAsync("proveedor1@demo.test");
 
-        var (_, yes) = await Get(client, "?eligible=true");
-        var (_, no) = await Get(client, "?eligible=false");
+        var (_, yes) = await Get(client, "?status=ELIGIBLE");
+        var (_, no) = await Get(client, "?status=NOT_ELIGIBLE&pageSize=100");
+        var (_, rest) = await Get(client, "?status=NEGOTIATED");
 
-        Assert.All(yes.GetProperty("data").EnumerateArray(), i => Assert.True(i.GetProperty("eligible").GetBoolean()));
+        Assert.All(yes.GetProperty("data").EnumerateArray(), i =>
+        {
+            Assert.True(i.GetProperty("eligible").GetBoolean());
+            Assert.Equal("ELIGIBLE", i.GetProperty("displayStatus").GetString());
+        });
         Assert.All(no.GetProperty("data").EnumerateArray(), i => Assert.False(i.GetProperty("eligible").GetBoolean()));
         Assert.Equal(["INV-004", "INV-002", "INV-003", "INV-012", "INV-001", "INV-008", "INV-009"], Ids(yes));
-        Assert.Equal(AllOrdered.Order(), Ids(yes).Concat(Ids(no)).Order());
+        Assert.Equal(["INV-005", "INV-006"], Ids(no));
+        Assert.Equal(["INV-007"], Ids(rest));
     }
 
     [Fact]
@@ -91,7 +95,7 @@ public sealed class InvoiceListTests : IDisposable
     [Fact]
     public async Task List_FilterIsAppliedBeforePaging()
     {
-        var (_, body) = await Get(await _app.ClientAsync("proveedor1@demo.test"), "?eligible=true&pageSize=3&page=2");
+        var (_, body) = await Get(await _app.ClientAsync("proveedor1@demo.test"), "?status=ELIGIBLE&pageSize=3&page=2");
 
         Assert.Equal(["INV-012", "INV-001", "INV-008"], Ids(body));
         Assert.Equal((2, 3, 7, 3), (Meta(body, "page"), Meta(body, "pageSize"), Meta(body, "totalItems"), Meta(body, "totalPages")));
@@ -116,9 +120,12 @@ public sealed class InvoiceListTests : IDisposable
     [InlineData("pageSize=x", "pageSize")]
     [InlineData("status=X", "status")]
     [InlineData("status=available", "status")]
+    [InlineData("status=AVAILABLE", "status")] // ya no es un estado visible (ADR-024)
+    [InlineData("status=eligible", "status")]
+    [InlineData("eligible=true", "eligible")] // retirado (ADR-024)
+    [InlineData("eligible=false", "eligible")]
     [InlineData("eligible=si", "eligible")]
-    [InlineData("eligible=True", "eligible")]
-    [InlineData("eligible=1", "eligible")]
+    [InlineData("status=PAST_DUE&eligible=true", "eligible")]
     public async Task List_InvalidParameter_Returns400WithFieldName(string query, string field)
     {
         var (status, body) = await Get(await _app.ClientAsync("proveedor1@demo.test"), "?" + query);
@@ -141,9 +148,8 @@ public sealed class InvoiceListTests : IDisposable
 
     [Theory]
     [InlineData("")]
-    [InlineData("?status=AVAILABLE")]
-    [InlineData("?eligible=true")]
-    [InlineData("?eligible=false&pageSize=100")]
+    [InlineData("?status=ELIGIBLE")]
+    [InlineData("?status=NOT_ELIGIBLE&pageSize=100")]
     public async Task List_AnyFilter_NeverShowsAnotherSuppliersInvoices(string query)
     {
         var (_, other) = await Get(await _app.ClientAsync("proveedor2@demo.test"), query);
@@ -172,7 +178,8 @@ public sealed class InvoiceListTests : IDisposable
         var client = await app.ClientAsync("proveedor1@demo.test");
 
         var (_, all) = await Get(client, "");
-        var (_, eligible) = await Get(client, "?eligible=true");
+        var (_, eligible) = await Get(client, "?status=ELIGIBLE");
+        var (_, pastDue) = await Get(client, "?status=PAST_DUE");
         var items = all.GetProperty("data").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetString()!);
 
         Assert.Equal("2026-03-13", all.GetProperty("meta").GetProperty("valueDate").GetString());
@@ -185,6 +192,8 @@ public sealed class InvoiceListTests : IDisposable
             Assert.Contains(items[id].GetProperty("termDays").GetInt32(), new[] { -1, -7 });
         }
 
+        Assert.Equal(["INV-005", "INV-004"], Ids(pastDue)); // por vencimiento
+        Assert.All(pastDue.GetProperty("data").EnumerateArray(), i => Assert.Equal("PAST_DUE", i.GetProperty("displayStatus").GetString()));
         Assert.DoesNotContain("INV-004", Ids(eligible));
         Assert.DoesNotContain("INV-005", Ids(eligible));
         Assert.Equal(["INV-002", "INV-003", "INV-012", "INV-001", "INV-008", "INV-009"], Ids(eligible));

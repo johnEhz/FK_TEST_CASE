@@ -16,6 +16,11 @@ public sealed class EfCreditStore(AppDbContext db) : ICreditStore
             .Select(s => new SupplierCreditData(s.Id, s.Name, s.LimitCents == null ? null : s.LimitCents / 100m, s.ReservedCents / 100m, s.UsedCents / 100m))
             .ToListAsync(ct);
 
+    public async Task<SupplierCreditData?> GetSupplierAsync(string supplierId, CancellationToken ct) =>
+        await db.Suppliers.AsNoTracking().Where(s => s.Id == supplierId)
+            .Select(s => new SupplierCreditData(s.Id, s.Name, s.LimitCents == null ? null : s.LimitCents / 100m, s.ReservedCents / 100m, s.UsedCents / 100m))
+            .SingleOrDefaultAsync(ct);
+
     public async Task<SupplierCreditData?> SetSupplierLimitAsync(
         string supplierId, decimal? limit, string actor, DateTimeOffset now, string correlationId, CancellationToken ct)
     {

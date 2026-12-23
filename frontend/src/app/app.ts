@@ -8,11 +8,13 @@ import { Role } from './core/api/models';
 import { AuthService } from './core/auth/auth.service';
 import { RoleSwitcher } from './shared/components/role-switcher/role-switcher';
 import { Icon } from './shared/components/icon/icon';
+import { ThemeToggle } from './shared/components/theme-toggle/theme-toggle';
+import { ThemeService } from './core/ui/theme.service';
 import { RouteTitlePipe } from './shared/pipes/route-title-pipe';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, RouteTitlePipe, RoleSwitcher],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, RouteTitlePipe, RoleSwitcher, ThemeToggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -44,6 +46,8 @@ export class App {
   }
 
   constructor() {
+    // Crea el servicio al arrancar: aplica el tema guardado (o el del sistema) también en el login.
+    inject(ThemeService);
     this.router.events
       .pipe(
         filter((e) => e instanceof NavigationEnd),

@@ -1,4 +1,4 @@
-# Contratos de la API: cómo leerlos
+﻿# Contratos de la API: cómo leerlos
 
 - Ítem: P2-ARCH. Borrador para la puerta G2. Tras la aprobación, los contratos se congelan: un cambio es un ítem de cambio aprobado por Conductor y por el usuario.
 - Archivos: `openapi.yaml` (OpenAPI 3.0.3, fuente única), `errors.md` (códigos y formato de error), este archivo (convenciones, ejemplos y reproducción de escenarios).
@@ -168,7 +168,7 @@ Lista paginada (`GET /api/v1/negotiations?page=1&pageSize=20`):
 }
 ```
 
-Lista paginada de facturas (`GET /api/v1/invoices?status=&eligible=&page=&pageSize=`, ADR-022): `{ "data": [ <Invoice>, ... ], "meta": { "correlationId": "...", "page": 1, "pageSize": 20, "totalItems": 13, "totalPages": 1, "valueDate": "2026-03-02" } }`.
+Lista paginada de facturas (`GET /api/v1/invoices?status=&page=&pageSize=`, ADR-022 y ADR-024; `status` recibe `displayStatus`): `{ "data": [ <Invoice>, ... ], "meta": { "correlationId": "...", "page": 1, "pageSize": 20, "totalItems": 13, "totalPages": 1, "valueDate": "2026-03-02" } }`.
 
 Repetición idempotente (RN-18): el cuerpo guardado es el sobre completo y se devuelve igual, con `Idempotent-Replayed: true`. Su `meta.correlationId` es el de la solicitud original.
 
@@ -247,3 +247,16 @@ Esperado: un `200 ` y un `409 INSUFFICIENT_CREDIT`. `GET /credit` como operador:
 - Que `GET /openapi/v1.json` de la API en Development coincide con `openapi.yaml` (rutas, métodos, esquemas, códigos). Las rutas `/dev` no aparecen fuera de Development.
 - Que ningún esquema de solicitud acepta montos, tasas, estados, rol ni proveedor (la excepción única es `limit` en RF-X1).
 - Que cada código de `errors.md` tiene una prueba y que un id ajeno responde idéntico a uno inexistente.
+
+## 5. Estado visible, impacto en el cupo y login (ADR-024)
+
+- `Invoice.displayStatus`: `NEGOTIATED`, `RESERVED`, `BLOCKED`, `PAST_DUE`, `ELIGIBLE` o `NOT_ELIGIBLE` (precedencia en ese orden). Lo calcula el servidor; el cliente no lo recalcula. `GET /invoices?status=PAST_DUE` no devuelve negociadas ni bloqueadas. El parámetro `eligible` se retiró.
+- `Negotiation.creditImpact` (solo en `QUOTED`; en `simulate` y `GET /negotiations/{id}`). Es informativo; `confirm` revalida (RN-11). La tasa y el cupo se muestran en solo lectura: no se eligen.
+- Login: `POST /auth/login` con `email` y `password`. Si `roles` trae más de uno, el cliente muestra un modal y llama a `POST /auth/switch-role`. Más de 5 intentos por minuto dan `429 TOO_MANY_ATTEMPTS` con `Retry-After`.
+
+```json
+{ "creditImpact": { "asOf": "2026-03-02T10:00:00-05:00", "toReserve": "12500.00",
+  "payer": { "availableBefore": "50000.00", "availableAfter": "37500.00" },
+  "supplier": { "limit": "20000.00", "availableBefore": "20000.00", "availableAfter": "7500.00" },
+  "sufficient": true } }
+```n

@@ -10,6 +10,12 @@
     <app-items-table class="quote-items" [items]="q.items" [totals]="q.totals" [showTotals]="false" />
     <app-quote-totals class="quote-totals" [totals]="q.totals" />
 
+    @if (q.creditImpact; as impact) {
+      @if (!confirmed() && !expired()) {
+        <app-credit-impact class="quote-impact" [impact]="impact" />
+      }
+    }
+
     <app-quote-actions class="quote-actions" [quoteId]="q.id" [confirmed]="confirmed()"
                        [invalid]="expired() || mustResimulate()" [confirming]="confirming()"
                        (confirm)="confirm()" (resimulate)="resimulate()" (finish)="finish()" />

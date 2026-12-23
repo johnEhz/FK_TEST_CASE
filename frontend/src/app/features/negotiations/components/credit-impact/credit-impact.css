@@ -1,0 +1,9 @@
+:host { display: block; }
+.impact { margin-bottom: 0; }
+table { min-width: 0; }
+th, td { padding: 10px 12px; }
+tbody th { font-weight: 700; }
+.note { margin: 8px 0 0; font-size: var(--fs-sm); }
+@media (max-width: 480px) {
+  th, td { padding: 8px 6px; font-size: var(--fs-sm); }
+}

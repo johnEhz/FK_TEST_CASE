@@ -15,10 +15,9 @@ export function enumParam<T extends string>(map: ParamMap, name: string, allowed
 }
 
 /** Parámetros de ruta de una lista: omite lo que está por defecto, para URLs limpias. */
-export function listQuery(state: { status: string | null; page: number; pageSize: number; eligibleOnly?: boolean }, defaultSize: number) {
+export function listQuery(state: { status: string | null; page: number; pageSize: number }, defaultSize: number) {
   return {
     status: state.status || null,
-    eligible: state.eligibleOnly ? 'true' : null,
     page: state.page > 1 ? state.page : null,
     pageSize: state.pageSize !== defaultSize ? state.pageSize : null,
   };

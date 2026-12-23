@@ -1,23 +1,25 @@
 <ul class="inv-list" aria-label="Facturas del proveedor">
   @for (inv of invoices(); track inv.id) {
-    <li class="inv-row" [class.row-disabled]="!inv.eligible" [class.row-selected]="isSelected(inv.id)">
+    <li class="inv-row" [class.row-disabled]="inv.displayStatus !== 'ELIGIBLE'" [class.row-selected]="isSelected(inv.id)">
       <span class="inv-check">
         <input type="checkbox" [id]="'sel-' + inv.id"
                [checked]="isSelected(inv.id)"
-               [disabled]="!inv.eligible || (limitReached() && !isSelected(inv.id))"
-               [attr.aria-describedby]="inv.eligible ? null : 'why-' + inv.id"
+               [disabled]="inv.displayStatus !== 'ELIGIBLE' || (limitReached() && !isSelected(inv.id))"
+               [attr.aria-describedby]="showReasons(inv) ? 'why-' + inv.id : null"
                (change)="toggled.emit(inv.id)" />
         <label class="visually-hidden" [for]="'sel-' + inv.id">Seleccionar {{ inv.id }}</label>
       </span>
       <span class="inv-id">
         <strong>{{ inv.id }}</strong>
-        <span class="muted small">{{ inv.status | invoiceStatus }}</span>
+        @if (inv.status !== inv.displayStatus) {
+          <span class="muted small">{{ inv.status | invoiceStatus }}</span>
+        }
       </span>
       <span class="inv-state">
         @if (inv | invoiceBadge; as b) {
           <span class="pill" [attr.data-tone]="b.tone">{{ b.label }}</span>
         }
-        @if (!inv.eligible && inv.ineligibleReasons.length > 0) {
+        @if (showReasons(inv)) {
           <app-tooltip [tipId]="'why-' + inv.id" label="Ver motivos de la factura {{ inv.id }}">
             <ul class="reasons">
               @for (r of inv.ineligibleReasons; track r.code) {

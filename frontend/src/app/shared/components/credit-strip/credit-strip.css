@@ -3,7 +3,7 @@
 .strip {
   position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 28px;
   color: #fff; border-radius: 22px; box-shadow: 0 14px 30px rgba(11, 61, 46, 0.28);
-  background: radial-gradient(circle at 88% 8%, rgba(18, 162, 122, 0.75), transparent 45%), linear-gradient(135deg, #0b3d2e, #0e5a43 70%);
+  background: radial-gradient(circle at 88% 8%, rgba(18, 162, 122, 0.35), transparent 45%), linear-gradient(135deg, var(--band-1), var(--band-2) 70%);
 }
 .strip::after {
   content: ''; position: absolute; right: -60px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%;
@@ -19,7 +19,7 @@
 .seg.free { background: transparent; }
 .strip-legend { margin: 8px 0 0; font-size: 0.85rem; color: #fff; font-variant-numeric: tabular-nums; }
 .strip-action { position: relative; z-index: 1; }
-.strip-action .btn-primary { background: #fff; border-color: #fff; color: var(--deep); }
+.strip-action .btn-primary { background: #fff; border-color: #fff; color: var(--ink-deep); }
 .strip-action .btn-primary:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary-soft); }
 .mobile-bar { display: none; }
 
@@ -30,7 +30,7 @@
   .mobile-bar {
     position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 24; display: flex; align-items: center;
     justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--card);
-    border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 8px 24px rgba(11, 61, 46, 0.18);
+    border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-pop);
   }
   .mobile-count { font-weight: 700; }
 }
