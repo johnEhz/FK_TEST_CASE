@@ -18,6 +18,8 @@ let nextId = 0;
     '(mouseleave)': 'close()',
     '[class.is-open]': 'open()',
     '[class.overlay]': "placement() === 'overlay'",
+    '[class.up]': 'flipUp()',
+    '[style.--tip-room.px]': 'room()',
     '(document:click)': 'onDocumentClick($event)',
   },
 })
@@ -35,12 +37,23 @@ export class Tooltip {
    */
   readonly placement = input<'inline' | 'overlay'>('inline');
 
+  /**
+   * Solo en `overlay`: selector del ancestro cuyo borde derecho limita el ancho del panel (p. ej. la celda de estado,
+   * para no tapar la columna de vencimiento). Sin valor, solo limita la ventana.
+   */
+  readonly boundary = input('');
+
   readonly open = signal(false);
+  /** Overlay: abre hacia arriba cuando abajo no cabe (ultima fila visible). */
+  readonly flipUp = signal(false);
+  /** Overlay: ancho maximo disponible en px (0 = sin limite propio). */
+  readonly room = signal(0);
   /** true cuando ya hubo un clic con el panel abierto: el siguiente clic lo cierra. Mouseleave, blur y Escape tambien lo cierran. */
   private closesOnNextClick = false;
 
   show(): void {
     if (this.open()) return;
+    this.measure();
     this.open.set(true);
   }
 
@@ -62,6 +75,20 @@ export class Tooltip {
     } else {
       this.close();
     }
+  }
+
+  /** Overlay: decide hacia donde abre y cuanto ancho tiene. Solo lee medidas del DOM. */
+  private measure(): void {
+    if (this.placement() !== 'overlay') return;
+    const rect = this.host.nativeElement.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const vw = window.innerWidth || document.documentElement.clientWidth;
+    this.flipUp.set(vh - rect.bottom < 140 && rect.top > 140);
+    let right = vw - 12;
+    const sel = this.boundary();
+    const limit = sel ? this.host.nativeElement.closest(sel) : null;
+    if (limit) right = Math.min(right, limit.getBoundingClientRect().right);
+    this.room.set(Math.max(140, Math.floor(right - rect.left)));
   }
 
   onDocumentClick(ev: Event): void {
