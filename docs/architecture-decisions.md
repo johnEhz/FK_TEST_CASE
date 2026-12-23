@@ -626,7 +626,7 @@
 
 ## ADR-027. Resumen de la selección de facturas (panel lateral y modal Simular)
 
-- **Estado.** Pedido del usuario (2026-12-22, vía Conductor). Contrato nuevo, solo de lectura. Complementa ADR-022 y ADR-024. (ADR-026 ya lo usa "Rutas del frontend por rol", por eso este es el 027.)
+- **Estado.** Pedido del usuario (2026-12-22, vía Conductor). Contrato nuevo, solo de lectura. Complementa ADR-022 y ADR-024. **Ruta y error de `ids` reemplazados por ADR-028** (ahora es `POST` con cuerpo). (ADR-026 ya lo usa "Rutas del frontend por rol", por eso este es el 027.)
 - **Contexto.** El panel lateral de facturas elegidas y el modal "¿Simular?" muestran el total, el rango de plazos y el efecto en el cupo antes de simular. El cliente no puede calcular montos (RN-19), y la lista paginada de `GET /invoices` no trae las facturas elegidas de otras páginas. Hace falta una lectura que reciba ids y devuelva lo que calcula el servidor.
 - **Decisión.**
   1. **Ruta:** `GET /api/v1/invoices/selection-summary?ids=INV-012,INV-009`. Solo rol `SUPPLIER` (el operador no tiene facturas propias: `FORBIDDEN`). JWT obligatorio.
@@ -669,3 +669,39 @@
   - Los ids van en la URL y pueden quedar en logs de acceso. Son identificadores de negocio sin datos personales. // shortcut: sin ofuscación; si un id pasara a ser sensible, pasar a POST con una clave de lectura.
 - **Riesgos.** (1) Un cliente que no codifique la coma da 400, no 404. (2) El motivo de `eligible` y el de `GET /invoices` pueden separarse: ambos usan el mismo predicado de dominio, y una prueba compara sus resultados. (3) El tope de 50 ids debe estar también en el frontend para no ofrecer lo que la API rechaza, pero la API decide.
 - **Reglas.** RN-01, RN-03, RN-08, RN-09, RN-10, RN-11, RN-12, RN-18, RN-19, ES-11, ADR-003, ADR-020, ADR-022, ADR-023, ADR-024.
+
+## ADR-028. Resumen de la selección por POST y faltante de cupo en `creditImpact`
+
+- **Estado.** Pedido del usuario (2026-12-23, vía Conductor), contrato aprobado. **Reemplaza** los puntos 1 (ruta) y 5 (error de `ids`) de ADR-027 y amplía el esquema `CreditImpact` de ADR-024. El resto de ADR-027 sigue vigente.
+- **Contexto.** (1) `GET /invoices/selection-summary?ids=...` pone los ids en la URL. La URL crece con los ids, los ids quedan en logs de acceso, proxies e historial del navegador, y no escala si cambia el tope. (2) Con cupo insuficiente, `availableAfter` salía negativo y el cliente tenía que restar para saber cuánto falta. Restar es calcular dinero en el cliente (RN-19, RN-01).
+- **Decisión.**
+  1. **Ruta:** `POST /api/v1/invoices/selection-summary`, cuerpo `{ "invoiceIds": ["INV-007", "INV-012"] }`. Solo `SUPPLIER`. JWT obligatorio. Cuerpo estricto: otra propiedad da `VALIDATION_ERROR`.
+  2. **Solo lectura.** No reserva (RN-10), no crea cotización, no escribe auditoría de cupo ni filas de clave. **No exige `Idempotency-Key`**, igual que `POST /auth/login` y `POST /auth/switch-role` (SUP-11, ADR-021). Una clave enviada se ignora. Repetir la llamada es seguro: da el mismo resultado mientras los datos no cambien.
+  3. **Por qué no contradice RN-18.** RN-18 dice "toda escritura exige `Idempotency-Key`". La regla se define por el efecto, no por el verbo. Esta ruta no escribe nada, así que no hay efecto que duplicar ni respuesta que guardar. Pedir clave obligaría a crear una fila por cada clic del panel.
+  4. **Validación (RN-09).** 1 a 50 ids, sin repetidos y sin ids vacíos. Vacío, más de 50, repetidos o ids vacíos dan `400 VALIDATION_ERROR` con el campo `invoiceIds`. Un id inexistente **o** de otro proveedor da el mismo `404 NOT_FOUND` para toda la solicitud (ES-11), sin datos parciales. Orden: autenticación, rol, formato, existencia.
+  5. **El GET se elimina**, no se marca `deprecated`. El único cliente es el frontend del repositorio, que migra en el mismo cambio. No hay clientes externos ni versiones publicadas. Dejarlo suma una ruta con el defecto de la URL y una prueba más. El Conductor coordina que backend y frontend cambien juntos.
+  6. **`creditImpact`** (en el resumen y en la cotización de simular) agrega:
+     - `payer.shortfall` y `supplier.shortfall` (`Money`): `max(0, toReserve - availableBefore)`.
+     - `shortfall` de nivel superior: el mayor de los dos. `"0.00"` si alcanza.
+     - `sufficient` ya existe y vale `shortfall = 0`.
+  7. **`availableAfter` se devuelve en `"0.00"` cuando no alcanza**, es decir `max(0, availableBefore - toReserve)`. Nunca sale negativo. El faltante lo da `shortfall`. El cliente muestra los dos valores y no resta.
+  8. **Montos** con `Money` y `decimal` en el servidor (ADR-003, RN-01). Todo se calcula desde la base en cada lectura.
+  9. **RN-12 no cambia.** El cupo almacenado nunca baja de cero. `confirm` revalida dentro de su transacción con la escritura condicional atómica y responde `INSUFFICIENT_CREDIT` si no alcanza (RN-11). `sufficient=true` no promete que confirmar funcione.
+- **Opciones consideradas.**
+
+  | Opción | Veredicto |
+  |---|---|
+  | **POST con cuerpo, sin clave, sin `GET`** | **Elegida.** Ids fuera de la URL. Sin ruta duplicada. |
+  | POST con cuerpo y mantener el GET `deprecated` | Descartada. No hay clientes externos que proteger. |
+  | POST con `Idempotency-Key` obligatoria | Descartada. No hay escritura que proteger y cada clic crearía una fila. |
+  | Mantener el GET | Descartada. URL larga y ids en logs, proxies e historial. |
+  | `availableAfter` negativo y que el cliente use `shortfall` | Descartada. Un saldo negativo puede mostrarse por error y contradice la lectura de RN-12 ("nunca negativo"). |
+  | Solo `shortfall` en el nivel superior | Descartada. No dice si falta el cupo del pagador o el del proveedor. |
+- **Consecuencias.**
+  - Cambio incompatible: el GET desaparece (404 de ruta o 405). Backend y frontend deben desplegarse juntos. Las pruebas de aceptación y `docs/requests/` que usen el GET deben migrar.
+  - `shortfall` es un campo obligatorio nuevo en `CreditImpact` y en `CreditProjection`. Los clientes que ignoran campos extra no se rompen.
+  - Un POST sin clave rompe el hábito "todo POST lleva clave". Queda documentado en la descripción de la ruta, en `README.md` y en `errors.md`.
+  - Los ids ya no quedan en la URL. Siguen pudiendo quedar en logs de cuerpo si se activan; la política de logs no registra cuerpos.
+  - **Pruebas.** (a) POST con 1 y con 50 ids: 200. (b) Vacío, 51, repetidos, id vacío y propiedad extra: 400. (c) Id ajeno e id inexistente: 404 con cuerpo idéntico. (d) Sin token 401; `OPERATOR` 403. (e) Sin `Idempotency-Key`: 200 y cero filas en la tabla de claves; con clave: 200 y cero filas. (f) El GET responde 404 o 405. (g) Cupo que alcanza: `sufficient=true`, `shortfall="0.00"`. (h) Cupo que no alcanza: `sufficient=false`, `availableAfter="0.00"`, `shortfall=toReserve-availableBefore`. (i) Falta solo el límite del proveedor: `payer.shortfall="0.00"` y `supplier.shortfall>0`. (j) La misma proyección en `simulate` y en `GET /negotiations/{id}` con `QUOTED`. (k) Tras llamar, cupo, facturas y auditoría no cambian. (l) ES-01..ES-12 sin cambios; `confirm` sin cupo sigue dando `INSUFFICIENT_CREDIT` aunque la proyección dijera `true`.
+- **Riesgos.** (1) Un cliente puede tratar `availableAfter="0.00"` como cupo agotado exacto. Debe leer `sufficient` y `shortfall`. (2) Un proxy o caché que guarde POST es raro, pero la respuesta lleva `Cache-Control: no-store`. (3) Quien lea "POST sin clave" como omisión: está justificado arriba.
+- **Reglas.** RN-01, RN-09, RN-10, RN-11, RN-12, RN-18, RN-19, ES-11, SUP-11, ADR-003, ADR-020, ADR-021, ADR-024, ADR-027.

@@ -13,7 +13,8 @@ info:
       no se envuelven. Quedan fuera del sobre `/openapi/v1.json` y `/docs` (documentos de la propia API).
     - Montos y tasas son texto decimal. Los montos llevan dos decimales ("2500.50"). Las tasas, cuatro ("0.1050").
     - Toda escritura de negocio exige la cabecera `Idempotency-Key` (RN-18). Quedan exentas `POST /auth/login` y
-      `POST /auth/switch-role`, que solo emiten un token y no cambian datos de negocio (SUP-11, ADR-021).
+      `POST /auth/switch-role`, que solo emiten un token y no cambian datos de negocio (SUP-11, ADR-021), y
+      `POST /invoices/selection-summary`, un POST de solo lectura (ADR-028).
     - Un usuario tiene 1..N roles y el JWT lleva un solo rol activo (ADR-021).
     - Todo recurso ajeno responde igual que uno inexistente (`NOT_FOUND`).
     - Las rutas `/dev/*` solo existen con `ASPNETCORE_ENVIRONMENT=Development` y `Dev:EnableHooks=true` a la vez.
@@ -246,32 +247,32 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/invoices/selection-summary:
-    get:
+    post:
       tags: [Facturas]
       operationId: getInvoiceSelectionSummary
-      summary: Resumen de las facturas elegidas e impacto en el cupo (ADR-027)
+      summary: Resumen de las facturas elegidas e impacto en el cupo (ADR-027, ADR-028)
       description: |
-        Lectura sin efectos. Alimenta el panel lateral de facturas elegidas y el modal de simular. No reserva nada (RN-10),
-        no crea cotizacion y no lleva `Idempotency-Key`. Los montos los calcula el servidor desde la base, nunca el cliente (RN-19).
+        POST de solo lectura: los ids van en el cuerpo, no en la URL (ADR-028). Alimenta el panel lateral de facturas
+        elegidas y el modal de simular. No reserva nada (RN-10), no crea cotizacion, no escribe nada y no lleva
+        `Idempotency-Key`: RN-18 rige las escrituras y esta ruta no escribe. Repetirla es seguro y da el mismo
+        resultado mientras no cambien los datos. Una `Idempotency-Key` enviada se ignora.
+        Los montos los calcula el servidor desde la base, nunca el cliente (RN-19).
         Solo facturas del proveedor del token. Un id inexistente y un id de otro proveedor dan el mismo 404 (ES-11).
         Si algun id no se encuentra, la respuesta es 404 para toda la solicitud, sin datos parciales.
         Una factura no elegible no es error: aparece con `eligible=false` y sus motivos. Entre 1 y 50 ids (RN-09), sin repetidos.
         `creditImpact` usa `toReserve` = suma del valor de todas las facturas pedidas, igual que ADR-024.
+        `creditImpact.sufficient` y `creditImpact.shortfall` los calcula el servidor (ADR-028).
+        La respuesta lleva `Cache-Control: no-store`.
       x-roles: [SUPPLIER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceSelectionRequest'
+            example:
+              invoiceIds: [INV-007, INV-012]
       parameters:
-        - name: ids
-          in: query
-          required: true
-          description: Ids de factura separados por coma. De 1 a 50, sin repetidos ni vacios.
-          style: form
-          explode: false
-          schema:
-            type: array
-            minItems: 1
-            maxItems: 50
-            items:
-              type: string
-          example: INV-012,INV-009
         - $ref: '#/components/parameters/CorrelationId'
       responses:
         '200':
@@ -1325,6 +1326,20 @@ components:
           description: Un motivo por cada condicion incumplida (RN-08). Vacio si es elegible.
           items:
             $ref: '#/components/schemas/InvoiceReason'
+    InvoiceSelectionRequest:
+      type: object
+      required: [invoiceIds]
+      additionalProperties: false
+      properties:
+        invoiceIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+          description: Solo ids, de 1 a 50 y sin repetidos (RN-09). Cualquier otra propiedad se rechaza con VALIDATION_ERROR.
     InvoiceSelectionSummary:
       type: object
       required: [count, totalAmount, minTermDays, maxTermDays, items, creditImpact]
@@ -1456,7 +1471,7 @@ components:
         Proyeccion informativa del cupo si se confirmara esta cotizacion, calculada por el servidor desde la base en cada
         lectura. No reserva nada (RN-10) y no garantiza la confirmacion: confirmar revalida dentro de su transaccion (RN-11).
         El cliente no envia ni calcula montos, tasas ni saldos (RN-19).
-      required: [asOf, toReserve, payer, supplier, sufficient]
+      required: [asOf, toReserve, payer, supplier, sufficient, shortfall]
       properties:
         asOf:
           type: string
@@ -1475,10 +1490,16 @@ components:
           description: Limite propio del proveedor (SUP-21). Nulo si el operador no le asigno limite.
         sufficient:
           type: boolean
-          description: Verdadero si toReserve cabe en el disponible del pagador y en el del proveedor (si tiene limite).
+          description: Verdadero si toReserve cabe en el disponible del pagador y en el del proveedor (si tiene limite). Igual a shortfall = 0.
+        shortfall:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: |
+            Cuanto falta para que alcance, "0.00" si alcanza (ADR-028). Es el mayor de payer.shortfall y supplier.shortfall.
+            El servidor lo calcula desde la base; el cliente no resta.
     CreditProjection:
       type: object
-      required: [availableBefore, availableAfter]
+      required: [availableBefore, availableAfter, shortfall]
       properties:
         limit:
           allOf:
@@ -1491,7 +1512,11 @@ components:
         availableAfter:
           allOf:
             - $ref: '#/components/schemas/Money'
-          description: availableBefore - toReserve. Puede ser negativo solo en esta proyeccion (sufficient=false); el cupo almacenado nunca baja de cero (RN-12).
+          description: max(0, availableBefore - toReserve). Nunca es negativo (ADR-028); si no alcanza vale "0.00" y shortfall dice cuanto falta.
+        shortfall:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: max(0, toReserve - availableBefore). "0.00" si alcanza.
     NegotiationDetail:
       allOf:
         - $ref: '#/components/schemas/Negotiation'
