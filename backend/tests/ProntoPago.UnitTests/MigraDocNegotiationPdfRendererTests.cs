@@ -13,7 +13,7 @@ public sealed class MigraDocNegotiationPdfRendererTests
     private readonly MigraDocNegotiationPdfRenderer _renderer = new();
 
     // Anexo B (fecha valor 2026-03-02): los montos salen tal cual del modelo, sin recalcular.
-    private static NegotiationDetailView Detail(Guid id, string note = "Cotización creada")
+    private static NegotiationDetailView Detail(Guid id, string note = "Cotización creada", string status = "CONFIRMED")
     {
         QuoteItem[] items =
         [
@@ -22,7 +22,7 @@ public sealed class MigraDocNegotiationPdfRendererTests
             new("INV-004", 200.00m, 10, 0.0900m, 0.50m, 2.00m, 197.50m),
         ];
         var totals = new QuoteTotals(12_700.50m, 150.50m, 64.50m, 12_485.50m);
-        var view = new NegotiationView(id, "CONFIRMED", "S-001", new DateOnly(2026, 3, 2), Now, Now.AddMinutes(15), Now, items, totals,
+        var view = new NegotiationView(id, status, "S-001", new DateOnly(2026, 3, 2), Now, Now.AddMinutes(15), Now, items, totals,
             "PAY-" + id.ToString("N"), 1, false);
         TimelineEvent[] timeline = [new(1, Now, "STATE_CHANGE", null, "QUOTED", "U-001", "corr-1", note, null, null, null, null, null)];
         return new NegotiationDetailView(view, timeline);
@@ -76,7 +76,7 @@ public sealed class MigraDocNegotiationPdfRendererTests
     {
         var text = PdfPlainText.Read(_renderer.Render(Model(false, Detail(Id))));
 
-        foreach (var expected in new[] { "Pronto pago", "Detalle de negociación", "Confirmada", "Neto pagado", "Descuento + comisión",
+        foreach (var expected in new[] { "Pronto pago", "Detalle de negociación", "Confirmada", "Neto a recibir", "Descuento + comisión",
                      "Referencia de pago", "Fecha valor", "Línea de tiempo", "Generado 2026-03-02 10:00 -05:00", "Página 1 de 1" })
         {
             Assert.Contains(expected, text, StringComparison.OrdinalIgnoreCase);
@@ -94,6 +94,72 @@ public sealed class MigraDocNegotiationPdfRendererTests
     [InlineData("QUOTED", "Cotizada")]
     public void Status_HasSpanishLabel(string status, string label) => Assert.Equal(label, PdfStatus.Label(status));
 
+    [Theory]
+    [InlineData("QUOTED", "Neto a recibir")]
+    [InlineData("CONFIRMED", "Neto a recibir")]
+    [InlineData("DISBURSING", "Neto a recibir")]
+    [InlineData("DISBURSEMENT_FAILED", "Neto a recibir")]
+    [InlineData("DISBURSED", "Neto pagado")]
+    [InlineData("CANCELLED", "Neto")]
+    [InlineData("CLOSED", "Neto")]
+    [InlineData("EXPIRED", "Neto")]
+    public void NetLabel_DependsOnStatus(string status, string label) => Assert.Equal(label, PdfStatus.NetLabel(status));
+
+    [Theory]
+    [InlineData("QUOTED", "Cotizada")]
+    [InlineData("CONFIRMED", "Confirmada")]
+    [InlineData("DISBURSING", "En desembolso")]
+    [InlineData("DISBURSED", "Desembolsada")]
+    [InlineData("DISBURSEMENT_FAILED", "Falló el desembolso")]
+    [InlineData("CANCELLED", "Cancelada")]
+    [InlineData("CLOSED", "Cerrada")]
+    [InlineData("EXPIRED", "Vencida")]
+    public void Render_Single_PerStatus_ShowsPillAndRightNetLabel(string status, string pill)
+    {
+        var bytes = _renderer.Render(Model(false, Detail(Id, status: status)));
+        var text = PdfPlainText.Read(bytes);
+
+        // El extractor de texto puede perder espacios entre palabras de la misma pastilla.
+        Assert.Contains(pill.Replace(" ", ""), text.Replace(" ", ""));
+        Assert.Contains(PdfStatus.NetLabel(status), text);
+        Assert.Equal(status == "DISBURSED", text.Contains("Neto pagado"));
+        Assert.Equal(status is "QUOTED" or "CONFIRMED" or "DISBURSING" or "DISBURSEMENT_FAILED", text.Contains("Neto a recibir"));
+        var dir = Path.Combine(Path.GetTempPath(), "prontopago-pdf-status");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, status + ".pdf"), bytes);
+    }
+
+    [Theory]
+    [InlineData("QUOTED")]
+    [InlineData("CONFIRMED")]
+    [InlineData("DISBURSING")]
+    [InlineData("DISBURSED")]
+    [InlineData("DISBURSEMENT_FAILED")]
+    [InlineData("CANCELLED")]
+    [InlineData("CLOSED")]
+    [InlineData("EXPIRED")]
+    public void StatusColors_HaveAaContrastOnTheirBackgroundAndOnWhite(string status)
+    {
+        Assert.True(Contrast(PdfStatus.Color(status), PdfStatus.Background(status)) >= 4.5);
+        Assert.True(Contrast(PdfStatus.Color(status), MigraDoc.DocumentObjectModel.Colors.White) >= 4.5);
+    }
+
+    private static double Contrast(MigraDoc.DocumentObjectModel.Color a, MigraDoc.DocumentObjectModel.Color b)
+    {
+        static double Lum(MigraDoc.DocumentObjectModel.Color c)
+        {
+            static double Ch(uint v)
+            {
+                var s = v / 255.0;
+                return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+            }
+
+            return 0.2126 * Ch(c.R) + 0.7152 * Ch(c.G) + 0.0722 * Ch(c.B);
+        }
+
+        var (hi, lo) = (Math.Max(Lum(a), Lum(b)), Math.Min(Lum(a), Lum(b)));
+        return (hi + 0.05) / (lo + 0.05);
+    }
     [Fact]
     public void Render_Timeline_ShowsLocalTimeAndNeverRawEventTypes()
     {
