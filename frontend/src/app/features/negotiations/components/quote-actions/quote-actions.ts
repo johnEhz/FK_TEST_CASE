@@ -21,6 +21,8 @@ export class QuoteActions {
   /** La cotización venció o el backend la rechazó: solo queda simular de nuevo. */
   readonly invalid = input(false);
   readonly confirming = input(false);
+  /** El backend informa que el cupo no alcanza (shortfall > 0): Confirmar queda deshabilitado (ADR-028). */
+  readonly blocked = input(false);
   readonly confirm = output<void>();
   readonly resimulate = output<void>();
   readonly finish = output<void>();

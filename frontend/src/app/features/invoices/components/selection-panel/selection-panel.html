@@ -28,7 +28,13 @@
           <div class="total"><span>Valor total</span><strong class="num">{{ s.totalAmount | currency: 'USD' }}</strong></div>
           <p class="term">Plazo: {{ s.minTermDays === s.maxTermDays ? s.minTermDays : s.minTermDays + '–' + s.maxTermDays }} d</p>
         }
-        <button type="button" class="btn btn-primary go" (click)="simulate.emit()" [disabled]="busy()" [attr.aria-busy]="busy()"
+        @if (summary(); as s) {
+          @if (short()) {
+            <p class="short" role="alert">Faltan {{ s.creditImpact.shortfall | currency: 'USD' }} de cupo. Quite facturas.</p>
+          }
+        }
+        <button type="button" class="btn btn-primary go" (click)="simulate.emit()" [disabled]="busy() || summaryLoading()"
+                [attr.aria-busy]="busy() || summaryLoading()"
                 [attr.aria-label]="busy() ? 'Simulando ' + invoices().length + ' facturas' : null">
           @if (busy()) {
             <app-spinner />Simulando…

@@ -13,6 +13,7 @@ import { Router, RouterLink } from '@angular/router';
 
 import { DisplayError, isDefinitiveRejection, toDisplayError } from '../../../../core/api/api-error';
 import { CreditView } from '../../../../core/api/models';
+import { hasShortfall } from '../../../../core/api/credit-shortfall';
 import { DialogService } from '../../../../core/ui/dialog.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
@@ -70,6 +71,11 @@ export class QuotePage implements OnInit, OnDestroy {
   readonly expired = computed(
     () => this.stored()?.quote.status === 'EXPIRED' || (!this.confirmed() && this.remainingMs() === 0),
   );
+  /** El backend dice que el cupo no alcanza: no se puede confirmar. */
+  readonly insufficient = computed(() => {
+    const ci = this.stored()?.quote.creditImpact;
+    return !!ci && hasShortfall(ci);
+  });
   readonly mustResimulate = computed(() => RESIMULATE_CODES.has(this.error()?.code ?? ''));
   readonly canRetry = computed(() => {
     const code = this.error()?.code;
@@ -87,7 +93,7 @@ export class QuotePage implements OnInit, OnDestroy {
 
   async confirm(): Promise<void> {
     const s = this.stored();
-    if (!s || this.confirming() || this.asking || this.confirmed() || this.expired()) return;
+    if (!s || this.confirming() || this.asking || this.confirmed() || this.expired() || this.insufficient()) return;
     this.asking = true;
     const accepted = await this.dialogs.confirmNegotiation(s.quote);
     this.asking = false;

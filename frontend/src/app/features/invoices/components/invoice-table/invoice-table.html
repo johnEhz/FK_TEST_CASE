@@ -27,7 +27,7 @@
           <span class="pill" [attr.data-tone]="b.tone">{{ b.label }}</span>
         }
         @if (showReasons(inv)) {
-          <app-tooltip [tipId]="'why-' + inv.id" label="Ver motivos de la factura {{ inv.id }}">
+          <app-tooltip placement="overlay" boundary=".inv-state" [tipId]="'why-' + inv.id" label="Ver motivos de la factura {{ inv.id }}">
             <ul class="reasons">
               @for (r of inv.ineligibleReasons; track r.code) {
                 <li>{{ r | ineligibleReason }}</li>

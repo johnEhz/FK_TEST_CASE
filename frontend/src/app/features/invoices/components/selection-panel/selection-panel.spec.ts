@@ -40,6 +40,19 @@ describe('SelectionPanel', () => {
     expect(el.querySelector('.term')!.textContent).toContain('10–45 d');
   });
 
+  it('ConFaltante_MuestraAvisoCompactoConElShortfallDeLaApi', async () => {
+    const ci = { toReserve: '55000.00', sufficient: false, shortfall: '15000.00' };
+    const el = root(await create([inv('INV-001', '10.00')], { count: 1, totalAmount: '55000.00', minTermDays: 10, maxTermDays: 45, items: [], creditImpact: ci }));
+    expect(el.querySelector('.short')!.textContent).toContain('Faltan $15,000.00 de cupo');
+  });
+
+  it('MientrasLlegaElResumen_SimularQuedaDeshabilitado', async () => {
+    const f = await create([inv('INV-001', '10.00')]);
+    f.componentRef.setInput('summaryLoading', true);
+    await f.whenStable();
+    expect(root(f).querySelector<HTMLButtonElement>('.go')!.disabled).toBe(true);
+  });
+
   it('Quitar_QuitarTodas_YSimular_EmitenSusEventos', async () => {
     const f = await create([inv('INV-001', '10.00'), inv('INV-002', '20.00')]);
     const ids: string[] = [];

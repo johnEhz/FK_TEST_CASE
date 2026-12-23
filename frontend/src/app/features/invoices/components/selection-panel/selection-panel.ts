@@ -1,6 +1,7 @@
 import { CurrencyPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
+import { hasShortfall } from '../../../../core/api/credit-shortfall';
 import { Invoice, InvoiceSelectionSummary } from '../../../../core/api/models';
 import { Icon } from '../../../../shared/components/icon/icon';
 import { Spinner } from '../../../../shared/components/spinner/spinner';
@@ -22,7 +23,14 @@ export class SelectionPanel {
   readonly invoices = input.required<readonly Invoice[]>();
   /** Resumen del backend (valor total). Nulo mientras no exista o no haya llegado. */
   readonly summary = input<InvoiceSelectionSummary | null>(null);
+  /** El resumen de la selección actual aún no llegó: Simular espera. */
+  readonly summaryLoading = input(false);
   readonly busy = input(false);
+  /** El backend dice que el cupo no alcanza para lo elegido (ADR-028). */
+  readonly short = computed(() => {
+    const ci = this.summary()?.creditImpact;
+    return !!ci && hasShortfall(ci);
+  });
   readonly remove = output<string>();
   readonly clear = output<void>();
   readonly simulate = output<void>();

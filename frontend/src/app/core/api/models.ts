@@ -180,8 +180,10 @@ export interface Totals {
 export interface CreditProjection {
   limit?: Money;
   availableBefore: Money;
-  /** Puede ser negativo solo en esta proyeccion (sufficient = false). */
+  /** Nunca es negativo (ADR-028): si no alcanza vale 0.00 y shortfall dice cuanto falta. */
   availableAfter: Money;
+  /** Cuanto falta para que alcance, 0.00 si alcanza. Lo calcula el backend. */
+  shortfall: Money;
 }
 
 /** Impacto informativo en el cupo de una cotizacion (QUOTED). Lo calcula el backend; no reserva nada (RN-10). */
@@ -191,6 +193,13 @@ export interface CreditImpact {
   payer: CreditProjection;
   supplier: CreditProjection | null;
   sufficient: boolean;
+  /** Mayor faltante entre pagador y proveedor, 0.00 si alcanza (ADR-028). */
+  shortfall: Money;
+}
+
+/** Cuerpo de POST /invoices/selection-summary (ADR-028): solo ids. */
+export interface InvoiceSelectionRequest {
+  invoiceIds: string[];
 }
 
 export interface Negotiation {

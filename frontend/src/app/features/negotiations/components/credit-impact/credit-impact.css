@@ -10,4 +10,12 @@ dt { color: var(--muted); }
 dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
 .after dt { color: var(--fg); font-weight: 700; }
 .after dd { font-weight: 700; }
-.notice { margin: 8px 0 0; }
+.notice { margin: 8px 0 0; }.short { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); }
+.bar { display: flex; height: 12px; overflow: hidden; border-radius: 999px; background: var(--chip-bg); }
+.seg { flex-basis: 0; min-width: 0; }
+.seg.ok, .dot.ok { background: var(--emerald); }
+.seg.over, .dot.over { background: var(--danger, #e5484d); }
+.bar-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 8px; font-size: var(--fs-sm); }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+.alert-title { margin: 0; font-weight: 800; }
+.alert-help { margin: 4px 0 0; font-size: var(--fs-sm); }
