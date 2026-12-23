@@ -7,6 +7,10 @@
 /* Con elegidas: lista y panel lateral de ~300 px. En móvil el panel es una hoja fija abajo. */
 .layout { display: block; }
 @media (min-width: 861px) {
-  .layout.has-panel { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  /* Siempre en rejilla: la columna del panel crece de 0 a 300 px (y el hueco de 0 a 16 px) para que la tabla no salte. */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 0; column-gap: 0; align-items: start; transition: grid-template-columns 0.22s ease-out, column-gap 0.22s ease-out; }
+  .layout.has-panel { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 16px; }
+  .layout:not(.has-panel) app-selection-panel { overflow: hidden; }
+  @media (prefers-reduced-motion: reduce) { .layout { transition: none; } }
 }
 @media (max-width: 860px) { .layout.has-panel { margin-bottom: calc(80px + env(safe-area-inset-bottom)); } }

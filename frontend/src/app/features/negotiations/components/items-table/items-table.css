@@ -1,12 +1,16 @@
 :host { display: block; }
 
-/* Cada factura es una tarjeta: filas separadas con border-spacing y esquinas redondeadas en la primera y la última celda. */
-table { border-collapse: separate; border-spacing: 0 8px; }
-thead th { background: transparent; border: 0; }
-tbody th, tbody td, tfoot th, tfoot td { background: var(--card); border: 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); vertical-align: middle; }
-tbody tr > :first-child, tfoot tr > :first-child { border-left: 1px solid var(--border); border-radius: 12px 0 0 12px; }
-tbody tr > :last-child, tfoot tr > :last-child { border-right: 1px solid var(--border); border-radius: 0 12px 12px 0; }
-tbody th { white-space: nowrap; }
+/* Un solo borde: el del contenedor (.table-wrap). Cada factura es una fila con fondo suave y esquinas redondeadas. */
+.table-wrap { padding: 0 8px; }
+table { width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0 8px; }
+thead th { background: transparent; border: 0; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+tbody th, tbody td, tfoot th, tfoot td {
+  background: color-mix(in srgb, var(--fg) 5%, transparent); border: 0; vertical-align: middle;
+  padding-left: 8px; padding-right: 8px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+tbody tr > :first-child, tfoot tr > :first-child { border-radius: 12px 0 0 12px; }
+tbody tr > :last-child, tfoot tr > :last-child { border-radius: 0 12px 12px 0; }
+.num { text-align: right; }
 .code {
   display: inline-grid; place-items: center; width: 36px; height: 36px; margin-right: 10px; border-radius: 8px; vertical-align: middle;
   font-size: var(--fs-sm); font-weight: 800; color: var(--primary); background: var(--primary-soft); font-variant-numeric: tabular-nums;
@@ -19,10 +23,11 @@ tbody th { white-space: nowrap; }
 
 /* Pantallas estrechas: cada factura es una tarjeta con etiqueta y valor por fila. */
 @media (max-width: 600px) {
-  table { min-width: 0; border-spacing: 0; }
+  .table-wrap { padding: 8px; }
+  table { border-spacing: 0; }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
   table, tbody, tfoot, tr { display: block; }
-  tbody tr, tfoot tr { margin-bottom: 8px; padding: 8px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+  tbody tr, tfoot tr { margin-bottom: 8px; padding: 8px 12px; background: color-mix(in srgb, var(--fg) 5%, transparent); border: 0; border-radius: 12px; }
   tbody th, tbody td, tfoot th, tfoot td, tbody tr > :first-child, tbody tr > :last-child, tfoot tr > :first-child, tfoot tr > :last-child {
     display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; border-radius: 0; background: transparent;
   }

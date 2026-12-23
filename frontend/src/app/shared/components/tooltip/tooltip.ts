@@ -17,6 +17,7 @@ let nextId = 0;
     '(mouseenter)': 'show()',
     '(mouseleave)': 'close()',
     '[class.is-open]': 'open()',
+    '[class.overlay]': "placement() === 'overlay'",
     '(document:click)': 'onDocumentClick($event)',
   },
 })
@@ -27,6 +28,12 @@ export class Tooltip {
   readonly label = input('Más información');
   /** Id del panel; la página puede referenciarlo con aria-describedby. */
   readonly tipId = input(`tip-${nextId++}`);
+
+  /**
+   * `inline` (por defecto): el panel va en el flujo, bajo el icono (lista de facturas, no tapa el vencimiento).
+   * `overlay`: el panel flota sobre el contenido, sin mover nada (cotizacion).
+   */
+  readonly placement = input<'inline' | 'overlay'>('inline');
 
   readonly open = signal(false);
   /** true cuando ya hubo un clic con el panel abierto: el siguiente clic lo cierra. Mouseleave, blur y Escape tambien lo cierran. */

@@ -9,6 +9,12 @@ import { Tooltip } from './tooltip';
 })
 class Host {}
 
+@Component({
+  imports: [Tooltip],
+  template: `<app-tooltip label="Info" tipId="ov-1" placement="overlay">Nota</app-tooltip>`,
+})
+class OverlayHost {}
+
 describe('Tooltip', () => {
   let fixture: ComponentFixture<Host>;
   const el = () => fixture.nativeElement as HTMLElement;
@@ -99,5 +105,18 @@ describe('Tooltip', () => {
     btn().click();
     fixture.detectChanges();
     expect(getComputedStyle(host).display).toBe('contents');
+  });
+
+  it('overlay_PanelAbierto_FlotaSobreElContenidoSinOcuparEspacio', () => {
+    const over = TestBed.createComponent(OverlayHost);
+    over.detectChanges();
+    const root = over.nativeElement as HTMLElement;
+    const host = root.querySelector('app-tooltip') as HTMLElement;
+    root.querySelector<HTMLButtonElement>('.info')!.click();
+    over.detectChanges();
+    const panel = root.querySelector<HTMLElement>('[role="tooltip"]')!;
+    expect(host.classList.contains('overlay')).toBe(true);
+    expect(getComputedStyle(panel).position).toBe('absolute');
+    expect(getComputedStyle(panel).display).toBe('block');
   });
 });
