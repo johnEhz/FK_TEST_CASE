@@ -38,7 +38,7 @@
 | Confirmar (RF-03) | `POST /api/v1/negotiations/{id}/confirm` | SUPPLIER |
 | Consultar con línea de tiempo (RF-04) | `GET /api/v1/negotiations/{id}` | SUPPLIER (suyas), OPERATOR |
 | Listar (RF-05, RF-08) | `GET /api/v1/negotiations?status=&page=&pageSize=` | SUPPLIER (suyas), OPERATOR (todas) |
-| Resumen de la selección de facturas (ADR-027) | `GET /api/v1/invoices/selection-summary?ids=INV-012,INV-009` | SUPPLIER |
+| Resumen de la selección de facturas (ADR-027, ADR-028) | `POST /api/v1/invoices/selection-summary` con `{ "invoiceIds": [...] }` (solo lectura, sin `Idempotency-Key`) | SUPPLIER |
 | PDF de una negociación (ADR-025) | `GET /api/v1/negotiations/{id}/pdf` | SUPPLIER (suyas), OPERATOR |
 | PDF del listado global, tope 100 (ADR-025) | `GET /api/v1/negotiations/pdf?status=` | SUPPLIER (suyas), OPERATOR (todas) |
 | Cancelar (RF-06) | `POST /api/v1/negotiations/{id}/cancel` | SUPPLIER |
@@ -259,10 +259,34 @@ Esperado: un `200 ` y un `409 INSUFFICIENT_CREDIT`. `GET /credit` como operador:
 
 ```json
 { "creditImpact": { "asOf": "2026-03-02T10:00:00-05:00", "toReserve": "12500.00",
-  "payer": { "availableBefore": "50000.00", "availableAfter": "37500.00" },
-  "supplier": { "limit": "20000.00", "availableBefore": "20000.00", "availableAfter": "7500.00" },
-  "sufficient": true } }
+  "payer": { "availableBefore": "50000.00", "availableAfter": "37500.00", "shortfall": "0.00" },
+  "supplier": { "limit": "20000.00", "availableBefore": "20000.00", "availableAfter": "7500.00", "shortfall": "0.00" },
+  "sufficient": true, "shortfall": "0.00" } }
 ```
+
+Cupo que no alcanza (ADR-028): `availableAfter` sale en `"0.00"`, nunca negativo, y `shortfall` dice cuánto falta. El cliente muestra `shortfall` y no resta.
+
+```json
+{ "creditImpact": { "asOf": "2026-03-02T10:00:00-05:00", "toReserve": "12500.00",
+  "payer": { "availableBefore": "9000.00", "availableAfter": "0.00", "shortfall": "3500.00" },
+  "supplier": null, "sufficient": false, "shortfall": "3500.00" } }
+```
+
+## 9. Resumen de la selección por POST (ADR-028)
+
+`POST /api/v1/invoices/selection-summary` reemplaza al `GET ...?ids=` de ADR-027 (el GET se eliminó).
+
+```http
+POST /api/v1/invoices/selection-summary
+Authorization: Bearer <JWT de SUPPLIER>
+Content-Type: application/json
+
+{ "invoiceIds": ["INV-007", "INV-012"] }
+```
+
+- Es lectura: no reserva, no escribe y no lleva `Idempotency-Key`. Se puede repetir.
+- De 1 a 50 ids sin repetidos. Vacío, más de 50, repetidos u otra propiedad dan `400 VALIDATION_ERROR`. Un id ajeno o inexistente da `404 NOT_FOUND` idéntico.
+- La respuesta `{ data, meta }` no cambió, salvo `creditImpact` con `shortfall` (ver arriba).
 
 ## 7. Descarga en PDF (ADR-025)
 
