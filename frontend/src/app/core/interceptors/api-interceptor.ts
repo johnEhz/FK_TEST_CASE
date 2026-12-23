@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 
-import { API_BASE_URL, DEMO_USERS_PATH, LOGIN_PATH, SWITCH_ROLE_PATH } from '../api/api-config';
+import { API_BASE_URL, DEMO_USERS_PATH, LOGIN_PATH, SELECTION_SUMMARY_PATH, SWITCH_ROLE_PATH } from '../api/api-config';
 import { AuthService } from '../auth/auth.service';
 import { BEARER_OVERRIDE } from '../services/bearer-override';
 import { IDEMPOTENCY_INTENT } from '../services/idempotency-intent';
@@ -31,7 +31,8 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   // switch-role NO es publica: lleva Authorization, pero tampoco Idempotency-Key.
   const path = new URL(req.url, base).pathname;
   const isLogin = path === LOGIN_PATH || path === DEMO_USERS_PATH;
-  const noKey = isLogin || path === SWITCH_ROLE_PATH;
+  // selection-summary es un POST de solo lectura: no escribe y no lleva clave (ADR-028).
+  const noKey = isLogin || path === SWITCH_ROLE_PATH || path === SELECTION_SUMMARY_PATH;
   const headers: Record<string, string> = {};
 
   if (!req.headers.has('X-Correlation-Id')) headers['X-Correlation-Id'] = crypto.randomUUID();

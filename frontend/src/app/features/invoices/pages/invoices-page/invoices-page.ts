@@ -1,11 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { BehaviorSubject, Subscription, firstValueFrom } from 'rxjs';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
 import { CreditView, Invoice, InvoiceDisplayStatus, InvoiceList, InvoiceSelectionSummary } from '../../../../core/api/models';
 import { DialogService } from '../../../../core/ui/dialog.service';
+import { SummaryState } from '../../../../core/ui/dialog-content';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
 import { CreditPanel } from '../../../../shared/components/credit-panel/credit-panel';
@@ -22,7 +23,6 @@ import { NegotiationsService } from '../../../negotiations/services/negotiations
 import { INVOICE_STATUSES, InvoicesFilter } from '../../components/invoices-filter/invoices-filter';
 import { InvoiceTable } from '../../components/invoice-table/invoice-table';
 import { SelectionPanel } from '../../components/selection-panel/selection-panel';
-import { QuoteSkeleton } from '../../../negotiations/components/quote-skeleton/quote-skeleton';
 import { InvoicesService } from '../../services/invoices.service';
 import { SelectionSummaryService } from '../../services/selection-summary.service';
 import { MAX_SELECTION } from './max-selection';
@@ -36,7 +36,7 @@ export const PAGE_SIZE = 20;
  */
 @Component({
   selector: 'app-invoices-page',
-  imports: [CreditPanel, CreditStrip, ErrorAlert, Icon, InvoicesFilter, InvoiceTable, Paginator, QuoteSkeleton, SelectionPanel, Skeleton, Spinner, Steps],
+  imports: [CreditPanel, CreditStrip, ErrorAlert, Icon, InvoicesFilter, InvoiceTable, Paginator, SelectionPanel, Skeleton, Spinner, Steps],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './invoices-page.html',
   styleUrl: './invoices-page.css',
@@ -81,24 +81,50 @@ export class InvoicesPage implements OnInit {
 
   private readonly summaries = inject(SelectionSummaryService);
   private summarySub: Subscription | null = null;
-  /** Valor total y cupo de la selección, calculados por el backend. Nulo mientras no lleguen. */
-  readonly summary = signal<InvoiceSelectionSummary | null>(null);
+  /** Estado del resumen de la selección ACTUAL (valor total y cupo del backend). Nulo si no hay selección. */
+  readonly summaryState = signal<SummaryState | null>(null);
+  /** Mismo estado como flujo, para que el modal "¿Simular?" lo siga mientras está abierto. */
+  private readonly state$ = new BehaviorSubject<SummaryState>({ status: 'loading' });
+  private readonly summaryTick = signal(0);
+  /** Resumen listo; nulo mientras llega o si falló. */
+  readonly summary = computed<InvoiceSelectionSummary | null>(() => {
+    const s = this.summaryState();
+    return s?.status === 'ready' ? s.summary : null;
+  });
+  /** El resumen de la selección actual aún no llegó: "Simular" espera. */
+  readonly summaryLoading = computed(() => this.summaryState()?.status === 'loading');
 
   constructor() {
     effect(() => {
       const ids = [...this.selected()].sort();
+      this.summaryTick();
       untracked(() => {
+        // Al cambiar la selección se cancela la petición anterior: una respuesta vieja nunca pisa a la actual.
         this.summarySub?.unsubscribe();
         if (ids.length === 0) {
-          this.summary.set(null);
+          this.setState(null);
           return;
         }
+        this.setState({ status: 'loading' });
         this.summarySub = this.summaries.get(ids).subscribe({
-          next: (s) => this.summary.set(s),
-          error: () => this.summary.set(null),
+          next: (s) => this.setState({ status: 'ready', summary: s }),
+          error: (err: unknown) => {
+            const e = toDisplayError(err);
+            this.setState({ status: 'error', error: { message: e.message, correlationId: e.correlationId } });
+          },
         });
       });
     });
+  }
+
+  private setState(s: SummaryState | null): void {
+    this.summaryState.set(s);
+    if (s) this.state$.next(s);
+  }
+
+  /** Vuelve a pedir el resumen de la selección actual. */
+  retrySummary(): void {
+    this.summaryTick.update((n) => n + 1);
   }
 
   ngOnInit(): void {
@@ -217,27 +243,25 @@ export class InvoicesPage implements OnInit {
     if (this.simulating() || this.asking || this.selectedCount() === 0) return;
     const ids = [...this.selected()].sort();
     this.asking = true;
-    const accepted = await this.dialogs.confirmSimulation(this.picked(), this.summary());
-    this.asking = false;
-    if (!accepted) return;
     // Mismo lote tras una falla de red: misma clave. Con respuesta del servidor, el intento termina.
     const intent = 'simulate:' + ids.join(',');
-    this.simulating.set(true);
     this.simError.set(null);
-    this.negotiations.simulate(ids, intent).subscribe({
-      next: (quote) => {
+    // El modal queda abierto con el botón cargando hasta que llega la cotización. Si falla, muestra el error y deja reintentar.
+    const run = async (): Promise<void> => {
+      this.simulating.set(true);
+      try {
+        const quote = await firstValueFrom(this.negotiations.simulate(ids, intent));
         this.keys.clear(intent);
         this.quotes.save(quote, Date.now());
-        this.simulating.set(false);
-        void this.router.navigate([PROVIDER_QUOTE]);
-      },
-      error: (err: unknown) => {
+      } catch (err: unknown) {
         if (!(err instanceof HttpErrorResponse) || err.status !== 0) this.keys.clear(intent);
-        const shown = toDisplayError(err);
-        this.simError.set(shown);
-        this.dialogs.error(shown);
+        throw toDisplayError(err);
+      } finally {
         this.simulating.set(false);
-      },
-    });
+      }
+    };
+    const accepted = await this.dialogs.confirmSimulation(ids.length, this.state$, () => this.retrySummary(), run);
+    this.asking = false;
+    if (accepted) void this.router.navigate([PROVIDER_QUOTE]);
   }
 }

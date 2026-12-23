@@ -19,12 +19,6 @@
 }
 
 <div class="layout" [class.has-panel]="selectedCount() > 0">
-@if (simulating()) {
-  <div class="generating">
-    <p class="visually-hidden" aria-live="polite">Generando la cotización…</p>
-    <app-quote-skeleton />
-  </div>
-} @else {
 <section class="card list-card" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
   <div class="row-between page-head">
     <h1 id="inv-title">Sus facturas</h1>
@@ -64,8 +58,8 @@
     }
   </div>
 </section>
-}
-<app-selection-panel [invoices]="picked()" [summary]="summary()" [busy]="simulating()"
+
+<app-selection-panel [invoices]="picked()" [summary]="summary()" [summaryLoading]="summaryLoading()" [busy]="simulating()"
                      (remove)="deselect($event)" (clear)="clearSelection()" (simulate)="simulate()" />
 </div>
 @if (credit(); as c) {

@@ -8,9 +8,10 @@ const f: Formatters = { money: (v) => `$${v}`, rate: (v) => `r${v}` };
 const impact: CreditImpact = {
   asOf: '2026-03-02T10:00:00-05:00',
   toReserve: '10000.00',
-  payer: { availableBefore: '50000.00', availableAfter: '40000.00' },
-  supplier: { limit: '20000.00', availableBefore: '20000.00', availableAfter: '10000.00' },
+  payer: { availableBefore: '50000.00', availableAfter: '40000.00', shortfall: '0.00' },
+  supplier: { limit: '20000.00', availableBefore: '20000.00', availableAfter: '10000.00', shortfall: '0.00' },
   sufficient: true,
+  shortfall: '0.00',
 };
 
 const summary: InvoiceSelectionSummary = {
@@ -34,7 +35,7 @@ describe('dialog-content', () => {
   });
 
   it('simulation_ConResumen_MuestraCantidadValorTotalPlazoYBarra_SinTabla', () => {
-    const box = simulationContent([invoice('INV-001', '1.00'), invoice('INV-002', '2.00')], summary, f);
+    const box = simulationContent(2, { status: 'ready', summary }, f);
     expect(box.querySelector('table')).toBeNull();
     const t = box.textContent!;
     expect(t).toContain('Facturas2');
@@ -45,13 +46,31 @@ describe('dialog-content', () => {
     expect(flex(box)).toEqual(['10000', '40000']);
   });
 
-  it('simulation_SinResumen_SoloLaCantidad', () => {
-    const box = simulationContent([invoice('INV-001', '1.00')], null, f);
+  it('simulation_Cargando_MuestraSkeletonYSoloLaCantidad', () => {
+    const box = simulationContent(1, { status: 'loading' }, f);
     expect(box.textContent).toContain('Facturas1');
     expect(box.textContent).not.toContain('Valor total');
+    expect(box.querySelector('.pp-sim-skeleton')).not.toBeNull();
     expect(box.querySelector('.pp-bar')).toBeNull();
   });
 
+  it('simulation_Error_MuestraMensajeCorrelationIdYReintento', () => {
+    let n = 0;
+    const box = simulationContent(1, { status: 'error', error: { message: 'Fallo', correlationId: 'c-9' } }, f, () => n++);
+    expect(box.textContent).toContain('Fallo');
+    expect(box.textContent).toContain('Referencia: c-9');
+    box.querySelector<HTMLButtonElement>('.pp-retry')!.click();
+    expect(n).toBe(1);
+  });
+
+  it('simulation_Insuficiente_MuestraBarraVerdeRojaYFaltante', () => {
+    const short = { ...impact, sufficient: false, shortfall: '15000.00', payer: { availableBefore: '40000.00', availableAfter: '0.00', shortfall: '15000.00' }, supplier: null };
+    const box = simulationContent(2, { status: 'ready', summary: { ...summary, creditImpact: short } }, f);
+    expect(box.textContent).toContain('Faltan $15000.00 de cupo');
+    expect(box.textContent).toContain('hasta llegar a $40000.00');
+    expect(flex(box)).toEqual(['40000', '15000']);
+    expect(box.textContent).not.toContain('-$');
+  });
   it('creditImpact_BarrasAntesYDespues_ConLosSaldosDeLaApi', () => {
     const box = creditImpactContent(impact, f);
     expect(box.querySelector('table')).toBeNull();
@@ -69,13 +88,12 @@ describe('dialog-content', () => {
     expect(creditImpactContent({ ...impact, supplier: null }, f).textContent).not.toContain('Proveedor');
   });
 
-  it('creditImpact_Insuficiente_AvisaYElNegativoNoDibujaTramo', () => {
-    const box = creditImpactContent({ ...impact, sufficient: false, payer: { availableBefore: '5000.00', availableAfter: '-5000.00' }, supplier: null }, f);
-    expect(box.textContent).toContain('$-5000.00');
-    expect(box.querySelector('[role="alert"]')!.textContent).toContain('no alcanza');
-    expect(flex(box)).toEqual(['5000', '10000', '0']);
+  it('creditImpact_Insuficiente_MuestraAlertaConFaltanteDelBackend_SinTextoViejo', () => {
+    const box = creditImpactContent({ ...impact, sufficient: false, shortfall: '5000.00', payer: { availableBefore: '5000.00', availableAfter: '0.00', shortfall: '5000.00' }, supplier: null }, f);
+    expect(box.querySelector('[role="alert"]')!.textContent).toContain('Faltan $5000.00 de cupo');
+    expect(box.textContent).not.toContain('el sistema revisa');
+    expect(flex(box).slice(-2)).toEqual(['5000', '5000']);
   });
-
   it('confirmacion_Recibo_RecibesChipYDesgloseDelBackend', () => {
     const box = confirmationContent(quote, f);
     expect(box.querySelector('.pp-receipt-net')!.textContent).toBe('$9818.75');
@@ -90,7 +108,7 @@ describe('dialog-content', () => {
   });
 
   it('contenido_NoInterpretaHtmlDelBackend', () => {
-    const box = simulationContent([invoice('<img src=x onerror=alert(1)>', '1.00')], { ...summary, totalAmount: '<b>x</b>' }, f);
+    const box = simulationContent(1, { status: 'ready', summary: { ...summary, totalAmount: '<b>x</b>' } }, f);
     expect(box.querySelector('b')).toBeNull();
     expect(box.querySelector('img')).toBeNull();
   });

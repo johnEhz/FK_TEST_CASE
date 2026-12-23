@@ -26,6 +26,12 @@ describe('QuoteActions', () => {
     expect(b.textContent).toContain('Confirmando…');
   });
 
+  it('Blocked_DeshabilitaConfirmar', () => {
+    fixture.componentRef.setInput('blocked', true);
+    fixture.detectChanges();
+    expect(el().querySelector<HTMLButtonElement>('button')!.disabled).toBe(true);
+  });
+
   it('click_Invalida_OfreceSimularDeNuevo', () => {
     fixture.componentRef.setInput('invalid', true);
     fixture.detectChanges();

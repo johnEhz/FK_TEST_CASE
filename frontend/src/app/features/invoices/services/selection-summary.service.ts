@@ -1,15 +1,15 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { API_BASE_URL } from '../../../core/api/api-config';
+import { API_BASE_URL, SELECTION_SUMMARY_PATH } from '../../../core/api/api-config';
 import { unwrap } from '../../../core/api/api-envelope';
 import { ApiResponse } from '../../../core/api/api-response';
-import { InvoiceSelectionSummary } from '../../../core/api/models';
+import { InvoiceSelectionRequest, InvoiceSelectionSummary } from '../../../core/api/models';
 
 /**
- * Resumen de las facturas elegidas (GET /api/v1/invoices/selection-summary?ids=..., ADR-027).
- * Solo lectura, sin Idempotency-Key. El backend calcula valor total, plazos y cupo; el cliente envía solo ids.
+ * Resumen de las facturas elegidas (POST /api/v1/invoices/selection-summary, ADR-027 y ADR-028).
+ * POST de solo lectura: ids en el cuerpo y sin Idempotency-Key. El backend calcula valor total, plazos y cupo.
  */
 @Injectable({ providedIn: 'root' })
 export class SelectionSummaryService {
@@ -17,9 +17,7 @@ export class SelectionSummaryService {
   private readonly base = inject(API_BASE_URL);
 
   get(invoiceIds: readonly string[]): Observable<InvoiceSelectionSummary> {
-    const params = new HttpParams().set('ids', invoiceIds.join(','));
-    return this.http
-      .get<ApiResponse<InvoiceSelectionSummary>>(`${this.base}/api/v1/invoices/selection-summary`, { params })
-      .pipe(unwrap());
+    const body: InvoiceSelectionRequest = { invoiceIds: [...invoiceIds] };
+    return this.http.post<ApiResponse<InvoiceSelectionSummary>>(`${this.base}${SELECTION_SUMMARY_PATH}`, body).pipe(unwrap());
   }
 }

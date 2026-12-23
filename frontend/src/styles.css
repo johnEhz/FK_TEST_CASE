@@ -249,6 +249,21 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--border); bord
 .pp-bar-used { background: var(--border-strong); }
 .pp-bar-sel { background: var(--emerald); }
 .pp-bar-free { background: var(--primary-soft); }
+.pp-bar-ok { background: var(--emerald); }
+.pp-bar-over { background: #e5484d; }
+.pp-short { margin: 8px 0; padding: 12px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); text-align: left; }
+.pp-short .pp-bar-legend strong { color: inherit; }
+.pp-short-title { margin: 6px 0 0; font-weight: 800; }
+.pp-short-help { margin: 2px 0 0; font-size: var(--fs-sm); }
+.pp-sim-skeleton { display: grid; gap: 8px; margin: 8px 0; }
+.pp-sk-line { display: block; height: 14px; border-radius: 8px; background: var(--chip-bg); animation: pp-pulse 1.2s ease-in-out infinite; }
+.pp-sk-wide { width: 60%; }
+.pp-sk-bar { height: 12px; border-radius: 999px; }
+@keyframes pp-pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .pp-sk-line { animation: none; } }
+.pp-sim-error { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); text-align: left; }
+.pp-sim-error p { margin: 0; font-weight: 600; }
+.pp-retry { margin-top: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .pp-bar-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--muted); }
 .pp-bar-legend strong { color: var(--fg); font-weight: 700; }
 .pp-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; border: 1px solid var(--border-strong); }

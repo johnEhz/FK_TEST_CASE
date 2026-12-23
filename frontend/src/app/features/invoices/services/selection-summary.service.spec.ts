@@ -15,8 +15,8 @@ describe('SelectionSummaryService', () => {
     let got: InvoiceSelectionSummary | null = null;
     TestBed.inject(SelectionSummaryService).get(['INV-009', 'INV-012']).subscribe((s) => (got = s));
     const req = http.expectOne((r) => r.url === 'http://api/api/v1/invoices/selection-summary');
-    expect(req.request.method).toBe('GET');
-    expect(req.request.params.get('ids')).toBe('INV-009,INV-012');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ invoiceIds: ['INV-009', 'INV-012'] });
     expect(req.request.headers.has('Idempotency-Key')).toBe(false);
     req.flush({ data: { count: 2, totalAmount: '100.00' }, meta: { correlationId: 'c' } });
     expect((got as unknown as InvoiceSelectionSummary).totalAmount).toBe('100.00');

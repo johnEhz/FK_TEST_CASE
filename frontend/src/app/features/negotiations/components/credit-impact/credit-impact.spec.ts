@@ -6,9 +6,10 @@ import { CreditImpactView } from './credit-impact';
 const impact: CreditImpact = {
   asOf: '2026-03-02T10:00:00-05:00',
   toReserve: '12485.50',
-  payer: { availableBefore: '50000.00', availableAfter: '37514.50' },
-  supplier: { limit: '20000.00', availableBefore: '20000.00', availableAfter: '7514.50' },
+  payer: { availableBefore: '50000.00', availableAfter: '37514.50', shortfall: '0.00' },
+  supplier: { limit: '20000.00', availableBefore: '20000.00', availableAfter: '7514.50', shortfall: '0.00' },
   sufficient: true,
+  shortfall: '0.00',
 };
 
 describe('CreditImpactView', () => {
@@ -43,9 +44,15 @@ describe('CreditImpactView', () => {
     expect(el().querySelectorAll('.group').length).toBe(1);
   });
 
-  it('insuficiente_AvisaEnRegionViva_YMuestraElNegativoDeLaProyeccion', () => {
-    render({ ...impact, sufficient: false, payer: { availableBefore: '5000.00', availableAfter: '-7485.50' } });
-    expect(el().querySelector('[aria-live="polite"] .notice')!.textContent).toContain('no alcanza');
-    expect(el().textContent).toContain('-$7,485.50');
+  it('insuficiente_MuestraBarraAlertaYQueHacer_SinNegativos', () => {
+    render({ ...impact, sufficient: false, shortfall: '7485.50', payer: { availableBefore: '5000.00', availableAfter: '0.00', shortfall: '7485.50' } });
+    const alert = el().querySelector('[aria-live="polite"] [role="alert"]')!;
+    expect(alert.textContent).toContain('Faltan $7,485.50 de cupo');
+    expect(alert.textContent).toContain('Quite facturas hasta llegar a $5,000.00');
+    const segs = el().querySelectorAll<HTMLElement>('.seg');
+    expect(segs[0].style.flexGrow).toBe('5000');
+    expect(segs[1].style.flexGrow).toBe('7485.5');
+    expect(el().textContent).not.toContain('-$');
+    expect(el().textContent).not.toContain('el sistema revisa el cupo y decide');
   });
 });
