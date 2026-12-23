@@ -258,3 +258,25 @@ export interface NegotiationPage {
   totalItems: number;
   totalPages: number;
 }
+
+/** Una factura del resumen de la selección (GET /invoices/selection-summary, ADR-027). */
+export interface InvoiceSelectionItem {
+  invoiceId: string;
+  dueDate: string;
+  /** Puede ser negativo o cero. */
+  termDays: number;
+  amount: Money;
+  eligible: boolean;
+  reasons: InvoiceReason[];
+}
+
+/** Resumen de la selección que calcula el backend (ADR-027). El cliente solo lo muestra; no suma. */
+export interface InvoiceSelectionSummary {
+  count: number;
+  /** Igual a creditImpact.toReserve. */
+  totalAmount: Money;
+  minTermDays: number;
+  maxTermDays: number;
+  items: InvoiceSelectionItem[];
+  creditImpact: CreditImpact;
+}

@@ -1,0 +1,42 @@
+@if (invoices().length > 0) {
+  <aside class="panel" [class.open]="open()" aria-labelledby="sel-title">
+    <button type="button" class="btn btn-primary toggle" (click)="toggle()" [attr.aria-expanded]="open()" aria-controls="sel-body">
+      Elegidas ({{ invoices().length }})
+    </button>
+    <div id="sel-body" class="body">
+      <div class="head">
+        <h2 id="sel-title">Elegidas ({{ invoices().length }})</h2>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="clear.emit()">Quitar todas</button>
+      </div>
+      <ul class="rows" aria-live="polite" aria-relevant="additions removals" aria-label="Facturas elegidas">
+        @for (inv of invoices(); track inv.id) {
+          <li class="row">
+            <span class="code" aria-hidden="true">{{ inv.id | invoiceCode }}</span>
+            <span class="info">
+              <strong class="id">{{ inv.id }}</strong>
+              <span class="meta">vence {{ inv.dueDate }}@if (inv.termDays !== undefined) { · {{ inv.termDays }} d }</span>
+            </span>
+            <span class="amount num">{{ inv.amount | currency: 'USD' }}</span>
+            <button type="button" class="x" (click)="remove.emit(inv.id)" [attr.aria-label]="'Quitar ' + inv.id + ' de la selección'">
+              <span aria-hidden="true">×</span>
+            </button>
+          </li>
+        }
+      </ul>
+      <div class="foot">
+        @if (summary(); as s) {
+          <div class="total"><span>Valor total</span><strong class="num">{{ s.totalAmount | currency: 'USD' }}</strong></div>
+          <p class="term">Plazo: {{ s.minTermDays === s.maxTermDays ? s.minTermDays : s.minTermDays + '–' + s.maxTermDays }} d</p>
+        }
+        <button type="button" class="btn btn-primary go" (click)="simulate.emit()" [disabled]="busy()" [attr.aria-busy]="busy()"
+                [attr.aria-label]="busy() ? 'Simulando ' + invoices().length + ' facturas' : null">
+          @if (busy()) {
+            <app-spinner />Simulando…
+          } @else {
+            <app-icon name="play" />Simular ({{ invoices().length }})
+          }
+        </button>
+      </div>
+    </div>
+  </aside>
+}

@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 
 import { DisplayError, toDisplayError } from '../../../../core/api/api-error';
-import { CreditView, Invoice, InvoiceDisplayStatus, InvoiceList } from '../../../../core/api/models';
+import { CreditView, Invoice, InvoiceDisplayStatus, InvoiceList, InvoiceSelectionSummary } from '../../../../core/api/models';
 import { DialogService } from '../../../../core/ui/dialog.service';
 import { IdempotencyKeyStore } from '../../../../core/services/idempotency-key.store';
 import { QuoteStore } from '../../../../core/services/quote.store';
@@ -20,9 +21,10 @@ import { CreditService } from '../../../credit/services/credit.service';
 import { NegotiationsService } from '../../../negotiations/services/negotiations.service';
 import { INVOICE_STATUSES, InvoicesFilter } from '../../components/invoices-filter/invoices-filter';
 import { InvoiceTable } from '../../components/invoice-table/invoice-table';
-import { SelectionTray } from '../../components/selection-tray/selection-tray';
-import { SimulateFab } from '../../components/simulate-fab/simulate-fab';
+import { SelectionPanel } from '../../components/selection-panel/selection-panel';
+import { QuoteSkeleton } from '../../../negotiations/components/quote-skeleton/quote-skeleton';
 import { InvoicesService } from '../../services/invoices.service';
+import { SelectionSummaryService } from '../../services/selection-summary.service';
 import { MAX_SELECTION } from './max-selection';
 import { PROVIDER_QUOTE } from '../../../../core/auth/role-routes';
 
@@ -34,7 +36,7 @@ export const PAGE_SIZE = 20;
  */
 @Component({
   selector: 'app-invoices-page',
-  imports: [CreditPanel, CreditStrip, ErrorAlert, Icon, InvoicesFilter, InvoiceTable, Paginator, SelectionTray, SimulateFab, Skeleton, Spinner, Steps],
+  imports: [CreditPanel, CreditStrip, ErrorAlert, Icon, InvoicesFilter, InvoiceTable, Paginator, QuoteSkeleton, SelectionPanel, Skeleton, Spinner, Steps],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './invoices-page.html',
   styleUrl: './invoices-page.css',
@@ -76,6 +78,28 @@ export class InvoicesPage implements OnInit {
       return inv ? [inv] : [];
     }),
   );
+
+  private readonly summaries = inject(SelectionSummaryService);
+  private summarySub: Subscription | null = null;
+  /** Valor total y cupo de la selección, calculados por el backend. Nulo mientras no lleguen. */
+  readonly summary = signal<InvoiceSelectionSummary | null>(null);
+
+  constructor() {
+    effect(() => {
+      const ids = [...this.selected()].sort();
+      untracked(() => {
+        this.summarySub?.unsubscribe();
+        if (ids.length === 0) {
+          this.summary.set(null);
+          return;
+        }
+        this.summarySub = this.summaries.get(ids).subscribe({
+          next: (s) => this.summary.set(s),
+          error: () => this.summary.set(null),
+        });
+      });
+    });
+  }
 
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
@@ -193,7 +217,7 @@ export class InvoicesPage implements OnInit {
     if (this.simulating() || this.asking || this.selectedCount() === 0) return;
     const ids = [...this.selected()].sort();
     this.asking = true;
-    const accepted = await this.dialogs.confirmSimulation(this.picked());
+    const accepted = await this.dialogs.confirmSimulation(this.picked(), this.summary());
     this.asking = false;
     if (!accepted) return;
     // Mismo lote tras una falla de red: misma clave. Con respuesta del servidor, el intento termina.

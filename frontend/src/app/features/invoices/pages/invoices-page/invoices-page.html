@@ -18,7 +18,14 @@
   <p>No hay datos de cupo.</p>
 }
 
-<section class="card list-card" [class.has-fab]="selectedCount() > 0" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
+<div class="layout" [class.has-panel]="selectedCount() > 0">
+@if (simulating()) {
+  <div class="generating">
+    <p class="visually-hidden" aria-live="polite">Generando la cotización…</p>
+    <app-quote-skeleton />
+  </div>
+} @else {
+<section class="card list-card" aria-labelledby="inv-title" [attr.aria-busy]="loading()">
   <div class="row-between page-head">
     <h1 id="inv-title">Sus facturas</h1>
     <button type="button" class="btn btn-secondary btn-sm" (click)="load()" [disabled]="loading()">
@@ -43,7 +50,6 @@
       </p>
       <app-paginator [page]="list.page" [pageSize]="list.pageSize" [totalItems]="list.totalItems" [totalPages]="list.totalPages"
                      [loading]="loading()" noun="facturas" (pageChange)="go($event)" (pageSizeChange)="setPageSize($event)" />
-      <app-selection-tray [invoices]="picked()" (remove)="deselect($event)" (clear)="clearSelection()" />
       <div [class.dim]="loading()">
         <app-invoice-table [invoices]="list.items" [selected]="selected()" [limitReached]="limitReached()"
                            (toggled)="toggle($event)" (selectAll)="selectVisible($event)" />
@@ -58,11 +64,13 @@
     }
   </div>
 </section>
+}
+<app-selection-panel [invoices]="picked()" [summary]="summary()" [busy]="simulating()"
+                     (remove)="deselect($event)" (clear)="clearSelection()" (simulate)="simulate()" />
+</div>
 @if (credit(); as c) {
   <details class="card credit-details">
     <summary>Ver detalle del cupo</summary>
     <app-credit-panel [credit]="c" />
   </details>
 }
-
-<app-simulate-fab [count]="selectedCount()" [busy]="simulating()" (simulate)="simulate()" />
