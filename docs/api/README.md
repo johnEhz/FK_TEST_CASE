@@ -38,6 +38,7 @@
 | Confirmar (RF-03) | `POST /api/v1/negotiations/{id}/confirm` | SUPPLIER |
 | Consultar con línea de tiempo (RF-04) | `GET /api/v1/negotiations/{id}` | SUPPLIER (suyas), OPERATOR |
 | Listar (RF-05, RF-08) | `GET /api/v1/negotiations?status=&page=&pageSize=` | SUPPLIER (suyas), OPERATOR (todas) |
+| Resumen de la selección de facturas (ADR-027) | `GET /api/v1/invoices/selection-summary?ids=INV-012,INV-009` | SUPPLIER |
 | PDF de una negociación (ADR-025) | `GET /api/v1/negotiations/{id}/pdf` | SUPPLIER (suyas), OPERATOR |
 | PDF del listado global, tope 100 (ADR-025) | `GET /api/v1/negotiations/pdf?status=` | SUPPLIER (suyas), OPERATOR (todas) |
 | Cancelar (RF-06) | `POST /api/v1/negotiations/{id}/cancel` | SUPPLIER |
